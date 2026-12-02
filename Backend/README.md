@@ -26,7 +26,13 @@ The classroom portal update adds separate student sign-ins and authored class ac
 
 The game also offers **Infinite** and five-question topic sessions and three-night topic missions. The fixed class activity is a separate staged number-pad activity, with no mid-run worked solutions or upgrade rewards.
 
-Before deploying this update, reconcile the original Supabase migration history, apply the new classroom migration, deploy the updated `accounts` Edge Function, and publish the dashboard build using the existing HTTPS origin. Release matching Unity builds after those steps. Verify an adult confirmation email, a student sign-in with its own credentials, class membership, an activity from publication through Unity playback and a teacher report, and loss of teacher access after removal. Use test accounts.
+### Update the hosted classroom backend
+
+1. Open **Starfall+** in the **Math Game** Supabase organization and verify the project is active. Match its API hostname against the existing hosted portal before running migrations.
+2. Compare the deployed schema and migration history. The versions `20261117145349` and `20261117152919` were originally run in the SQL Editor. If their SQL is already present and their history entries are missing, mark those two versions as applied. The corrected legacy `public.allow_auth(text)` function uses the `auth_windows_pkey` constraint for its upsert.
+3. Check that the migration dry run lists only the unapplied classroom migration `20261202083950`. Apply it and verify that the authenticated `portal_state` and `learning_report` functions and both `allow_auth` signatures are available. The legacy dashboard and gateway can continue using their existing calls during this step.
+4. Deploy the checkpoint's `accounts` Edge Function with its checked-in verification configuration. It requires the new `allow_auth` overload for sign-in. Preserve the existing redirect, allowed origins and server secrets. Verify the sign-in endpoint from the portal origin.
+5. Build the dashboard from this revision with the project's public URL and publishable key, then deploy it on the existing Vercel project. The legacy live deployment was created from static files, so the GitHub checkpoint tag does not publish the dashboard. Verify adult confirmation, a student sign-in, class membership, a full activity run from publication to the teacher's report, and access removal with test accounts.
 
 An adult signs up with a username, adult email and password, or Google when configured. Passwords stay in Supabase Auth. Game-created adult accounts start with a learner profile. The game asks the learner "What should we call you?" and stores a nickname. Username, adult email, password and nickname can be changed in Settings > Account for these adult accounts. Email changes require confirmation. Google-only accounts can change their username; to establish/change a password, use verified recovery.
 
@@ -53,7 +59,7 @@ npm test
 npx deno@2.5.6 check --config deno.json supabase/functions/accounts/index.ts
 ```
 
-The tests execute real PostgreSQL via PGlite with a minimal Supabase Auth role fixture. They apply the migrations and check row isolation, parent-approved teacher access, access removal, student and adult separation, ordered question sets, activity grades and replay, private boards, challenge ownership, duplicate event handling, learning reports and rate limits. Hosted Auth, confirmation emails and provider setup require separate verification.
+The tests execute real PostgreSQL via PGlite with a minimal Supabase Auth role fixture. They verify the classroom migration on a populated legacy database and check row isolation, parent-approved teacher access, access removal, student and adult separation, ordered question sets, activity grades and replay, private boards, challenge ownership, duplicate event handling, learning reports and rate limits. Hosted Auth, confirmation emails and provider setup require separate verification.
 
 ## Dashboard build and hosting
 

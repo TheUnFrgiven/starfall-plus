@@ -3,15 +3,61 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
-async function setup() {
+const migrationDir = new URL('../supabase/migrations/', import.meta.url);
+const classroomMigration = '20261202083950_classroom_portal.sql';
+const applyMigration = async (db, file) => db.exec(await readFile(new URL(file, migrationDir), 'utf8'));
+
+async function setup({ beforeClassroom = false } = {}) {
  const db = new PGlite();
  await db.exec(`create role anon; create role authenticated; create role service_role bypassrls; create schema auth;
  create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb,raw_app_meta_data jsonb);
  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
  grant usage on schema public,auth to anon,authenticated,service_role; grant execute on function auth.uid() to public;`);
- for(const file of (await readdir(new URL('../supabase/migrations/',import.meta.url))).filter(x=>x.endsWith('.sql')).sort()) await db.exec(await readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
+ for (const file of (await readdir(migrationDir)).filter(x => x.endsWith('.sql')).sort()) {
+   if (beforeClassroom && file === classroomMigration) break;
+   await applyMigration(db, file);
+ }
  return db;
 }
+
+test('real Postgres: upgrade a populated legacy backend without dropping accounts, classes or attempts', async t => {
+ const db = await setup({ beforeClassroom: true });
+ t.after(() => db.close());
+ const parent = '11111111-1111-1111-1111-111111111111';
+ const teacher = '22222222-2222-2222-2222-222222222222';
+ const asAdult = async (id) => {
+   await db.exec('reset role');
+   await db.query("select set_config('request.jwt.claim.sub',$1,false)", [id]);
+   await db.exec('set role authenticated');
+ };
+ const read = async (sql, params = []) => (await db.query(sql, params)).rows[0].result;
+ for (const [id, username] of [[parent, 'legacy_parent'], [teacher, 'legacy_teacher']]) {
+   await db.query('insert into auth.users values($1,$2,now(),$3,null)', [id, username + '@example.test', JSON.stringify({ username })]);
+ }
+ await asAdult(teacher);
+ const room = await read("select public.create_class('Legacy class') result");
+ await asAdult(parent);
+ const old = await read('select public.account_state() result');
+ const learner = old.learners[0].id;
+ await db.query('select public.join_class($1,$2)', [learner, room]);
+ const attempt = { Topic: 2, Difficulty: 0, Kind: 'answer', FirstTry: true, Correct: true, Hint: false, Model: false, Seconds: 12 };
+ await db.query('select public.record_device_attempt($1,$2,$3)', ['a'.repeat(32), learner, attempt]);
+ await db.exec('reset role');
+
+ await applyMigration(db, classroomMigration);
+
+ await asAdult(parent);
+ const updated = await read('select public.account_state() result');
+ assert.deepEqual(updated, { ...old, student: false });
+ await asAdult(teacher);
+ const portal = await read('select public.portal_state() result');
+ assert.ok(portal.classes.some(c => c.id === room && c.owner));
+ assert.ok(portal.members.some(m => m.class_id === room && m.learner_id === learner));
+ assert.equal((await read('select public.learning_report($1,30) result', [learner])).correct, 1);
+ assert.equal((await read('select public.dashboard_data() result')).topics[0].correct_first, 1);
+ await db.exec('reset role; set role service_role');
+ assert.equal(await read('select public.allow_auth($1) result', ['b'.repeat(64)]), true);
+});
 
 test('real Postgres: parent/teacher isolation, replay guard and private class scores', async () => {
  const db = await setup();
