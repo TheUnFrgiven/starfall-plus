@@ -3,16 +3,23 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
-test('real Postgres: parent/teacher isolation, replay guard and private class scores', async () => {
+async function setup() {
  const db = new PGlite();
  await db.exec(`create role anon; create role authenticated; create role service_role bypassrls; create schema auth;
- create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb);
+ create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb,raw_app_meta_data jsonb);
  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
  grant usage on schema public,auth to anon,authenticated,service_role; grant execute on function auth.uid() to public;`);
  for(const file of (await readdir(new URL('../supabase/migrations/',import.meta.url))).filter(x=>x.endsWith('.sql')).sort()) await db.exec(await readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
+ return db;
+}
+
+test('real Postgres: parent/teacher isolation, replay guard and private class scores', async () => {
+ const db = await setup();
  await db.exec('set role service_role');
  for(let i=0;i<8;i++) assert.equal((await db.query('select public.allow_auth($1) allowed',['a'.repeat(64)])).rows[0].allowed,true);
  assert.equal((await db.query('select public.allow_auth($1) allowed',['a'.repeat(64)])).rows[0].allowed,false);
+ for(let i=0;i<60;i++) assert.equal((await db.query('select public.allow_auth($1,true) allowed',['b'.repeat(64)])).rows[0].allowed,true);
+ assert.equal((await db.query('select public.allow_auth($1,true) allowed',['b'.repeat(64)])).rows[0].allowed,false);
  await db.exec('reset role');
  const ids=['11111111-1111-1111-1111-111111111111','22222222-2222-2222-2222-222222222222','33333333-3333-3333-3333-333333333333'];
  for (let i=0;i<3;i++) await db.query(`insert into auth.users values($1,$2,now(),$3)`,[ids[i],`adult${i}@example.test`,JSON.stringify({username:`adult_${i}`})]);
@@ -45,4 +52,101 @@ test('real Postgres: parent/teacher isolation, replay guard and private class sc
  await actor(1); assert.equal((await db.query('select * from public.device_attempts')).rows.length,0);
  await db.exec('reset role; set role anon'); await assert.rejects(db.query('select public.dashboard_data()'));
  await db.close();
+});
+
+test('real Postgres: student logins, class activities, replay and private reports', async t => {
+ const db = await setup();
+ t.after(() => db.close());
+ const [parent,teacher,outsider,student] = [1,2,3,4].map(n => '00000000-0000-0000-0000-00000000000'+n);
+ const insertUser = (id,handle,app = {}, metadata = {}) => db.query(
+   'insert into auth.users values($1,$2,now(),$3,$4)',
+   [id,handle+'@example.test',JSON.stringify({username:handle,...metadata}),JSON.stringify(app)]);
+ const actor = async (id,role='authenticated') => {
+   await db.exec('reset role');
+   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);
+   await db.exec('set role '+role);
+ };
+ const call = async (name,...args) => (await db.query(
+   'select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') result',args)).rows[0].result;
+ await insertUser(parent,'parent');
+ await insertUser(teacher,'teacher');
+ await insertUser(outsider,'outsider',{}, {starfall_learner:parent});
+ await actor(outsider);
+ assert.equal((await call('account_state')).student,false);
+ await actor(parent);
+ const learner = await call('add_learner','Moon fox');
+ await assert.rejects(call('student_provision',parent,learner));
+ await db.exec('reset role');
+ await insertUser(student,'moon_fox',{starfall_learner:learner});
+ await actor(teacher,'service_role');
+ await assert.rejects(call('student_provision',teacher,learner));
+ assert.deepEqual(await call('student_provision',parent,learner),{id:student,username:'moon_fox'});
+ await actor(teacher);
+ const room = await call('create_class','Star crew');
+ const question = {left:24,op:'/',right:6};
+ await assert.rejects(call('publish_activity',room,'Invalid',JSON.stringify([{...question,right:0}])));
+ await assert.rejects(call('publish_activity',room,'Invalid',JSON.stringify([{...question,right:5}])));
+ await assert.rejects(call('publish_activity',room,'Too many',JSON.stringify(Array(21).fill(question))));
+ const pool = [question,{left:2,op:'*',right:4}];
+ const activity = await call('publish_activity',room,'Space sums',JSON.stringify(pool));
+ await assert.rejects(call('learning_report',learner,30));
+ await actor(student);
+ const studentState = await call('account_state');
+ assert.equal(studentState.student,true);
+ assert.deepEqual(studentState.learners.map(l=>l.id),[learner]);
+ assert.deepEqual((await call('student_activities',learner)).activities,[]);
+ await assert.rejects(call('portal_state'));
+ await assert.rejects(call('create_class','Imposter'));
+ await assert.rejects(call('join_class',learner,room));
+ await actor(parent);
+ await call('join_class',learner,room);
+ await assert.rejects(call('link_adult',learner,'moon_fox@example.test','teacher'));
+ await call('link_adult',learner,'outsider@example.test','teacher');
+ await actor(outsider);
+ assert.equal((await call('portal_state')).learners[0].login,null);
+ await assert.rejects(call('student_activities',learner));
+ await assert.rejects(call('publish_activity',room,'Imposter',JSON.stringify(pool)));
+ await actor(student);
+ assert.deepEqual((await call('student_activities',learner)).activities[0].questions,pool);
+ const answer = {Topic:4,Difficulty:0,Kind:'activity_answer',Stage:0,FirstTry:true,Correct:true,Hint:false,Model:false,
+   Seconds:12,Activity:activity,Session:'a'.repeat(32),Value:5,InputMode:'keypad'};
+ const record = (n,event) => call('record_device_attempt',String(n).padStart(32,'0'),learner,JSON.stringify(event));
+ await record(1,answer);
+ await record(2,{...answer,Value:4}); // Resubmitting the same stage in a run cannot change the grade.
+ await assert.rejects(record(3,{...answer,Stage:-1}));
+ await record(4,{...answer,Session:'b'.repeat(32),Value:5});
+ await record(5,{...answer,Kind:'session',Mode:'activity',Seconds:37});
+ await record(6,{...answer,Kind:'session',Mode:'activity',Seconds:23});
+ await record(7,{...answer,Kind:'help'});
+ await record(8,{...answer,Kind:'answer',Independent:true,InputMode:'choices',At:'2020-01-01T10:00:00.0000000Z'});
+ await record(9,{...answer,Kind:'answer',Independent:true,InputMode:'choices'});
+ await actor(teacher);
+ const report = await call('learning_report',learner,30);
+ assert.equal(report.correct,1);
+ assert.equal(report.independent,1);
+ assert.equal(report.mistakes,2);
+ assert.equal(report.choices,1);
+ assert.equal(report.keypad,2);
+ assert.equal(report.help,1);
+ assert.equal(report.seconds,60);
+ assert.equal(report.session_count,1);
+ assert.equal(report.repeated[0].mistakes,2);
+ assert.equal(report.runs.length,2);
+ assert.equal(report.runs[0].correct,0);
+ await call('archive_activity',activity);
+ await actor(student);
+ assert.deepEqual((await call('student_activities',learner)).activities,[]);
+ await actor(teacher);
+ assert.equal((await call('learning_report',learner,30)).runs.length,2);
+ await call('remove_class_member',room,learner);
+ await assert.rejects(call('learning_report',learner,30));
+ await actor(parent);
+ assert.equal((await call('portal_state')).learners.find(l=>l.id===learner).login,'moon_fox');
+ await call('revoke_adult',learner,outsider);
+ await actor(outsider);
+ await assert.rejects(call('learning_report',learner,30));
+ await actor(student);
+ await assert.rejects(record(10,{...answer,Session:'c'.repeat(32),Value:4}));
+ await actor(student,'anon');
+ await assert.rejects(call('student_activities',learner));
 });

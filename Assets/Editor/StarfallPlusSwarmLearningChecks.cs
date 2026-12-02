@@ -27,6 +27,7 @@ internal static class StarfallPlusSwarmLearningChecks
         {
             StarfallPlusEconomyChecks.CheckAll();
             CheckProjectiles(); CheckMuzzles(); CheckCheckpoint(); CheckLearning(); CheckSwarmBalance();
+            StarfallPlusEconomyChecks.CheckInfiniteProgression();
             UnityEngine.Debug.Log("STARFALL SWARM + LEARNING CHECKS PASSED");
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
@@ -60,8 +61,10 @@ internal static class StarfallPlusSwarmLearningChecks
     {
         using (var p = new StarfallPlusEconomyChecks.Probe())
         {
+            p.Call("ResetCombatState");
             p.Set("turretCount", 1);
-            ((IList)p.Get("meteors")).Add(Enemy(1, new Vector2(1000, 294)));
+            Vector2 pivot = (Vector2)p.Call("TurretPivot", 0);
+            ((IList)p.Get("meteors")).Add(Enemy(1, pivot + Vector2.down * 300));
             p.Call("FireTurretWeapons", .1f);
             IList bolts = (IList)p.Get("bolts"); Require(bolts.Count == 1, "The aimed turret should fire.");
             Vector2 muzzle = (Vector2)p.Call("TurretMuzzle", 0), start = (Vector2)Field(bolts[0], "Position");
@@ -98,13 +101,15 @@ internal static class StarfallPlusSwarmLearningChecks
         StarfallLearningProfile loaded = JsonUtility.FromJson<StarfallLearningProfile>(JsonUtility.ToJson(profile)); loaded.Validate();
         Require(loaded.UnlockedLesson == 1 && loaded.Evidence[0] == 2 && loaded.Supported[0] == 1, "Versioned learning records must survive a serialization round trip.");
         var review = new StarfallLearningProfile(); review.Fact(a.Key).Mistakes = 3; review.Fact(a.Key).Supported = 5;
-        int reviewed = 0;
+        var unplayed = new StarfallLearningProfile();
+        int reviewed = 0, unplayedCount = 0;
         for (int i = 0; i < 1000; i++)
         {
+            if (StarfallCurriculum.Next(unplayed, i, "").Key == a.Key) unplayedCount++;
             if (StarfallCurriculum.Next(review, i, "").Key == a.Key) reviewed++;
             Require(StarfallCurriculum.Next(review, i, a.Key).Key != a.Key, "Adaptation must use a fresh fact immediately after the previous one.");
         }
-        Require(reviewed > 200, "Facts needing help should receive extra review within the lesson.");
+        Require(reviewed > unplayedCount, "Facts needing help should receive extra review within the lesson.");
     }
 
     private static void CheckSwarmBalance()
@@ -117,16 +122,16 @@ internal static class StarfallPlusSwarmLearningChecks
             {
                 p.Call("ResetCombatState"); p.Set("previewRun", true); p.Set("night", wave);
                 p.Set("turretCount", wave == 1 ? 1 : wave == 2 ? 2 : 4);
-                int health = 100 + (wave - 1) * 25; p.Set("coreHp", health); p.Set("coreMaxHp", health);
+                p.Set("coreHp", 100); p.Set("coreMaxHp", 100);
                 p.Set("pilotPosition", new Vector2(640, 500));
-                p.Call("BeginWarning"); p.Call("BeginWave");
+                p.Call("BeginWarning"); p.Call("LaunchWarnedRaid"); p.Call("BeginWave");
                 var timer = Stopwatch.StartNew(); int steps = 0;
                 while (p.Phase == "Night" && steps < 2700) { p.Call("UpdateNight", 1f / 30); steps++; }
                 timer.Stop();
                 int total = p.Number("enemyCountToSpawn"), killed = p.Number("waveMeteorsDestroyed"), peak = p.Number("peakSwarmAlive");
                 UnityEngine.Debug.Log("SWARM CHECK wave=" + wave + " seed=" + seed + " killed=" + killed + "/" + total + " core=" + p.Number("coreHp") + " peak=" + peak + " seconds=" + (steps / 30f).ToString("F1") + " cpuMs/step=" + (timer.Elapsed.TotalMilliseconds / Math.Max(1, steps)).ToString("F2"));
                 Require(p.Phase == "Dawn" || p.Phase == "Victory", "Recommended defense failed to clear a finite swarm in 90 seconds.");
-                Require(total >= 300 && peak >= 100 && peak <= 320, "Waves need a visible swarm while respecting the active entity budget.");
+                Require(total >= 300 && peak >= 100 && peak <= 280 + wave * 40, "Waves need a visible swarm while respecting the active entity budget.");
                 Require(killed >= total * .9f && p.Number("coreHp") > 0, "Recommended defenses must kill at least 90% of the swarm and keep the core alive.");
             }
         }

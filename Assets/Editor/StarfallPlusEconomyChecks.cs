@@ -1,8 +1,6 @@
 #if UNITY_EDITOR
 using System;
-using System.Linq;
 using System.Reflection;
-using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEngine;
 
@@ -26,6 +24,7 @@ internal static class StarfallPlusEconomyChecks
             info.SetValue(game, System.Enum.Parse(info.FieldType, value));
         }
         public object Call(string method, params object[] args) => typeof(StarfallPlusGame).GetMethod(method, Private).Invoke(game, args);
+        public void StartUpgrade(string upgrade) => Call("StartUpgrade", System.Enum.Parse(typeof(StarfallPlusGame).GetNestedType("Upgrade", BindingFlags.NonPublic), upgrade));
         public void Quiz(string upgrade)
         {
             Enum("selectedUpgrade", upgrade); Enum("phase", "Quiz"); Set("questionAttempts", 0);
@@ -70,20 +69,20 @@ internal static class StarfallPlusEconomyChecks
 
     internal static void CheckAll()
     {
-        CheckPerfectPurchase(); CheckRetriesAndFailure(); CheckShieldAndCap();
-        CheckRigAndSingleCollection(); CheckWaveClaims(); CheckLessonQuestions();
-        Debug.Log("STARFALL ECONOMY CHECKS PASSED: purchases, guided retries, caps, salvage, single reward claims, clean-defense bonus, 3000 bounded lesson questions.");
+        CheckPurchase(); CheckRetriesAndFailure(); CheckParkedEquipment();
+        CheckRigAndSingleCollection(); CheckWaveClaims(); CheckExpeditionModes(); CheckLessonBalance();
+        Debug.Log("STARFALL ECONOMY CHECKS PASSED: purchases, guided retries, parked legacy equipment, Infinite salvage, single reward claims, separate lesson saves and lesson raid balance.");
     }
 
-    private static void CheckPerfectPurchase()
+    private static void CheckPurchase()
     {
         using (var p = new Probe())
         {
             p.Set("alloy", 4); p.Set("crystal", 1); p.Quiz("IonTurret"); p.Call("Answer", 0);
-            Require(p.Number("alloy") == 2 && p.Number("crystal") == 0, "Perfect turret must pay 3 alloy/1 crystal then return exactly 1 alloy.");
+            Require(p.Number("alloy") == 1 && p.Number("crystal") == 0, "A Tower must cost exactly 3 metal and 1 crystal.");
             Require(p.Number("turretCount") == 1 && p.Phase == "UpgradeReveal", "A correct answer must install visible hardware and enter its reveal.");
             p.Call("Answer", 0);
-            Require(p.Number("turretCount") == 1 && p.Number("alloy") == 2, "The same answer must not grant a second installation or bonus.");
+            Require(p.Number("turretCount") == 1 && p.Number("alloy") == 1, "The same answer must not grant a second installation.");
         }
     }
 
@@ -94,7 +93,7 @@ internal static class StarfallPlusEconomyChecks
             p.Set("alloy", 4); p.Set("crystal", 1); p.Quiz("IonTurret"); p.Call("Answer", 1);
             Require(p.Number("alloy") == 4 && p.Number("crystal") == 1 && p.Number("turretCount") == 0, "Wrong answers must not consume materials or install hardware.");
             p.Call("Answer", 0);
-            Require(p.Number("alloy") == 1 && p.Number("crystal") == 0 && p.Number("installationRebate") == 0, "A retry success must install at normal cost without a perfect bonus.");
+            Require(p.Number("alloy") == 1 && p.Number("crystal") == 0, "A retry success must install at normal cost without a perfect bonus.");
         }
         using (var p = new Probe())
         {
@@ -102,22 +101,38 @@ internal static class StarfallPlusEconomyChecks
             p.Call("Answer", 1); p.Call("Answer", 1);
             Require(p.Phase == "Quiz" && (bool)p.Get("questionExplained") && p.Number("alloy") == 4 && p.Number("crystal") == 1, "A second mistake must show the worked example without spending materials.");
             p.Call("FinishLearningResolution");
-            Require(p.Phase == "UpgradeReveal" && p.Number("turretCount") == 1 && p.Number("alloy") == 1 && p.Number("installationRebate") == 0, "Acknowledged support must install once at normal cost without an independent bonus.");
+            Require(p.Phase == "Quiz" && p.Number("turretCount") == 0 && p.Number("alloy") == 4, "A worked example cannot install hardware.");
             p.Set("alloy", 2); p.Set("crystal", 1); p.Quiz("IonTurret"); p.Call("Answer", 0);
-            Require(p.Number("turretCount") == 1 && p.Number("alloy") == 2, "Insufficient resources must never grant an upgrade or bonus.");
+            Require(p.Number("turretCount") == 0 && p.Number("alloy") == 2, "Insufficient resources must never grant an upgrade or bonus.");
         }
     }
 
-    private static void CheckShieldAndCap()
+    private static void CheckParkedEquipment()
     {
         using (var p = new Probe())
         {
-            p.Set("turretCount", 1); p.Set("alloy", 20); p.Set("crystal", 20); p.Set("coreHp", 60);
-            p.Quiz("CoreShield"); p.Call("Answer", 0);
-            Require(p.Number("coreHp") == 85 && p.Number("coreMaxHp") == 125 && p.Number("alloy") == 17 && p.Number("crystal") == 18, "Shield must restore and add exactly 25 integrity at the advertised cost.");
-            p.Quiz("CoreShield"); p.Call("Answer", 0);
-            int alloy = p.Number("alloy"); p.Quiz("CoreShield"); p.Call("Answer", 0);
-            Require(p.Number("shieldLevels") == 2 && p.Number("coreMaxHp") == 150 && p.Number("alloy") == alloy, "A shield at its slot limit must not spend or reward again.");
+            var saves = (System.Collections.IDictionary)p.Get("sessionExpeditions");
+            Type saveType = typeof(StarfallPlusGame).GetNestedType("ExpeditionSave", BindingFlags.NonPublic);
+            saves[-1] = JsonUtility.FromJson(
+                "{\"Version\":1,\"Night\":4,\"CoreMaxHp\":100,\"CoreHp\":100,\"Alloy\":40,\"Crystal\":20,\"Turrets\":1,\"Shields\":2,\"ShieldMastery\":3,\"ShieldRules\":1,\"ShieldHp\":78,\"Drones\":6}", saveType);
+            p.Call("LoadExpedition");
+            foreach (int mode in new[] { -1, 0 })
+            {
+                p.Call("PlayExpedition", mode);
+                p.Set("turretCount", 1);
+                p.StartUpgrade("CoreShield"); p.StartUpgrade("OrbitDrones");
+                Require(p.Phase == "Day", "Shield and Drone purchases must be blocked in both modes.");
+            }
+
+            p.Call("PlayExpedition", -1);
+            Require(p.Number("shieldLevels") == 2 && p.Number("shieldMastery") == 3 && p.Number("shieldHp") == 78 &&
+                p.Number("droneLevels") == 6, "Legacy equipment should keep its saved ranks and charge.");
+            p.Call("LaunchWarnedRaid"); p.Call("BeginWave");
+            p.Set("pilotPosition", new Vector2(640, 500));
+            p.Call("ApplyShipDamage", 12);
+            p.Call("UpdateAscension", .1f);
+            Require(p.Number("coreHp") == 88 && p.Number("shieldHp") == 78, "Dormant Shield must neither absorb damage nor lose charge.");
+            Require(((System.Collections.IList)p.Get("bolts")).Count == 0 && (float)p.Get("droneTimer") == 0, "Dormant Drones must never fire.");
         }
     }
 
@@ -126,13 +141,19 @@ internal static class StarfallPlusEconomyChecks
         using (var p = new Probe())
         {
             p.Set("turretCount", 1); p.Set("alloy", 3); p.Set("crystal", 2); p.Quiz("SalvageRig"); p.Call("Answer", 0);
-            p.Set("pilotPosition", new Vector2(385, 224)); p.Call("CollectNearbyNodes");
-            Require(p.Number("salvageLevels") == 1 && p.Number("alloy") == 5, "Rig must increase an uncollected alloy cache from 3 to 4 immediately.");
+            p.Set("pilotPosition", NodePosition(p, 0)); p.Call("CollectNearbyNodes");
+            Require(p.Number("salvageLevels") == 1 && p.Number("alloy") == 4, "Rig must increase an uncollected alloy cache from 3 to 4 immediately.");
             p.Call("CollectNearbyNodes");
-            Require(p.Number("alloy") == 5, "A cache must be credited only once.");
-            p.Set("pilotPosition", new Vector2(932, 224)); p.Call("CollectNearbyNodes");
+            Require(p.Number("alloy") == 4, "A cache must be credited only once.");
+            p.Set("pilotPosition", NodePosition(p, 1)); p.Call("CollectNearbyNodes");
             Require(p.Number("crystal") == 3, "Rig must increase an uncollected crystal cache from 2 to 3.");
         }
+    }
+
+    private static Vector2 NodePosition(Probe p, int index)
+    {
+        object node = ((System.Collections.IList)p.Get("nodes"))[index];
+        return (Vector2)node.GetType().GetField("Position").GetValue(node);
     }
 
     private static void CheckWaveClaims()
@@ -142,36 +163,142 @@ internal static class StarfallPlusEconomyChecks
             using (var p = new Probe())
             {
                 p.Enum("phase", "Night"); p.Set("night", 1); p.Set("alloy", 2); p.Set("crystal", 1);
-                p.Set("coreHp", clean ? 100 : 88); p.Set("waveStartHp", 100); p.Call("BeginDawn");
+                p.Set("coreHp", clean ? 100 : 88); p.Set("waveCoreHit", !clean); p.Call("BeginDawn");
                 Require(p.Number("alloy") == 2 && p.Number("crystal") == 1 && p.Phase == "Dawn", "Wave supplies must wait on the claim screen.");
-                Require(p.Number("dawnAlloyReward") == 3 && p.Number("dawnCrystalReward") == (clean ? 2 : 1), "Wave reward must include exactly one crystal bonus only for a clean defense.");
+                Require(p.Number("dawnAlloyReward") == 4 && p.Number("dawnCrystalReward") == (clean ? 2 : 1), "Wave reward must include exactly one crystal bonus only for a clean defense.");
                 p.Call("ClaimWaveRewards");
-                Require(p.Number("alloy") == 5 && p.Number("crystal") == (clean ? 3 : 2) && p.Number("night") == 2, "Claim must apply the displayed amounts and advance one day.");
+                Require(p.Number("alloy") == 6 && p.Number("crystal") == (clean ? 3 : 2) && p.Number("night") == 2, "Claim must apply the displayed amounts and advance one day.");
                 p.Call("ClaimWaveRewards");
-                Require(p.Number("alloy") == 5 && p.Number("night") == 2, "A second claim must not award again or advance another day.");
+                Require(p.Number("alloy") == 6 && p.Number("night") == 2, "A second claim must not award again or advance another day.");
             }
         }
     }
 
-    private static void CheckLessonQuestions()
+    private static bool TryBuy(Probe p, string upgrade)
+    {
+        p.StartUpgrade(upgrade);
+        if (p.Phase != "Quiz") return false;
+        var question = (StarfallQuestion)p.Get("learningQuestion");
+        p.Call("SubmitLearningValue", question.Answer);
+        Require(p.Phase == "UpgradeReveal", "The correct answer must complete the purchase.");
+        p.Enum("phase", "Day");
+        return true;
+    }
+
+    private static void Buy(Probe p, string upgrade) =>
+        Require(TryBuy(p, upgrade), upgrade + " must be affordable in the pacing fixture.");
+
+    private static void CheckExpeditionModes()
     {
         using (var p = new Probe())
         {
-            var profile = (StarfallLearningProfile)p.Get("learningProfile");
-            for (int lesson = 0; lesson < 3; lesson++)
-            for (int i = 0; i < 1000; i++)
+            var saves = (System.Collections.IDictionary)p.Get("sessionExpeditions");
+            Type saveType = typeof(StarfallPlusGame).GetNestedType("ExpeditionSave", BindingFlags.NonPublic);
+            saves[-1] = JsonUtility.FromJson("{\"Version\":1,\"Night\":11,\"CoreMaxHp\":100,\"CoreHp\":73,\"Turrets\":4,\"TurretMastery\":3,\"Alloy\":75,\"Crystal\":50}", saveType);
+            p.Call("LoadExpedition");
+            Require(p.Number("coreHp") == 73 && p.Number("alloy") == 75 && p.Number("turretUpgrades") == 0,
+                "A legacy Infinite save must load without losing materials or health.");
+            int before = (int)p.Call("TowerDamage", 0);
+            Buy(p, "IonTurret");
+            Require((int)p.Call("TowerDamage", 0) == before + 2 && (int)p.Call("TowerDamage", 1) == before,
+                "After all sites are built, each Infinite purchase must improve one Tower.");
+            p.Call("PlayExpedition", 13);
+            Require(p.Number("night") == 1 && p.Number("alloy") == 9 &&
+                ((System.Collections.IList)p.Get("nodes")).Count == 0, "Lesson must start with one delivery and no scattered supplies.");
+            p.Set("turretCount", 1);
+            p.StartUpgrade("SalvageRig");
+            Require(p.Phase == "Day" && p.Number("salvageLevels") == 0, "Direct upgrade commands must block the Collector in a lesson.");
+            p.StartUpgrade("PlasmaRifle");
+            Require(((StarfallQuestion)p.Get("learningQuestion")).Lesson == 13, "Purchases must use the selected maths topic.");
+            p.Call("SubmitLearningValue", ((StarfallQuestion)p.Get("learningQuestion")).Answer);
+            Require(p.Number("alloy") == 6, "Lessons must only add supplies from deliveries and wins.");
+            p.Enum("phase", "Night");
+            p.Set("night", 3);
+            p.Call("BeginDawn");
+            p.Call("PlayExpedition", -1);
+            Require(p.Number("night") == 11 && p.Number("turretMastery") == 3 && p.Number("turretUpgrades") == 1 &&
+                ((System.Collections.IList)p.Get("nodes")).Count == 4, "Switching back must preserve the Infinite ship, Towers and field supplies.");
+            saves[13] = JsonUtility.FromJson(JsonUtility.ToJson(saves[13]), saveType);
+            p.Call("PlayExpedition", 13);
+            Require(p.Phase == "Dawn" && p.Number("alloy") == 6, "An unclaimed final reward must survive a mode switch.");
+            p.Call("ClaimWaveRewards"); p.Call("ClaimWaveRewards");
+            Require(p.Phase == "Victory" && p.Number("night") == 3 && p.Number("alloy") == 12, "Final reward must pay once and end the mission.");
+            p.Call("PlayExpedition", 0);
+            Require(p.Number("night") == 1 && p.Number("alloy") == 9 && p.Number("turretCount") == 0, "Topics must have separate ships.");
+            p.Call("PlayExpedition", 13);
+            Require(p.Phase == "Victory" && p.Number("alloy") == 12, "Completed missions must reopen at the finish screen.");
+        }
+    }
+
+    private static void CheckLessonBalance()
+    {
+        string[][] upgrades =
+        {
+            new[] { "IonTurret", "IonTurret" },
+            new[] { "IonTurret", "PlasmaRifle" },
+            new[] { "IonTurret", "PlasmaRifle", "Regeneration" }
+        };
+        for (int seed = 0; seed < 9; seed++)
+        {
+            UnityEngine.Random.InitState(seed);
+            using (var p = new Probe())
             {
-                profile.ActiveLesson = lesson;
-                object question = p.Call("GenerateQuestion"); Type type = question.GetType();
-                int answer = (int)type.GetField("Answer").GetValue(question);
-                int[] choices = (int[])type.GetField("Choices").GetValue(question);
-                int a = (int)type.GetField("First").GetValue(question), b = (int)type.GetField("Second").GetValue(question);
-                char operation = (char)type.GetField("Operation").GetValue(question);
-                Require(answer == (operation == '+' ? a + b : a - b) && answer >= 0 && answer <= (lesson == 2 ? 20 : 10), "Lesson answers must match their operation and stay inside the taught range.");
-                Require(!string.IsNullOrEmpty((string)type.GetField("Hint").GetValue(question)) && !string.IsNullOrEmpty((string)type.GetField("Explanation").GetValue(question)), "Every fact needs a teaching hint and worked explanation.");
-                Require(choices.Distinct().Count() == 4 && choices.Count(choice => choice == answer) == 1, "Each question must have four unique choices and one correct answer.");
+                p.Call("PlayExpedition", 0);
+                p.Set("pilotPosition", new Vector2(640, 500));
+                foreach (string upgrade in upgrades[seed % upgrades.Length]) Buy(p, upgrade);
+                for (int day = 1; day <= 3; day++)
+                {
+                    if (day > 1)
+                    {
+                        Buy(p, "IonTurret");
+                        if (day == 3 && seed % upgrades.Length != 0) Buy(p, "PlasmaRifle");
+                    }
+                    p.Call("LaunchWarnedRaid"); p.Call("BeginWave");
+                    int steps = 0;
+                    while (p.Phase == "Night" && steps < 1800) { p.Call("UpdateNight", 1f / 30); steps++; }
+                    Debug.Log("Lesson raid seed=" + seed + " night=" + day + " health=" + p.Number("coreHp") + " seconds=" + (steps / 30f).ToString("F1"));
+                    Require(p.Phase == "Dawn" && p.Number("coreHp") > 0, "Lesson must be winnable within a minute with normal supplies.");
+                    int metal = p.Number("alloy") + p.Number("dawnAlloyReward") + (day < 3 ? 4 : 0);
+                    p.Call("ClaimWaveRewards"); p.Call("ClaimWaveRewards");
+                    Require(p.Number("alloy") == metal, "A raid and its next delivery must pay exactly once.");
+                }
+                Require(p.Phase == "Victory", "The third win must finish the mission.");
             }
         }
     }
+    internal static void CheckInfiniteProgression()
+    {
+        for (int seed = 0; seed < 2; seed++)
+        {
+            UnityEngine.Random.InitState(seed + 82);
+            using (var p = new Probe())
+            {
+                p.Set("pilotPosition", new Vector2(640, 500));
+                for (int day = 1; day <= 12; day++)
+                {
+                    foreach (object node in (System.Collections.IList)p.Get("nodes")) p.Call("CollectSalvage", node);
+                    while (p.Number("turretCount") < 4 && TryBuy(p, "IonTurret")) { }
+                    if (day > 1)
+                    {
+                        if (p.Number("salvageLevels") == 0) TryBuy(p, "SalvageRig");
+                        if (p.Number("regenerationLevels") < (day + 1) / 3) TryBuy(p, "Regeneration");
+                        if (p.Number("turretCount") == 4 && p.Number("turretUpgrades") < p.Number("rifleLevels"))
+                            TryBuy(p, "IonTurret");
+                        TryBuy(p, "PlasmaRifle");
+                    }
+
+                    p.Call("LaunchWarnedRaid"); p.Call("BeginWave");
+                    int steps = 0;
+                    while (p.Phase == "Night" && steps < 5400) { p.Call("UpdateNight", 1f / 30); steps++; }
+                    Debug.Log("Infinite progression seed=" + seed + " night=" + day + " health=" + p.Number("coreHp") +
+                        " meteors=" + p.Number("enemyCountToSpawn") + " seconds=" + (steps / 30f).ToString("F1"));
+                    Require(p.Phase == "Dawn" && p.Number("coreHp") > 0,
+                        "Infinite progression stalled before dawn with purchasable active equipment.");
+                    p.Call("ClaimWaveRewards");
+                }
+            }
+        }
+    }
+
 }
 #endif

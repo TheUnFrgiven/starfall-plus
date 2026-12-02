@@ -12,20 +12,30 @@ public sealed partial class StarfallPlusGame
     }
 
     private HubPage MenuParent => hubPage == HubPage.Progress || hubPage == HubPage.Achievements || hubPage == HubPage.Armory ? HubPage.More
-        : hubPage == HubPage.Difficulty ? HubPage.Lesson : hubPage == HubPage.Account ? HubPage.Settings : hubPage == HubPage.Lesson || hubPage == HubPage.Results ? HubPage.Galaxy : HubPage.Home;
+        : hubPage == HubPage.Difficulty ? HubPage.Lesson : hubPage == HubPage.Account ? HubPage.Settings
+        : hubPage == HubPage.Lesson || hubPage == HubPage.Results || hubPage == HubPage.ClassActivities ? HubPage.Galaxy : HubPage.Home;
 
     private void DrawRelayMenuShell()
     {
         Fill(0, 0, 1280, 800, Hex("f2f6fa"));
         if (hubPage == HubPage.Home || hubPage == HubPage.Account && !learningProfile.WelcomeComplete) return;
-        if (MenuLink("<  Back", new Rect(207, 35, 180, 58))) NavigateHub(MenuParent);
+        if (MenuLink("<  Back", new Rect(207, 35, 180, 58)))
+        {
+            if (hubPage == HubPage.Account && returnToClassActivities)
+            {
+                returnToClassActivities = false;
+                OpenClassActivities();
+            }
+            else if (hubPage == HubPage.ClassActivities && currentActivity != null) OpenClassActivities();
+            else NavigateHub(MenuParent);
+        }
     }
 
     private void ChooseHomeAction()
     {
         menuNavPending = false;
-        if (homeChoice == 0) ResumeExpedition();
-        else NavigateHub(homeChoice == 1 ? HubPage.Galaxy : homeChoice == 2 ? HubPage.More : HubPage.Settings);
+        if (homeChoice == 1) PlayExpedition(InfiniteExpedition);
+        else NavigateHub(homeChoice == 0 ? HubPage.Galaxy : homeChoice == 2 ? HubPage.More : HubPage.Settings);
     }
 
     private void DrawRelayHome()
@@ -36,8 +46,8 @@ public sealed partial class StarfallPlusGame
         DrawMenuPilot(new Vector2(446, 413), -8, 2.6f);
         UiText(learningProfile.CadetName, new Rect(316, 562, 260, 40), 26, true, UiInk, TextAnchor.MiddleCenter);
         UiText("Level " + astronautLevel, new Rect(316, 606, 260, 30), 20, false, UiMuted, TextAnchor.MiddleCenter);
-        if (MenuButton("Play", new Rect(650, 295, 330, 82), Cyan, true, true)) ResumeExpedition();
-        if (MenuButton("Learn maths", new Rect(650, 404, 330, 64), Cyan, true, menuNavPending && homeChoice == 1)) NavigateHub(HubPage.Galaxy);
+        if (MenuButton("Learn maths", new Rect(650, 295, 330, 82), Cyan, true, true)) NavigateHub(HubPage.Galaxy);
+        if (MenuButton("Infinite", new Rect(650, 404, 330, 64), Cyan, true, menuNavPending && homeChoice == 1)) PlayExpedition(InfiniteExpedition);
         if (MenuButton("Collection", new Rect(650, 484, 330, 64), Cyan, true, menuNavPending && homeChoice == 2)) NavigateHub(HubPage.More);
         if (MenuButton("Settings", new Rect(650, 564, 330, 64), Cyan, true, menuNavPending && homeChoice == 3)) NavigateHub(HubPage.Settings);
         if (menuNavPending && homeChoice == 0) Fill(634, 327, 5, 18, UiBlue);

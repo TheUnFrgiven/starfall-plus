@@ -1,6 +1,6 @@
 # Starfall+ upgrade design review
 
-17 November 2026. Presentation has changed; the six upgrade mechanics remain for review.
+Historical design review from 17 November 2026. See [the 2 December decisions](DECISIONS.md) and [current status](PROJECT_STATUS.md) for the adopted lesson and Infinite economy.
 
 Every upgrade currently costs Metal and Crystal and requires one solved question from the selected adventure topic. No resources are spent on cancel, mistakes or worked examples. After a worked example the learner must answer a fresh similar question. Installed ranks carry between nights. Difficulty is chosen in Learn maths; prices do not determine educational difficulty.
 

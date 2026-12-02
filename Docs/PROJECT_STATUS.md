@@ -1,10 +1,10 @@
 # Starfall+ project status
 
-Updated 18 November 2026. This is the current status record; dated reports in `history/` are historical evidence, not current deployment claims.
+Updated 2 December 2026. This is the current status record; dated reports in `history/` are historical evidence, not current deployment claims.
 
 ## Included
 
-Unity/C# pixel-art game; direct movement, auto shooting, expanding night swarms; expanded bounded ship; smaller map-relative signs; floating contextual Bot; unified six-upgrade screen; persistent Health and recharging Shield; original generated music; minimalist menus, Collection, staged rewards and colors.
+Unity/C# pixel-art game; direct movement, auto shooting, expanding night swarms; expanded bounded ship; smaller map-relative signs; floating contextual Bot; one build and upgrade screen; persistent Health with Repair; original generated music; minimalist menus, Collection, staged rewards and colors.
 
 Fourteen maths topics, correct Make ten/Make twenty/Make zero targets, numerical examples, difficulty selection, animated worked examples followed by a new similar problem, independent/supported evidence, accuracy/help/time/recall statistics. No Quick practice or separate astronaut-tools category remains.
 
@@ -13,11 +13,11 @@ Supabase account/learner/classroom/assignment/attempt/challenge storage and auth
 ## Still open
 
 1. Configure Google OAuth and test native callback flows. Android now registers the allow-listed callback in its exported manifest; this does not establish a working Google sign-in flow.
-2. Run a regular saved build through real answers → upload → parent dashboard, plus teacher assignments/access/revocation and multiple-account comparisons. Preview intentionally does not upload gameplay events.
+2. Verify the classroom update with real hosted accounts, including adult confirmation, student sign-in, teacher access and removal, activity publication and replay, and reports from regular saved builds. Preview intentionally does not upload gameplay events.
 3. Verify password recovery, account credential edits and nickname edits end to end.
 4. Deploy the committed clearer gateway email-error mapping. The previous browser deployment attempt failed; the original working account service remains deployed.
-5. Durable offline attempt queues and full cross-device ship/cosmetic restore. Current retries last only for the session; ship/cosmetic saves are device-local.
-6. Decide upgrade simplifications and maths tied to actual resource budgets. Existing six mechanics remain unchanged.
+5. Verify the learner-specific attempt queue with device interruption and reconnect in the hosted setup. Full cross-device ship and cosmetic restore remains open.
+6. Decide whether to tie maths to actual resource budgets. Test sustained Infinite balance after the switch to individual Tower upgrades.
 7. Test the Android APK on real phones: touch, keyboard, layout, accounts, lifecycle and performance. Install/export iOS separately; iOS is still pending.
 8. Sustained night/economy balance, full asset/animation/readability review and playtesting with the target age group.
 
@@ -44,3 +44,30 @@ The normal saved-game APK built successfully with Unity 6000.6.7f1 and its offic
 Android configuration/callback/interrupted-input checks and the 21,000 learning checks passed. Interrupted mobile play clears held touch input, pauses combat and saves learning/expedition progress. The existing pixel-art textures remain uncompressed with their original GUIDs. The launcher uses the Bot with a pale background and padded adaptive foreground; exported icon layers were visually inspected.
 
 No physical phone or emulator gameplay session was run. Accounts, touch usability, keyboard behavior, swarms and heat/frame rate still need real-device playtesting. Desktop fixtures and APK inspection are separate from these pending results. See [Android testing](ANDROID_TESTING.md).
+
+## Maths mission and Infinite economy update (before parking Shield and Drones)
+
+Learn maths offers a three-night mission for each of the 14 topics. Mission ships and pending or claimed raid rewards save separately by topic. The original expedition save remains the Infinite ship. A topic stays fixed throughout its mission, and mission completion records raid progress separately from independent and supported answers.
+
+Lesson missions start with 9 Metal and 5 Crystals. Day 2 and Day 3 each add 4 Metal and 2 Crystals. Raid wins award 4/2, 5/3 and 6/4 Metal/Crystals. The three raids have 72, 144 and 240 meteors. The Collector and loose pickups are reserved for Infinite. Upgrade purchases use their listed prices and still require an answer. Infinite retains its swarm sizes and costs. Towers are built first, then upgraded one at a time in Infinite. Legacy shared Tower ranks remain effective.
+
+Unity fixtures cleared 27 lesson raids across nine seeded missions with three affordable starting builds. Raids took roughly 24 to 44 seconds in the fixture. Fixtures also cleared the first three Infinite raids across three seeds, checked separate mode saves, loaded a legacy save, and verified that the final reward pays once. The 21,000-question fixture and worked-example purchase guard passed. Target-age pacing and a sustained Infinite run remain open.
+
+Both macOS players and an offline Android playtest APK built locally. The macOS Preview showed the difficulty screen, the initial lesson delivery, the five lesson tools and the Infinite-only Collector. The Android configuration and interruption checks passed. The APK signature and ZIP alignment verified. A physical phone session and live hosted account verification are pending for this update.
+
+## Shield and Drones disabled
+
+Lesson missions offer Tower, Blaster and Repair. Infinite also offers Collector. Shield and Drones are disabled in combat and omitted from player menus, map signs and the Health display. Their source, artwork and legacy save data are retained. The raid sizes, upgrade prices, supply rewards and 10-Health dawn cap are unchanged.
+
+The Unity fixtures cleared 27 lesson raids in about 24–44 seconds each across three affordable build paths. Two Infinite expeditions cleared Nights 1–12 using supplies, rewards and active tools, with 6,180 meteors on Night 12. The fixtures checked that dormant Shield and Drone ranks survive a save round-trip and provide no combat benefit. The 21,000-question check passed.
+
+The macOS Preview showed only the active upgrade cards in both modes and a Health-only HUD. Both macOS builds succeeded. The offline Android APK built and passed configuration, interruption, signature and ZIP-alignment checks. Physical-device play, live accounts, and Infinite balance beyond Night 12 remain unverified.
+
+## Classroom portal update
+
+The classroom update is implemented locally. The portal has separate views for progress, classes, activities and student access. Adults can create accounts, provision student sign-ins without a child email, and choose which teachers can view progress. Teachers can publish up to 20 ordered arithmetic questions for a class. In Unity, **Learn maths → Class activities** opens the sets assigned through class membership. A run ends with a score and can replay the same questions in order. Separate reports show independent first checks, mistakes and repeated facts, help requests, input methods, active play time and class activity runs.
+
+- **Browser and database fixtures:** Chrome verified the adult account forms, teacher and parent sign-in, class creation, ordered publishing, student sign-in setup and enrollment. The layout was checked at desktop and mobile widths. PostgreSQL fixtures verified the separation of adult and student permissions, class access and removal, replay, grading, reporting, and idempotent uploads.
+- **macOS:** A saved Unity fixture signed in as a synthetic student, retrieved a set published in the browser, answered both authored questions in order, showed a 2-of-2 completion screen and replayed the same first question. Both Unity answers appeared in the teacher's progress report. The regular macOS player built separately without service configuration.
+- **Android:** The APK built and passed signature and ZIP-alignment checks. No physical phone or emulator was connected for gameplay or touch verification. iOS was not built.
+- **Hosted:** The classroom migration, updated gateway, dashboard and matching connected builds have not been released. The hosted confirmation, student Auth provisioning and production data flow remain to be verified.

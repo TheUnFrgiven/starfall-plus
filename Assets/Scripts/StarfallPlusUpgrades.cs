@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 public sealed partial class StarfallPlusGame
@@ -9,11 +10,22 @@ public sealed partial class StarfallPlusGame
     private readonly float[] turretFireTimers = new float[4];
     private readonly float[] turretMuzzleFlash = new float[4];
     private Vector2 installationPosition;
-    private string installationBefore, installationAfter;
-    private int installationAlloyCost, installationCrystalCost, installationRebate, totalCalibrationAlloy;
+    private string installationAfter;
     private float installationAge, rewardHudFlash;
     private int waveStartHp, waveMeteorsDestroyed, dawnAlloyReward, dawnCrystalReward;
     private bool dawnCleanDefense, dawnRewardsPending, waveCoreHit;
+
+    private static readonly bool ShieldEnabled = false;
+    private static readonly bool DronesEnabled = false;
+    private static bool IsEquipmentEnabled(Upgrade upgrade) =>
+        (upgrade != Upgrade.CoreShield || ShieldEnabled) && (upgrade != Upgrade.OrbitDrones || DronesEnabled);
+
+    private static readonly Upgrade[] InfiniteUpgrades = Array.FindAll(
+        new[] { Upgrade.IonTurret, Upgrade.CoreShield, Upgrade.SalvageRig, Upgrade.PlasmaRifle, Upgrade.OrbitDrones, Upgrade.Regeneration }, IsEquipmentEnabled);
+    private static readonly Upgrade[] LessonUpgrades = Array.FindAll(InfiniteUpgrades, upgrade => upgrade != Upgrade.SalvageRig);
+    private static readonly Upgrade[] HardwareUpgrades = { Upgrade.IonTurret, Upgrade.CoreShield, Upgrade.SalvageRig };
+    private Upgrade[] AvailableUpgrades => IsLessonExpedition ? LessonUpgrades : InfiniteUpgrades;
+    private bool IsUpgradeAvailable(Upgrade upgrade) => IsEquipmentEnabled(upgrade) && (!IsLessonExpedition || upgrade != Upgrade.SalvageRig);
 
     private void LoadUpgradeArtwork()
     {
@@ -31,10 +43,11 @@ public sealed partial class StarfallPlusGame
         crystalCost = (upgrade == Upgrade.IonTurret ? 1 : 2) + level / 2;
     }
 
-    private int UpgradeLevel(Upgrade upgrade) => upgrade == Upgrade.IonTurret ? turretCount + turretMastery :
+    private int UpgradeLevel(Upgrade upgrade) => upgrade == Upgrade.IonTurret ? turretCount + turretMastery + turretUpgrades :
         upgrade == Upgrade.CoreShield ? shieldLevels + shieldMastery : upgrade == Upgrade.SalvageRig ? salvageLevels + salvageMastery :
         upgrade == Upgrade.PlasmaRifle ? rifleLevels : upgrade == Upgrade.OrbitDrones ? droneLevels : regenerationLevels;
-    private static int UpgradeMaximum(Upgrade upgrade) => int.MaxValue;
+    private int UpgradeMaximum(Upgrade upgrade) => IsLessonExpedition && upgrade == Upgrade.IonTurret ? turretPads.Count : int.MaxValue;
+    private int NextTower => turretCount < turretPads.Count ? turretCount : turretUpgrades % turretPads.Count;
     private int HardwareCount(Upgrade upgrade) => upgrade == Upgrade.IonTurret ? turretCount : upgrade == Upgrade.CoreShield ? shieldLevels : salvageLevels;
     private static int HardwareSlots(Upgrade upgrade) => upgrade == Upgrade.IonTurret ? 4 : 2;
     private static string UpgradeName(Upgrade upgrade) => upgrade == Upgrade.IonTurret ? "Tower" : upgrade == Upgrade.CoreShield ? "Shield" :
@@ -47,48 +60,41 @@ public sealed partial class StarfallPlusGame
         int level = UpgradeLevel(upgrade) + (next ? 1 : 0);
         if (upgrade == Upgrade.IonTurret)
         {
-            if (!next) return turretCount + " Towers · " + TurretDamage + " damage each";
-            return turretCount < 4 && !turretMasteryPurchase ? (turretCount + 1) + " Towers · " + TurretDamage + " damage each"
-                : "ALL Towers: " + (TurretDamage + 2) + " damage + faster / wider blasts";
+            if (!next) return turretCount + (turretCount == 1 ? " Tower built" : " Towers built");
+            return turretCount < turretPads.Count ? "Build Tower " + (NextTower + 1)
+                : IsLessonExpedition ? "All Towers built" : "Upgrade Tower " + (NextTower + 1) + " · +2 shot power";
         }
-        if (upgrade == Upgrade.CoreShield) return ShieldCapacityForRank(level) + " Shield · recharges before each night";
-        if (upgrade == Upgrade.PlasmaRifle) return (RifleDamage + (next ? 1 : 0)) + " damage · spread every 3 ranks";
-        if (upgrade == Upgrade.OrbitDrones) return Mathf.Min(8, level == 0 ? 0 : level + 1) + " drones · " + (1 + level + astronautLevel / 5) + " damage";
-        if (upgrade == Upgrade.Regeneration) return level + " Repair levels · repairs Health during combat";
-        return (3 + level) + " metal / " + (2 + level) + " crystal per cache";
+        if (upgrade == Upgrade.CoreShield) return ShieldCapacityForRank(level) + " Shield each night";
+        if (upgrade == Upgrade.PlasmaRifle) return (RifleDamage + (next ? 1 : 0)) + " shot power";
+        if (upgrade == Upgrade.OrbitDrones) return Mathf.Min(8, level + 1) + " drones · " + (1 + level + astronautLevel / 5) + " shot power";
+        if (upgrade == Upgrade.Regeneration) return "Repairs Health during raids · Level " + level;
+        return (3 + level) + " metal or " + (2 + level) + " crystals per pile";
     }
-
-    private static string UpgradeDetail(Upgrade upgrade)
-        => upgrade == Upgrade.IonTurret ? "Build more Towers or boost every installed Tower. No mastery cap."
-        : upgrade == Upgrade.CoreShield ? "Absorb more damage. Shield recharges before each night; Health stays unchanged."
-        : upgrade == Upgrade.SalvageRig ? "Increase all cache rewards and movement speed."
-        : upgrade == Upgrade.PlasmaRifle ? "More damage, piercing, speed and spread; rank 8 adds blasts."
-        : upgrade == Upgrade.OrbitDrones ? "Orbiting companions sweep nearby enemies automatically."
-        : "Regenerate core integrity continuously during combat.";
 
     private Vector2 NextUpgradePosition(Upgrade upgrade)
     {
+        if (upgrade == Upgrade.IonTurret) return turretPads[NextTower];
         int level = Mathf.Min(HardwareCount(upgrade), HardwareSlots(upgrade) - 1);
-        return upgrade == Upgrade.IonTurret ? turretPads[level] : upgrade == Upgrade.CoreShield ? shieldPads[level] : salvagePads[level];
+        return upgrade == Upgrade.CoreShield ? shieldPads[level] : salvagePads[level];
     }
 
     private void OpenNearbyUpgrade()
     {
         float bestDistance = 125;
-        bool found = false, installedCannon = false;
-        foreach (Upgrade upgrade in new[] { Upgrade.IonTurret, Upgrade.CoreShield, Upgrade.SalvageRig })
+        bool found = false;
+        foreach (Upgrade upgrade in HardwareUpgrades)
         {
-            if (UpgradeLevel(upgrade) >= UpgradeMaximum(upgrade)) continue;
+            if (!IsUpgradeAvailable(upgrade)) continue;
             for (int i = 0; i < HardwareSlots(upgrade); i++)
             {
                 Vector2 at = upgrade == Upgrade.IonTurret ? turretPads[i] : upgrade == Upgrade.CoreShield ? shieldPads[i] : salvagePads[i];
                 if (i > HardwareCount(upgrade)) continue;
                 float distance = Vector2.Distance(pilotPosition, at);
                 if (distance >= bestDistance) continue;
-                bestDistance = distance; selectedUpgrade = upgrade; found = true; installedCannon = upgrade == Upgrade.IonTurret && i < turretCount;
+                bestDistance = distance; selectedUpgrade = upgrade; found = true;
             }
         }
-        if (found) OpenEquipmentBay(selectedUpgrade, installedCannon);
+        if (found) OpenEquipmentBay(selectedUpgrade);
         else { notice = "Tap Upgrades, a Tower sign or a construction pad."; noticeTimer = 3; }
     }
 
@@ -109,7 +115,7 @@ public sealed partial class StarfallPlusGame
 
     private void DrawShipEquipment()
     {
-        if (shieldLevels > 0)
+        if (ShieldEnabled && shieldLevels > 0)
         {
             Color shieldColor = new Color(.3f, .9f, 1f, shieldHp > 0 ? .55f : .08f);
             for (int i = 0; i < 48; i++)
@@ -119,8 +125,9 @@ public sealed partial class StarfallPlusGame
                 Fill(Mathf.Round(point.x), Mathf.Round(point.y), 7, 4, shieldColor);
             }
         }
-        foreach (Upgrade upgrade in new[] { Upgrade.IonTurret, Upgrade.CoreShield, Upgrade.SalvageRig })
+        foreach (Upgrade upgrade in HardwareUpgrades)
         {
+            if (!IsUpgradeAvailable(upgrade)) continue;
             int level = HardwareCount(upgrade), maximum = HardwareSlots(upgrade);
             for (int i = 0; i < maximum; i++)
             {
@@ -153,96 +160,34 @@ public sealed partial class StarfallPlusGame
         }
     }
 
-    private void DrawShipSystems()
-    {
-        if (phase != Phase.Day || buildPanelOpen || learningPanelOpen || pauseOpen) return;
-        Fill(30, 250, 300, 132, new Color(.025f, .045f, .09f, .94f));
-        Text("SHIP SYSTEMS", 48, 259, 270, 23, new GUIStyle(smallStyle) { fontStyle = FontStyle.Bold, normal = { textColor = Gold } });
-        Upgrade[] systems = { Upgrade.IonTurret, Upgrade.CoreShield, Upgrade.SalvageRig };
-        for (int i = 0; i < systems.Length; i++)
-        {
-            float x = 80 + i * 100;
-            DrawUpgradeArt(systems[i], new Vector2(x, 315), 48, UpgradeLevel(systems[i]) > 0 ? Color.white : new Color(.5f, .65f, .8f, .5f));
-            TextCentered("LV " + UpgradeLevel(systems[i]), x - 37, 343, 74, 23,
-                new GUIStyle(smallStyle) { alignment = TextAnchor.MiddleCenter, normal = { textColor = UpgradeLevel(systems[i]) > 0 ? Mint : Cream } });
-        }
-        if (phase == Phase.Day && PixelButton("UPGRADES", 30, 391, 300, 40, Hex("24677a"))) buildPanelOpen = true;
-    }
-
     private void DrawEngineeringBay()
     {
         Fill(0, 0, 1280, 800, Hex("edf4ff")); UiRound(new Rect(0, 0, 1280, 98), UiPaper, 0);
         if (MenuButton("Back", new Rect(24, 20, 126, 58), Cyan)) buildPanelOpen = false;
         UiText("Build & upgrade", new Rect(176, 13, 500, 40), 32, true);
-        UiText("Pick a tool. Solve its energy puzzle. Watch it grow!", new Rect(178, 57, 520, 30), 20, false, UiMuted);
+        UiText("Solve a maths puzzle to build or upgrade.", new Rect(178, 57, 520, 30), 20, false, UiMuted);
         DrawClearMaterial(MaterialKind.Alloy, alloy, new Rect(720, 18, 240, 60));
         DrawClearMaterial(MaterialKind.Crystal, crystal, new Rect(976, 18, 280, 60));
-        if (turretCount > 0 && turretCount < 4)
+        UiText(IsLessonExpedition ? StarfallCurriculum.Names[expeditionLesson] + " · Day " + night + " of " + LessonNightCount : "Infinite",
+            new Rect(32, 120, 1100, 56), 23, true, UiBlue);
+        for (int i = 0; i < AvailableUpgrades.Length; i++)
         {
-            if (MenuTab("Add Tower", new Rect(32, 120, 242, 56), !turretMasteryPurchase)) turretMasteryPurchase = false;
-            if (MenuTab("Improve Towers", new Rect(290, 120, 266, 56), turretMasteryPurchase)) turretMasteryPurchase = true;
-            UiText(turretMasteryPurchase ? "Every Tower: " + TurretDamage + " → " + (TurretDamage + 2) + " shot power" : "One more Tower covering the ship", new Rect(580, 120, 560, 56), 23, true, UiBlue);
-        }
-        else UiText("All upgrades in one place. Materials are spent only after you solve.", new Rect(32, 120, 1100, 56), 23, false, UiMuted);
-        for (int i = 0; i < 6; i++)
-        {
-            Upgrade kind = (Upgrade)i;
+            Upgrade kind = AvailableUpgrades[i];
+            bool maxed = UpgradeLevel(kind) >= UpgradeMaximum(kind);
             Rect card = new Rect(32 + i % 2 * 572, 196 + i / 2 * 184, 550, 170); UiCard(card, UpgradeColor(kind));
             DrawMenuEquipmentArt(kind, new Vector2(card.x + 49, card.y + 52), 66);
-            UiText(FriendlyUpgrade(kind) + " · " + UpgradeLevel(kind) + " → " + (UpgradeLevel(kind) + 1), new Rect(card.x + 100, card.y + 8, 434, 35), 24, true);
-            UiText(UpgradeBenefit(kind, false) + " → " + UpgradeBenefit(kind, true), new Rect(card.x + 100, card.y + 44, 434, 59), 19, false, UiMuted);
+            UiText(FriendlyUpgrade(kind) + (kind == Upgrade.IonTurret ? "" : " · Level " + UpgradeLevel(kind)), new Rect(card.x + 100, card.y + 8, 434, 35), 24, true);
+            string benefit = UpgradeBenefit(kind, true);
+            UiText(kind == Upgrade.IonTurret ? benefit : "Next: " + benefit, new Rect(card.x + 100, card.y + 44, 434, 59), 19, false, UiMuted);
             UpgradeCost(kind, out int metal, out int gems);
-            UiText(metal + " metal + " + gems + " crystals", new Rect(card.x + 18, card.y + 110, 278, 43), 21, true);
+            UiText(maxed ? "" : metal + " metal + " + MenuCount(gems, "crystal"), new Rect(card.x + 18, card.y + 110, 278, 43), 21, true);
             bool locked = kind != Upgrade.IonTurret && turretCount == 0, buy = CanBuy(kind);
-            if (MenuButton(locked ? "Tower first" : buy ? "Solve & upgrade" : "Need resources", new Rect(card.x + 306, card.y + 109, 226, 48), UpgradeColor(kind), !locked && !ListScrollBlocked, buy))
+            if (MenuButton(maxed ? "Built" : locked ? "Tower first" : buy ? (kind == Upgrade.IonTurret && turretCount < turretPads.Count ? "Solve & build" : "Solve & upgrade") : "Need supplies", new Rect(card.x + 306, card.y + 109, 226, 48), UpgradeColor(kind), !maxed && !locked && !ListScrollBlocked, buy))
             {
                 selectedUpgrade = kind;
                 if (buy) StartUpgrade(kind); else { buildPanelOpen = false; OpenResourceHelp(kind); }
             }
         }
-    }
-
-    private void DrawUpgradeRow(Upgrade upgrade, int y)
-    {
-        bool maxed = UpgradeLevel(upgrade) >= UpgradeMaximum(upgrade);
-        bool locked = upgrade != Upgrade.IonTurret && turretCount == 0;
-        bool canBuy = CanBuy(upgrade);
-        bool selected = selectedUpgrade == upgrade;
-        Color color = UpgradeColor(upgrade);
-        Fill(300, y, 680, 110, selected ? Hex("263b50") : Hex("192b40"));
-        Fill(300, y, 4, 110, color);
-        DrawUpgradeArt(upgrade, new Vector2(350, y + 53), 62, maxed ? new Color(.6f, 1f, .8f) : Color.white);
-        Text(UpgradeName(upgrade) + "  R" + UpgradeLevel(upgrade), 401, y + 8, upgrade == Upgrade.IonTurret ? 160 : 360, 25,
-            new GUIStyle(labelStyle) { fontSize = upgrade == Upgrade.IonTurret ? 16 : 17 });
-        if (upgrade == Upgrade.IonTurret)
-        {
-            if (turretCount >= 4) turretMasteryPurchase = true;
-            if (PixelButton("NEW PAD", 570, y + 7, 88, 25, !turretMasteryPurchase ? Hex("277c8e") : PanelLight) && turretCount < 4) turretMasteryPurchase = false;
-            if (PixelButton("BOOST ALL", 666, y + 7, 97, 25, turretMasteryPurchase ? Hex("277c8e") : PanelLight) && turretCount > 0) turretMasteryPurchase = true;
-        }
-        Text(maxed ? "All slots installed." : UpgradeBenefit(upgrade, false) + " → " + UpgradeBenefit(upgrade, true), 401, y + 36, 360, 36, smallStyle);
-        UpgradeCost(upgrade, out int alloyCost, out int crystalCost);
-        Text(maxed ? UpgradeDetail(upgrade) : "COST  " + alloyCost + " METAL + " + crystalCost + " CRYSTAL", 401, y + 79, 360, 22,
-            new GUIStyle(smallStyle) { normal = { textColor = color } });
-        string buttonText = maxed ? "INSTALLED" : locked ? "TURRET FIRST" : canBuy ? (upgrade == Upgrade.IonTurret && turretMasteryPurchase ? "UPGRADE + MATH" : "INSTALL + MATH") : "GATHER SALVAGE";
-        if (PixelButton(buttonText, 790, y + 17, 170, 48, canBuy ? Hex("277c8e") : Hex("364253")))
-        {
-            selectedUpgrade = upgrade;
-            if (canBuy) StartUpgrade(upgrade);
-            else { notice = maxed ? "All " + UpgradeName(upgrade) + " slots are installed." : locked ? "Install your first Tower to unlock the other ship systems." : MissingMaterials(upgrade); noticeTimer = 4; }
-        }
-        TextCentered(maxed ? "MAX LEVEL" : locked ? "Unlocks after first Tower" : canBuy ? "Materials ready" : MissingMaterials(upgrade), 786, y + 66, 178, 36,
-            new GUIStyle(smallStyle) { fontSize = 12, alignment = TextAnchor.MiddleCenter, normal = { textColor = canBuy ? Mint : Gold } });
-    }
-
-    private string MissingMaterials(Upgrade upgrade)
-    {
-        UpgradeCost(upgrade, out int alloyCost, out int crystalCost);
-        int missingAlloy = Mathf.Max(0, alloyCost - alloy), missingCrystal = Mathf.Max(0, crystalCost - crystal);
-        if (missingAlloy > 0 && missingCrystal > 0) return "Need " + missingAlloy + " metal + " + missingCrystal + " crystal";
-        if (missingAlloy > 0) return "Need " + missingAlloy + " more metal";
-        if (missingCrystal > 0) return "Need " + missingCrystal + " more crystal";
-        return "Materials ready";
     }
 
     private void DrawUpgradeReveal()
@@ -251,8 +196,7 @@ public sealed partial class StarfallPlusGame
         UiText("Your " + FriendlyUpgrade(selectedUpgrade).ToLowerInvariant() + " is ready!", new Rect(232, 121, 816, 66), 35, true, UiBlue, TextAnchor.MiddleCenter);
         DrawMenuEquipmentArt(selectedUpgrade, new Vector2(640, 282), 160);
         UiText("Your maths powered this upgrade.", new Rect(232, 385, 816, 40), 27, true, UiInk, TextAnchor.MiddleCenter);
-        UiText(installationAfter.Replace("maximum core integrity", "ship health").Replace("damage", "shot power"), new Rect(265, 436, 750, 64), 25, false, UiMuted, TextAnchor.MiddleCenter);
-        UiText(installationRebate > 0 ? "+1 metal bonus for solving it yourself!" : "Good teamwork! Your new tool is installed.", new Rect(250, 515, 780, 44), 23, true, UiBlue, TextAnchor.MiddleCenter);
+        UiText(installationAfter, new Rect(265, 436, 750, 64), 25, false, UiMuted, TextAnchor.MiddleCenter);
         if (MenuButton("Back to my spaceship", new Rect(300, 604, 680, 76), Cyan, true, true)) phase = Phase.Day;
     }
 
@@ -268,8 +212,8 @@ public sealed partial class StarfallPlusGame
             UiText("+" + (i == 0 ? dawnAlloyReward : dawnCrystalReward), new Rect(box.x + 132, box.y + 35, 224, 56), 42, true, UiBlue);
             UiText(i == 0 ? "Metal" : "Crystals", new Rect(box.x + 132, box.y + 102, 224, 44), 27, true);
         }
-        UiText((dawnCleanDefense ? "Bonus Crystal for no Health damage. " : "Damage carries over. ") + "Health +" + Mathf.Min(10, coreMaxHp - coreHp) + ". Shield recharges before the next night.", new Rect(250, 500, 780, 65), 23, false, UiMuted, TextAnchor.MiddleCenter);
-        if (MenuButton("Collect & keep exploring", new Rect(300, 610, 680, 76), Cyan, true, true)) ClaimWaveRewards();
+        UiText((!IsLessonExpedition && dawnCleanDefense ? "Bonus Crystal for no Health damage. " : "") + "Health +" + Mathf.Min(10, coreMaxHp - coreHp) + (ShieldEnabled ? ". Shield recharges before the next night." : "."), new Rect(250, 500, 780, 65), 23, false, UiMuted, TextAnchor.MiddleCenter);
+        if (MenuButton(IsLessonExpedition ? (night == LessonNightCount ? "Collect & finish mission" : "Collect & start the next day") : "Collect & keep exploring", new Rect(300, 610, 680, 76), Cyan, true, true)) ClaimWaveRewards();
     }
 
     private void ClaimWaveRewards()
@@ -280,9 +224,18 @@ public sealed partial class StarfallPlusGame
         crystal += dawnCrystalReward;
         rewardHudFlash = 3;
         int repaired = Mathf.Min(10, coreMaxHp - coreHp);
-        BeginNextDay();
-        notice = "Health +" + repaired + ". Supplies collected: +" + dawnAlloyReward + " Metal, +" + dawnCrystalReward + " Crystal.";
-        noticeTimer = 5;
+        if (IsLessonExpedition && night == LessonNightCount)
+        {
+            coreHp += repaired;
+            phase = Phase.Victory;
+        }
+        else
+        {
+            BeginNextDay();
+            notice = IsLessonExpedition ? "Day " + night + " supplies delivered. Build or upgrade before the raid."
+                : "Health +" + repaired + ". Raid supplies collected.";
+            noticeTimer = 5;
+        }
         SaveExpedition();
     }
 

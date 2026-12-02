@@ -43,10 +43,15 @@ internal static class StarfallPlusLearningUpgradeChecks
                 Require((bool)p.Call("CanStandOnDeck", (Vector2)p.Get("pilotPosition")), "Expanded map movement crossed an edge.");
                 var deck = (Rect)typeof(StarfallPlusGame).GetProperty("DeckRect", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
                 Require(deck.width == 4480 && deck.height == 2800, "The map is not twice as wide and tall.");
-                p.Set("alloy", 20); p.Set("crystal", 20); p.Quiz("IonTurret");
-                p.Call("ExplainQuestion"); p.Call("FinishLearningResolution");
+                p.Set("alloy", 20); p.Set("crystal", 20); p.StartUpgrade("IonTurret");
+                var original = (StarfallQuestion)p.Get("learningQuestion");
+                p.Call("SubmitLearningValue", original.Answer + 1);
+                p.Call("SubmitLearningValue", original.Answer + 1);
+                Require((bool)p.Get("questionExplained"), "Two incorrect answers must open a worked example.");
+                p.Call("FinishLearningResolution");
                 Require(p.Number("turretCount") == 0 && p.Number("alloy") == 20, "A demonstration granted an upgrade.");
-                p.Set("visualSteps", 0); p.Call("TrySimilarQuestion");
+                p.Set("visualSteps", 100); p.Call("TrySimilarQuestion");
+                Require(((StarfallQuestion)p.Get("learningQuestion")).Key != original.Key, "Worked example must lead to a different fact.");
                 Require(!(bool)p.Get("questionExplained") && p.Phase == "Quiz" && p.Number("alloy") == 20, "Similar practice did not replace demonstration safely.");
                 p.Call("SubmitLearningValue", ((StarfallQuestion)p.Get("learningQuestion")).Answer);
                 Require(p.Number("turretCount") == 1, "Solving the replacement did not authorize the upgrade.");

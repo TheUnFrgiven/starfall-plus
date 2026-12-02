@@ -20,7 +20,7 @@ public sealed partial class StarfallPlusGame
         Rect hit = new Rect(sign.center.x - 50, sign.center.y - 22, 100, 44);
         if (GUI.Button(hit, GUIContent.none, GUIStyle.none))
         {
-            OpenEquipmentBay(upgrade.Value, upgrade == Upgrade.IonTurret && !build);
+            OpenEquipmentBay(upgrade.Value);
             PlayRelaySound(4, .5f);
         }
     }
@@ -31,8 +31,9 @@ public sealed partial class StarfallPlusGame
         if (phase == Phase.Day)
             foreach (SalvageNode node in nodes)
                 if (!node.Collected) DrawMapSign(node.Kind == MaterialKind.Alloy ? "Metal +" + SalvageAmount(node) : "Crystal +" + SalvageAmount(node), node.Position + new Vector2(0, 54), node.Color, false);
-        foreach (Upgrade kind in new[] { Upgrade.IonTurret, Upgrade.CoreShield, Upgrade.SalvageRig })
+        foreach (Upgrade kind in HardwareUpgrades)
         {
+            if (!IsUpgradeAvailable(kind)) continue;
             int count = HardwareCount(kind), slots = HardwareSlots(kind);
             for (int i = 0; i < Mathf.Min(count + (phase == Phase.Day ? 1 : 0), slots); i++)
             {

@@ -50,7 +50,8 @@ public sealed partial class StarfallPlusGame
     private static readonly int[] LiveryPrices = StarfallCosmetics.Prices;
     private string JournalPath => Path.Combine(Application.persistentDataPath, "starfall-pilot-v1.json");
     private static string LocalDay => DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-    private int InstalledRanks => turretCount + shieldLevels + salvageLevels + turretMastery + shieldMastery + salvageMastery + rifleLevels + droneLevels + regenerationLevels;
+    private int InstalledRanks => turretCount + turretMastery + turretUpgrades + salvageLevels + salvageMastery + rifleLevels + regenerationLevels
+        + (ShieldEnabled ? shieldLevels + shieldMastery : 0) + (DronesEnabled ? droneLevels : 0);
 
     private void InitializeCombinedExpedition()
     {
@@ -295,7 +296,7 @@ public sealed partial class StarfallPlusGame
     private string ThreatName(int wave) => wave % 3 == 0 ? "Big meteors" : wave % 3 == 2 ? "Fast meteors" : "Meteors";
 
     private string ThreatDescription(int wave) => wave % 3 == 0 ? "Tough meteors travel with a big meteor. Towers help stop the group."
-        : wave % 3 == 2 ? "Fast meteors arrive in groups. Blaster and Drones help cover the edges."
+        : wave % 3 == 2 ? "Fast meteors arrive in groups. Your Blaster helps stop them."
         : "Small meteors arrive in big groups. Towers and Blaster help clear them.";
 
     private void DrawExpeditionDirector() => DrawGuideTaskHint();
@@ -330,7 +331,7 @@ public sealed partial class StarfallPlusGame
             int damage = 6 + RifleDamage * 2 + TurretDamage;
             foreach (Meteor enemy in meteors)
                 if (enemy.Alive && (enemy.Position - pulseOrigin).sqrMagnitude <= 420 * 420) DamageMeteor(enemy, damage, LearnerAccent);
-            SpawnBurst(pilotPosition, LearnerAccent, 35); Announce("BLAST!", "Collect energy to charge another Blast.", LearnerAccent);
+            SpawnBurst(pilotPosition, LearnerAccent, 35); Announce("BLAST!", IsLessonExpedition ? "Blast recharges as you fight." : "Collect energy to charge another Blast.", LearnerAccent);
             RefreshAchievements(); SavePilotJournal();
         }
         for (int i = capacitors.Count - 1; i >= 0; i--)
@@ -347,7 +348,7 @@ public sealed partial class StarfallPlusGame
     private void DropFieldCapacitor(Meteor enemy)
     {
         pulseCharge = Mathf.Min(100, pulseCharge + .32f);
-        if (lifetimeKills % 12 != 0 || capacitors.Count >= 24) return;
+        if (IsLessonExpedition || lifetimeKills % 12 != 0 || capacitors.Count >= 24) return;
         Vector2 position = NearestDeckPosition(enemy.Position);
         capacitors.Add(new CapacitorDrop { Position = position });
     }

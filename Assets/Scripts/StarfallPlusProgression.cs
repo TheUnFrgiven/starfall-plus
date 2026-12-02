@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
@@ -6,18 +7,74 @@ public sealed partial class StarfallPlusGame
 {
     private int astronautLevel = 1, experience, lifetimeKills;
     private int rifleLevels, droneLevels, regenerationLevels;
+    private int turretUpgrades, totalCalibrationAlloy; // Keep the historical rebate total in v1 saves.
     private int turretMastery, shieldMastery, salvageMastery, lastMilestoneNight;
     private float droneTimer, regenerationCharge, ascensionFlash;
     private int ExperienceNeeded => 35 + astronautLevel * 20;
     private int RifleDamage => 1 + rifleLevels + (astronautLevel - 1) / 3;
     private int RifleStreams => Mathf.Min(7, 1 + rifleLevels / 3 + (astronautLevel - 1) / 8);
     private int TurretDamage => 2 + turretMastery * 2 + (astronautLevel - 1) / 4;
-    private int AscensionPower => astronautLevel + rifleLevels + droneLevels + regenerationLevels;
+    // New ranks rotate through the four Towers. Legacy shared ranks remain baked into old saves.
+    private int TowerRank(int index) => turretMastery + turretUpgrades / turretPads.Count + (index < turretUpgrades % turretPads.Count ? 1 : 0);
+    private int TowerDamage(int index) => TurretDamage + 2 * (TowerRank(index) - turretMastery);
+    private float TowerFireInterval(int index) => Mathf.Max(.09f, .32f / (1 + TowerRank(index) * .1f));
+    private int AscensionPower => astronautLevel + rifleLevels + (DronesEnabled ? droneLevels : 0) + regenerationLevels;
     private string AscensionTitle => AscensionPower < 8 ? "BEGINNER" : AscensionPower < 18 ? "EXPLORER"
         : AscensionPower < 35 ? "DEFENDER" : AscensionPower < 60 ? "HERO" : "SPACE HERO";
     private int CrowdLimit => Mathf.Min(900, 280 + night * 40);
     private int SalvageAmount(SalvageNode node) => node.Amount + UpgradeLevel(Upgrade.SalvageRig) + night / 3;
-    private string ExpeditionPath => Path.Combine(Application.persistentDataPath, "starfall-expedition-v1.json");
+    private const int InfiniteExpedition = -1;
+    private const int LessonNightCount = 3;
+    private int expeditionLesson = InfiniteExpedition;
+    private bool IsLessonExpedition => expeditionLesson != InfiniteExpedition;
+    private int ExpeditionTopic => IsLessonExpedition ? expeditionLesson : learningProfile.ActiveLesson;
+    private readonly Dictionary<int, ExpeditionSave> sessionExpeditions = new Dictionary<int, ExpeditionSave>();
+    private string ExpeditionPath => Path.Combine(Application.persistentDataPath,
+        IsLessonExpedition ? "starfall-lesson-" + expeditionLesson + "-v1.json" : "starfall-expedition-v1.json");
+
+    private void PlayExpedition(int lesson)
+    {
+        FinishPlaySession();
+        if (lesson != expeditionLesson)
+        {
+            SaveExpedition();
+            expeditionLesson = lesson;
+            ResetExpeditionField();
+            CreateNodes();
+            LoadExpedition();
+            if (IsLessonExpedition && learningProfile.GuideStep == 2) GuideAdvance(3);
+            InitializeGuide();
+            worldCamera = pilotPosition + new Vector2(0, -65);
+            SaveExpedition();
+        }
+        ResumeExpedition();
+    }
+
+    private void ResetExpeditionField()
+    {
+        ResetCombatState();
+        meteors.Clear(); bolts.Clear(); sparks.Clear(); capacitors.Clear(); pickupEffects.Clear();
+        ClearTouchControls();
+        navigatorOpen = raidBriefOpen = buildPanelOpen = learningPanelOpen = false;
+        phase = Phase.Day;
+        selectedUpgrade = Upgrade.IonTurret;
+        night = astronautLevel = 1;
+        coreHp = coreMaxHp = 100;
+        shieldHp = score = experience = lifetimeKills = correctAnswers = totalCalibrationAlloy = mathStreak = 0;
+        turretCount = shieldLevels = salvageLevels = turretUpgrades = turretMastery = shieldMastery = salvageMastery = 0;
+        rifleLevels = droneLevels = regenerationLevels = lastMilestoneNight = tutorialStep = 0;
+        dawnAlloyReward = dawnCrystalReward = waveMeteorsDestroyed = enemyCountToSpawn = 0;
+        dawnRewardsPending = dawnCleanDefense = waveCoreHit = false;
+        dashCooldown = droneTimer = regenerationCharge = rewardHudFlash = ascensionFlash = hurtFlash = incomingBannerTimer = 0;
+        pulseAge = 10; pulseCharge = 35; pilotTargetId = 0; lastMoveDirection = Vector2.down;
+        pilotPosition = NearestDeckPosition(DeckPoint(640, 537) - new Vector2(0, 30));
+        if (IsLessonExpedition)
+        {
+            alloy = 9; crystal = 5;
+            notice = "Day 1 supplies delivered. Build a Tower to get started."; noticeTimer = 5;
+        }
+        else { alloy = crystal = 0; noticeTimer = 0; }
+    }
 
     [Serializable]
     private sealed class ExpeditionSave
@@ -26,7 +83,8 @@ public sealed partial class StarfallPlusGame
         public int ShieldRules, ShieldHp, WorldLayout;
         public int Level, Experience, Kills, Rifle, Drones, Regeneration, TurretMastery, ShieldMastery, SalvageMastery;
         public int Calibrations, CalibrationAlloy, Tutorial, LastMilestone, RewardAlloy, RewardCrystal, WaveKills, WaveTotal;
-        public bool Dawn, Clean;
+        public int TowerUpgrades;
+        public bool Dawn, Clean, LessonComplete;
         public bool[] Collected;
         public float PilotX, PilotY;
     }
@@ -34,7 +92,6 @@ public sealed partial class StarfallPlusGame
     private void SaveExpedition()
     {
         SavePilotJournal(); QueueGameSnapshot();
-        if (!CanPersistProgress) return;
         Phase savedPhase = studySession ? studyReturnPhase : phase;
         bool battle = swarmCheckpointReady && (savedPhase == Phase.Night || savedPhase == Phase.Warning || savedPhase == Phase.Defeat);
         var save = new ExpeditionSave {
@@ -43,30 +100,36 @@ public sealed partial class StarfallPlusGame
             Score = battle ? checkpointScore : score, Turrets = turretCount, Shields = shieldLevels, Rigs = salvageLevels,
             Level = astronautLevel, Experience = experience,
             Kills = lifetimeKills, Rifle = rifleLevels, Drones = droneLevels, Regeneration = regenerationLevels,
-            TurretMastery = turretMastery, ShieldMastery = shieldMastery, SalvageMastery = salvageMastery,
+            TurretMastery = turretMastery, TowerUpgrades = turretUpgrades, ShieldMastery = shieldMastery, SalvageMastery = salvageMastery,
             Calibrations = correctAnswers, CalibrationAlloy = totalCalibrationAlloy, Tutorial = tutorialStep, LastMilestone = lastMilestoneNight,
+            LessonComplete = IsLessonExpedition && savedPhase == Phase.Victory,
             Dawn = savedPhase == Phase.Dawn && dawnRewardsPending, Clean = dawnCleanDefense, RewardAlloy = dawnAlloyReward,
             RewardCrystal = dawnCrystalReward, WaveKills = waveMeteorsDestroyed, WaveTotal = enemyCountToSpawn,
             PilotX = pilotPosition.x, PilotY = pilotPosition.y, Collected = nodes.ConvertAll(n => n.Collected).ToArray()
         };
+        sessionExpeditions[expeditionLesson] = save;
+        if (!CanPersistProgress) return;
         try
         {
             Directory.CreateDirectory(Application.persistentDataPath);
             File.WriteAllText(ExpeditionPath + ".tmp", JsonUtility.ToJson(save, true));
-            File.Copy(ExpeditionPath + ".tmp", ExpeditionPath, true);
-            File.Delete(ExpeditionPath + ".tmp");
+            if (File.Exists(ExpeditionPath)) File.Replace(ExpeditionPath + ".tmp", ExpeditionPath, null);
+            else File.Move(ExpeditionPath + ".tmp", ExpeditionPath);
         }
         catch (Exception e) { Debug.LogWarning("Expedition save unavailable: " + e.GetType().Name); }
     }
 
     private void LoadExpedition()
     {
-        if (!CanPersistProgress || !File.Exists(ExpeditionPath)) return;
         try
         {
-            var save = JsonUtility.FromJson<ExpeditionSave>(File.ReadAllText(ExpeditionPath));
+            if (!sessionExpeditions.TryGetValue(expeditionLesson, out ExpeditionSave save))
+            {
+                if (!CanPersistProgress || !File.Exists(ExpeditionPath)) return;
+                save = JsonUtility.FromJson<ExpeditionSave>(File.ReadAllText(ExpeditionPath));
+            }
             if (save == null || save.Version != 1 || save.CoreMaxHp < 100 || save.Night < 1) return;
-            night = Mathf.Clamp(save.Night, 1, 100000); alloy = Mathf.Max(0, save.Alloy); crystal = Mathf.Max(0, save.Crystal);
+            night = Mathf.Clamp(save.Night, 1, IsLessonExpedition ? LessonNightCount : 100000); alloy = Mathf.Max(0, save.Alloy); crystal = Mathf.Max(0, save.Crystal);
             coreMaxHp = Mathf.Clamp(save.CoreMaxHp, 100, 10000000); coreHp = Mathf.Clamp(save.CoreHp, 1, coreMaxHp);
             score = Mathf.Max(0, save.Score); turretCount = Mathf.Clamp(save.Turrets, 0, 4);
             shieldLevels = Mathf.Clamp(save.Shields, 0, 2); salvageLevels = Mathf.Clamp(save.Rigs, 0, 2);
@@ -75,6 +138,7 @@ public sealed partial class StarfallPlusGame
             rifleLevels = Mathf.Clamp(save.Rifle, 0, 10000); droneLevels = Mathf.Clamp(save.Drones, 0, 10000);
             regenerationLevels = Mathf.Clamp(save.Regeneration, 0, 10000);
             turretMastery = Mathf.Clamp(save.TurretMastery, 0, 10000); shieldMastery = Mathf.Clamp(save.ShieldMastery, 0, 10000);
+            turretUpgrades = Mathf.Clamp(save.TowerUpgrades, 0, 40000);
             salvageMastery = Mathf.Clamp(save.SalvageMastery, 0, 10000); lastMilestoneNight = Mathf.Max(0, save.LastMilestone);
             shieldHp = save.ShieldRules == 0 ? ShieldCapacity : Mathf.Clamp(save.ShieldHp, 0, ShieldCapacity);
             correctAnswers = Mathf.Max(0, save.Calibrations); totalCalibrationAlloy = Mathf.Max(0, save.CalibrationAlloy);
@@ -83,7 +147,8 @@ public sealed partial class StarfallPlusGame
             if (save.WorldLayout < 2) savedPosition = new Vector2(640, 360) + (savedPosition - new Vector2(640, 360)) * 2;
             pilotPosition = NearestDeckPosition(savedPosition);
             if (save.Collected != null) for (int i = 0; i < Mathf.Min(nodes.Count, save.Collected.Length); i++) nodes[i].Collected = save.Collected[i];
-            if (save.Dawn)
+            if (IsLessonExpedition && save.LessonComplete) phase = Phase.Victory;
+            else if (save.Dawn)
             {
                 phase = Phase.Dawn; dawnRewardsPending = true; dawnCleanDefense = save.Clean;
                 dawnAlloyReward = Mathf.Max(0, save.RewardAlloy); dawnCrystalReward = Mathf.Max(0, save.RewardCrystal);
@@ -94,10 +159,11 @@ public sealed partial class StarfallPlusGame
         catch (Exception e) { Debug.LogWarning("Expedition could not be resumed: " + e.GetType().Name); }
     }
 
-    private void OnApplicationQuit() { SaveLearningProfile(); SaveExpedition(); }
+    private void OnApplicationQuit() { FinishPlaySession(); SaveLearningProfile(); SaveExpedition(); }
     private void OnApplicationPause(bool paused)
     {
         if (!paused) return;
+        FlushPlaySessionTime();
         ClearTouchControls();
         if (Application.isMobilePlatform) PauseForMobileInterruption();
         SaveLearningProfile(); SaveExpedition();
@@ -130,6 +196,7 @@ public sealed partial class StarfallPlusGame
             int repair = Mathf.FloorToInt(regenerationCharge);
             if (repair > 0) { coreHp = Mathf.Min(coreMaxHp, coreHp + repair); regenerationCharge -= repair; }
         }
+        if (!DronesEnabled) return;
         droneTimer -= dt;
         if (droneLevels == 0 || droneTimer > 0) return;
         droneTimer = Mathf.Max(.12f, .55f / (1 + droneLevels * .15f));
@@ -153,7 +220,7 @@ public sealed partial class StarfallPlusGame
 
     private void DrawAscensionEffects()
     {
-        int count = droneLevels == 0 ? 0 : Mathf.Min(8, droneLevels + 1);
+        int count = !DronesEnabled || droneLevels == 0 ? 0 : Mathf.Min(8, droneLevels + 1);
         for (int i = 0; i < count; i++)
         {
             Vector2 at = DronePosition(i, count);
@@ -184,7 +251,7 @@ public sealed partial class StarfallPlusGame
 
     private void RecordContinuousMilestone()
     {
-        if (night % 3 != 0 || night <= lastMilestoneNight) return;
+        if (IsLessonExpedition || night % 3 != 0 || night <= lastMilestoneNight) return;
         lastMilestoneNight = night;
         int lesson = learningProfile.ActiveLesson;
         learningProfile.Wins[lesson]++;

@@ -179,7 +179,7 @@ public sealed partial class StarfallPlusGame
         DrawPixelEllipse(at, 24, 25, rim);
         DrawPixelEllipse(at + new Vector2(0, -1), 20, 21, earned ? Hex("fff1bf") : Hex("dfecf4"));
         if (index == 0 || index == 2 || index == 4 || index == 11)
-            DrawMenuEquipmentArt(index == 0 ? Upgrade.IonTurret : index == 2 ? Upgrade.SalvageRig : index == 4 ? Upgrade.CoreShield : Upgrade.OrbitDrones, at, 33);
+            DrawMenuEquipmentArt(index == 0 ? Upgrade.IonTurret : index == 2 ? Upgrade.SalvageRig : index == 4 ? Upgrade.Regeneration : Upgrade.PlasmaRifle, at, 33);
         else if (index == 6) DrawTrimmedSprite(botArt, botArtUv, at, 37, Color.white);
         else if (index == 1 || index == 5 || index == 9) DrawElementSprite(index == 1 ? 3 : index == 5 ? 1 : 0, at, 35);
         else if (index == 3) DrawEnergyCell(at, 27, Cyan);

@@ -19,7 +19,9 @@ public sealed partial class StarfallPlusGame
     private int checkpointCoreHp, checkpointScore;
     private sealed class BlastRing { public Vector2 Position; public float Age, Radius; public Color Color; }
 
-    private static int SwarmCount(int wave) => wave <= 1 ? 360 : wave == 2 ? 640 :
+    private static readonly int[] LessonSwarmSizes = { 72, 144, 240 };
+    private int SwarmCount(int wave) => IsLessonExpedition ? LessonSwarmSizes[Mathf.Clamp(wave - 1, 0, LessonSwarmSizes.Length - 1)]
+        : wave <= 1 ? 360 : wave == 2 ? 640 :
         Mathf.RoundToInt(Mathf.Min(30000f, 960f + Mathf.Max(0, wave - 3) * 400f + Mathf.Pow(Mathf.Max(0, wave - 3), 2) * 20f));
 
     private void LoadCombatArtwork()
@@ -46,7 +48,7 @@ public sealed partial class StarfallPlusGame
     {
         nextMeteorId = 0;
         int count = Mathf.Min(enemyCountToSpawn, Mathf.Min(CrowdLimit, night == 1 ? 160 : night == 2 ? 220 : 280 + (night - 3) * 30));
-        SpawnSwarmPack(count, true);
+        SpawnSwarmPack(IsLessonExpedition ? count / 3 : count, true);
         spawnTimer = .65f;
     }
 
@@ -57,7 +59,7 @@ public sealed partial class StarfallPlusGame
         for (int i = 0; i < allowed; i++)
         {
             float angle = opening ? i * 2.399963f : packAngle + UnityEngine.Random.Range(-.2f, .2f);
-            float ring = UnityEngine.Random.Range(.83f, 1.06f);
+            float ring = UnityEngine.Random.Range(.83f, 1.06f) * (IsLessonExpedition ? .6f + (night - 1) * .12f : 1f);
             Vector2 position = corePosition + new Vector2(Mathf.Cos(angle) * 2500 * ring, Mathf.Sin(angle) * 1560 * ring);
             int element = (enemiesSpawned / 8) % 4;
             int armorRoll = UnityEngine.Random.Range(0, 100);
@@ -247,8 +249,8 @@ public sealed partial class StarfallPlusGame
             turretBarrels[i] = 1 - turretBarrels[i];
             turretMuzzleFlash[i] = .12f;
             PlayShotSound(.48f);
-            if (bolts.Count < 240) bolts.Add(new Bolt { Position = TurretMuzzle(i), Direction = AimDirection(turretAngles[i]), Speed = 760, Damage = TurretDamage, Color = Gold, Life = 1.6f, SplashRadius = Mathf.Min(140, 62 + turretMastery * 4), Pierces = 1 });
-            turretFireTimers[i] = Mathf.Max(.09f, .32f / (1 + turretMastery * .1f));
+            if (bolts.Count < 240) bolts.Add(new Bolt { Position = TurretMuzzle(i), Direction = AimDirection(turretAngles[i]), Speed = 760, Damage = TowerDamage(i), Color = Gold, Life = 1.6f, SplashRadius = Mathf.Min(140, 62 + TowerRank(i) * 4), Pierces = 1 });
+            turretFireTimers[i] = TowerFireInterval(i);
         }
     }
 
@@ -412,7 +414,8 @@ public sealed partial class StarfallPlusGame
     private void ConfigureSwarmPreview()
     {
         previewRun = true;
-        turretCount = 2; shieldLevels = 1; coreMaxHp = coreHp = 125; shieldHp = ShieldCapacity;
+        turretCount = 2; coreMaxHp = coreHp = 100;
+        if (ShieldEnabled) { shieldLevels = 1; shieldHp = ShieldCapacity; }
         alloy = 6; crystal = 4; night = 2; tutorialStep = 2; showTutorial = false;
         pilotPosition = new Vector2(640, 670);
     }
@@ -425,7 +428,7 @@ public sealed partial class StarfallPlusGame
     private void RetrySwarmCheckpoint()
     {
         coreHp = swarmCheckpointReady ? checkpointCoreHp : Mathf.Max(1, coreHp);
-        shieldHp = swarmCheckpointReady ? checkpointShieldHp : ShieldCapacity;
+        if (ShieldEnabled) shieldHp = swarmCheckpointReady ? checkpointShieldHp : ShieldCapacity;
         if (swarmCheckpointReady) score = checkpointScore;
         phase = Phase.Day;
         regenerationCharge = 0; droneTimer = 0;

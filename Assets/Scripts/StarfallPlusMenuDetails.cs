@@ -9,7 +9,7 @@ public sealed partial class StarfallPlusGame
     {
         learningProfile.CadetName = learningProfile.CadetName.Trim(); learningProfile.Validate();
         bool profileSaved = SaveLearningProfile(), journalSaved = SavePilotJournal();
-        if (SignedIn && accountLearner.Length > 0) StartCoroutine(OnlineRequest("/rest/v1/rpc/rename_learner", Body("learner", accountLearner, "nickname", learningProfile.CadetName), _ => accountNote = "Nickname saved."));
+        if (SignedIn && !studentAccount && accountLearner.Length > 0) StartCoroutine(OnlineRequest("/rest/v1/rpc/rename_learner", Body("learner", accountLearner, "nickname", learningProfile.CadetName), _ => accountNote = "Nickname saved."));
         bool success = profileSaved && journalSaved;
         menuSaveNote = !CanPersistProgress ? "Preferences applied to this preview." : success ? "Preferences saved. You're ready to fly." : "Couldn't save preferences. Please try again.";
         menuSaveColor = !CanPersistProgress || success ? Mint : Ember;

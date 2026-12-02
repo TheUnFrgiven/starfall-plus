@@ -50,7 +50,7 @@ public sealed partial class StarfallPlusGame
 
     private MathQuestion NextLearningQuestion()
     {
-        learningQuestion = StarfallCurriculum.Next(learningProfile, UnityEngine.Random.Range(0, int.MaxValue), previousFactKey);
+        learningQuestion = StarfallCurriculum.NextPractice(learningProfile, ExpeditionTopic, learningProfile.PracticeDifficulty, UnityEngine.Random.Range(0, int.MaxValue), previousFactKey);
         previousFactKey = learningQuestion.Key;
         return LearningQuestionData(learningQuestion);
     }
@@ -85,8 +85,8 @@ public sealed partial class StarfallPlusGame
             if (Input.GetKeyDown(KeyCode.Return)) TrySimilarQuestion();
             return;
         }
-        if (Input.GetKeyDown(KeyCode.H)) ShowTeachingHint();
-        if (Input.GetKeyDown(KeyCode.J)) ExplainQuestion();
+        if (Input.GetKeyDown(KeyCode.H)) RequestTeachingSupport();
+        if (Input.GetKeyDown(KeyCode.J)) RequestTeachingSupport(true);
         if (learningProfile.TypedAnswers)
         {
             for (int i = 0; i < 10; i++)
@@ -98,6 +98,13 @@ public sealed partial class StarfallPlusGame
         }
         for (int i = 0; i < 4; i++)
             if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) { selectedAnswer = i; Answer(i); break; }
+    }
+
+    private void RequestTeachingSupport(bool workedExample = false)
+    {
+        RecordAttempt(0, false, "help");
+        if (workedExample) ExplainQuestion();
+        else ShowTeachingHint();
     }
 
     private void ShowTeachingHint()
@@ -123,7 +130,7 @@ public sealed partial class StarfallPlusGame
     private void SubmitLearningValue(int value)
     {
         if (phase != Phase.Quiz || questionExplained || questionResolved || (!learningPractice && !CanBuy(selectedUpgrade))) return;
-        RecordAttempt(value, value == question.Answer);
+        RecordAttempt(value, value == question.Answer, inputMode: learningProfile.TypedAnswers ? "keypad" : "choices");
         questionAttempts++;
         if (value == question.Answer) { FinishLearningResolution(); return; }
         typedAnswer = "";
@@ -148,7 +155,7 @@ public sealed partial class StarfallPlusGame
         {
             var resolved = new StarfallQuestion { Key = question.FactKey, Lesson = question.Lesson };
             learningProfile.Record(resolved, !independent, !learningPractice || learningRecovery);
-            if (!studySession) AdvanceLearningInPlace();
+            if (!studySession && !IsLessonExpedition) AdvanceLearningInPlace();
             SaveLearningProfile();
         }
         learningFeedback = independent ? "Solved independently. Well reasoned!" : "Practised with support. We'll revisit this kind of question.";
@@ -171,7 +178,7 @@ public sealed partial class StarfallPlusGame
     private void DrawLearningStatus()
     {
         if (phase != Phase.Day || buildPanelOpen || learningPanelOpen || pauseOpen) return;
-        int lesson = learningProfile.ActiveLesson;
+        int lesson = ExpeditionTopic;
         Fill(30, 445, 300, 140, new Color(.025f, .045f, .09f, .95f));
         Text("FLIGHT ACADEMY · " + (lesson + 1) + "/" + StarfallCurriculum.Names.Length, 48, 455, 270, 24, new GUIStyle(smallStyle) { normal = { textColor = Gold }, fontStyle = FontStyle.Bold });
         Text(StarfallCurriculum.Names[lesson], 48, 485, 270, 28, labelStyle);
@@ -195,6 +202,15 @@ public sealed partial class StarfallPlusGame
     private void DrawLearningEndScreen(bool won)
     {
         OverlayShade(.8f); UiCard(new Rect(240, 130, 800, 550), Cyan);
+        if (won && IsLessonExpedition)
+        {
+            UiText("Mission complete!", new Rect(276, 154, 728, 78), 35, true, UiInk, TextAnchor.MiddleCenter);
+            DrawMenuPilot(new Vector2(640, 326), 0, 1.5f);
+            UiText(StarfallCurriculum.Names[expeditionLesson] + " · " + LessonNightCount + " nights protected",
+                new Rect(290, 426, 700, 70), 27, true, UiMuted, TextAnchor.MiddleCenter);
+            if (MenuButton("Back to lessons", new Rect(320, 554, 640, 76), Cyan, true, true)) OpenAcademyMenu(HubPage.Galaxy);
+            return;
+        }
         UiText(won ? "Your adventure keeps growing!" : "Let's try a new plan", new Rect(276, 154, 728, 78), 35, true, UiInk, TextAnchor.MiddleCenter);
         DrawMenuPilot(new Vector2(640, 326), 0, 1.5f);
         UiText("Your tools, levels and completed maths are safe.", new Rect(290, 426, 700, 70), 27, false, UiMuted, TextAnchor.MiddleCenter);

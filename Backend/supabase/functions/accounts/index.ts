@@ -27,16 +27,17 @@ Deno.serve(async (request) => {
     const password = String(body.password ?? "");
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0] ?? "native";
     const rateKey = await crypto.subtle.importKey("raw",new TextEncoder().encode(pepper),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
-    for (const source of [`ip:${ip}`,`account:${handle || emailInput}`]) {
+    const accountBucket = handle || emailInput || (body.action === "student_login" ? String(body.learner ?? "") : "");
+    for (const [source, shared_network] of [[`ip:${ip}`,true],[`account:${accountBucket}`,false]] as const) {
       const digest = new Uint8Array(await crypto.subtle.sign("HMAC",rateKey,new TextEncoder().encode(source)));
       const bucket = Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("");
-      const {data,error} = await admin.rpc("allow_auth",{bucket});
+      const {data,error} = await admin.rpc("allow_auth",{bucket,shared_network});
       if (error) return reply(503,{error:"Account database setup needs attention"});
       if (!data) return reply(429,{error:"Please wait a minute and try again"});
     }
     if (body.action === "signup") {
       if (body.parentAccepted !== "yes" || !/^[a-z0-9_]{3,24}$/.test(handle) || !emailInput.includes("@") || password.length < 12 || password.length > 128) return reply(400,{error:"Use a parent email, a 3–24 character username and a password of at least 12 characters"});
-      const {data,error} = await auth.auth.signUp({email:emailInput,password,options:{data:{username:handle},emailRedirectTo:recoveryRedirect}});
+      const {data,error} = await auth.auth.signUp({email:emailInput,password,options:{data:{username:handle,portal_account:body.portal === true},emailRedirectTo:recoveryRedirect}});
       if (error) { const failure = signupFailure(error); return reply(failure.status,{error:failure.error}); }
       return reply(200,{session:data.session,message:"Check the parent's email to confirm the account, then sign in."});
     }
@@ -44,12 +45,34 @@ Deno.serve(async (request) => {
       let email = emailInput;
       if (!email && handle) { const result = await admin.rpc("account_email",{handle}); if(result.error) return reply(503,{error:"Please try again later"}); email = result.data ?? ""; }
       if (body.action === "recover") {
-        if (email) await auth.auth.resetPasswordForEmail(email,{redirectTo:recoveryRedirect});
+        if (email && !email.endsWith("@students.starfall.invalid")) await auth.auth.resetPasswordForEmail(email,{redirectTo:recoveryRedirect});
         return reply(200,{message:"If this account exists, a recovery email has been sent."});
       }
       const {data,error} = await auth.auth.signInWithPassword({email:email || "unknown@invalid.example",password});
       if (error || !data.session) return reply(401,{error:"Could not sign in. Check the details and confirmation email."});
       return reply(200,{session:data.session});
+    }
+    if (body.action === "student_login") {
+      const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i,"") ?? "";
+      const {data: caller, error: loginError} = await auth.auth.getUser(token);
+      if (loginError || !caller.user) return reply(401,{error:"Sign in as the parent first"});
+      const learner = String(body.learner ?? "");
+      if (!/^[\da-f-]{36}$/i.test(learner) || password.length < 12 || password.length > 128)
+        return reply(400,{error:"Use a password of 12 to 128 characters"});
+      const existing = await admin.rpc("student_provision",{parent:caller.user.id,learner});
+      if (existing.error) return reply(existing.error.code === "42501" ? 403 : 503,{error:existing.error.code === "42501" ? "Only the parent who owns this profile can manage its student login" : "Student sign-in setup is unavailable. Try again later."});
+      if (existing.data) {
+        const {error} = await admin.auth.admin.updateUserById(existing.data.id,{password});
+        if (error) return reply(400,{error:"Could not reset the password. Choose a different password and try again."});
+        return reply(200,{username:existing.data.username,message:"Student password updated"});
+      }
+      if (!/^[a-z0-9_]{3,24}$/.test(handle)) return reply(400,{error:"Use 3 to 24 letters, numbers or underscores for the username"});
+      const {error} = await admin.auth.admin.createUser({
+        email:crypto.randomUUID()+"@students.starfall.invalid", password, email_confirm:true,
+        user_metadata:{username:handle}, app_metadata:{starfall_learner:learner}
+      });
+      if (error) return reply(400,{error:"Could not create the login. Try a different username or password."});
+      return reply(200,{username:handle,message:"Student login created"});
     }
     if (body.action === "change") {
       const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i,"") ?? "";

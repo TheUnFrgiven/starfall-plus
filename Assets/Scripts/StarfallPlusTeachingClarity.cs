@@ -32,7 +32,13 @@ public sealed partial class StarfallPlusGame
             int step = question.Operation == '+' || question.Operation == '-' ? Mathf.Min(question.First + question.Second > 20 ? 10 : 1, VisualStepTarget - visualSteps) : 1;
             string action = question.Operation == '+' ? "Add " + step + " cell" + (step == 1 ? "" : "s") : question.Operation == '-' ? "Take away " + step : question.Operation == '*' ? "Fill one group" : "Give one to each group";
             if (question.MissingNumber && !questionSupported) action = "Explore with cells";
-            if (MenuButton(action, new Rect(56, 545, 612, 52), Cyan)) { ShowTeachingHint(); modelUsed = true; visualSteps += step; }
+            if (MenuButton(action, new Rect(56, 545, 612, 52), Cyan))
+            {
+                if (!modelUsed) RequestTeachingSupport();
+                else ShowTeachingHint();
+                modelUsed = true;
+                visualSteps += step;
+            }
         }
         else UiText("Count what you made. What do you notice?", new Rect(56, 541, 612, 56), 22, true, UiBlue);
         UiCard(new Rect(720, 112, 528, 540), Gold);
@@ -56,8 +62,8 @@ public sealed partial class StarfallPlusGame
         UiText(guidance, new Rect(40, 620, 644, 60), 20, false, UiBlue);
         if (!questionExplained)
         {
-            if (MenuButton("Show a hint", new Rect(32, 696, 314, 72), Cyan)) ShowTeachingHint();
-            if (MenuButton("Let's do it together", new Rect(364, 696, 328, 72), Gold)) ExplainQuestion();
+            if (MenuButton("Show a hint", new Rect(32, 696, 314, 72), Cyan)) RequestTeachingSupport();
+            if (MenuButton("Let's do it together", new Rect(364, 696, 328, 72), Gold)) RequestTeachingSupport(true);
         }
         UiText("No timer. Help is always welcome.", new Rect(744, 686, 480, 70), 23, false, UiMuted, TextAnchor.MiddleCenter);
     }

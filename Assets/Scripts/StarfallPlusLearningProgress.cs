@@ -7,7 +7,8 @@ using UnityEngine;
 public sealed class StarfallAttempt
 {
     public string Id = Guid.NewGuid().ToString("N"), At = DateTime.UtcNow.ToString("o"), Fact, Kind = "answer";
-    public int Topic, Difficulty, Value;
+    public string InputMode, Session, Mode, Activity;
+    public int Topic, Difficulty, Value, Stage;
     public bool Correct, FirstTry, Hint, Model, Demonstrated, Independent;
     public float Seconds;
 }
@@ -63,15 +64,17 @@ public sealed partial class StarfallPlusGame
             if (MenuButton(learningProfile.PracticeDifficulty == i ? "Selected" : "Choose", new Rect(card.x + 18, card.y + 284, 246, 56), Cyan, true, learningProfile.PracticeDifficulty == i))
             { learningProfile.PracticeDifficulty = i; SaveLearningProfile(); }
         }
-        if (MenuButton("Start 5 questions", new Rect(334, 658, 866, 76), Cyan, true, true)) StartStudySession(selectedLesson);
+        if (MenuButton("Practise 5 questions", new Rect(334, 658, 420, 76), Cyan)) StartStudySession(selectedLesson);
+        if (MenuButton("Play maths mission", new Rect(780, 658, 420, 76), Gold, true, true)) PlayExpedition(selectedLesson);
     }
 
-    private void RecordAttempt(int value, bool correct, string kind = "answer")
+    private void RecordAttempt(int value, bool correct, string kind = "answer", string inputMode = "")
     {
         var record = new StarfallAttempt { Fact = question.FactKey, Topic = question.Lesson, Difficulty = learningProfile.PracticeDifficulty,
             Value = value, Correct = correct, FirstTry = questionAttempts == 0, Hint = questionHintVisible, Model = modelUsed,
             Demonstrated = demonstrationPending, Independent = correct && questionAttempts == 0 && !questionSupported,
-            Seconds = Mathf.Round(Mathf.Clamp(Time.unscaledTime - questionStarted, 0, 3600) * 10) / 10, Kind = kind };
+            Seconds = Mathf.Round(Mathf.Clamp(Time.unscaledTime - questionStarted, 0, 3600) * 10) / 10,
+            Kind = kind, InputMode = inputMode, Session = playSessionId, Mode = playSessionMode };
         learningProfile.Attempts.Add(record);
         if (learningProfile.Attempts.Count > 5000) learningProfile.Attempts.RemoveAt(0);
         QueueCloudAttempt(record);

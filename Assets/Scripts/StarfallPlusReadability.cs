@@ -2,7 +2,7 @@ using UnityEngine;
 
 public sealed partial class StarfallPlusGame
 {
-    private bool raidBriefOpen, turretMasteryPurchase;
+    private bool raidBriefOpen;
     private static int SwarmPackSize(int wave) => Mathf.Min(120, 16 + wave * 8);
     private static float SwarmPackInterval(int wave) => Mathf.Max(.18f, .75f - wave * .05f);
     private static float EnemyHealthScale(int wave) => 1 + Mathf.Max(0, wave - 2) * .14f;
@@ -16,9 +16,10 @@ public sealed partial class StarfallPlusGame
         {
             float rifleInterval = Mathf.Max(.035f, .1f / (1 + rifleLevels * .1f + astronautLevel * .018f));
             float rifle = RifleDamage * RifleStreams / rifleInterval * 1.6f;
-            float blastTargets = Mathf.Min(9, 5 + turretMastery * .12f);
-            float cannons = turretCount * TurretDamage / Mathf.Max(.09f, .32f / (1 + turretMastery * .1f)) * blastTargets;
-            float drones = droneLevels == 0 ? 0 : Mathf.Min(8, droneLevels + 1) * (1 + droneLevels + astronautLevel / 5) / Mathf.Max(.12f, .55f / (1 + droneLevels * .15f));
+            float cannons = 0;
+            for (int i = 0; i < turretCount; i++)
+                cannons += TowerDamage(i) / TowerFireInterval(i) * Mathf.Min(9, 5 + TowerRank(i) * .12f);
+            float drones = !DronesEnabled || droneLevels == 0 ? 0 : Mathf.Min(8, droneLevels + 1) * (1 + droneLevels + astronautLevel / 5) / Mathf.Max(.12f, .55f / (1 + droneLevels * .15f));
             return rifle + cannons + drones;
         }
     }
@@ -33,40 +34,13 @@ public sealed partial class StarfallPlusGame
     private float ReadinessRatio => EstimatedDefenseOutput / Mathf.Max(1, EstimatedPressure(night));
     private string ReadinessName => ReadinessRatio < .65f ? "CRITICAL POWER GAP" : ReadinessRatio < 1.05f ? "UPGRADES RECOMMENDED" : "READY TO CHALLENGE";
     private Color ReadinessColor => ReadinessRatio < .65f ? Ember : ReadinessRatio < 1.05f ? Gold : Mint;
-    private Upgrade RecommendedUpgrade => turretCount < 4 ? Upgrade.IonTurret : night % 3 == 2 && droneLevels < 2 ? Upgrade.OrbitDrones : Upgrade.IonTurret;
-    private string BuildAdvice => coreHp < coreMaxHp * .45f ? "Health is low. Upgrade Shield to absorb more hits; Repair can heal during a night."
-        : turretCount < 4 ? "Add a Tower to stop more meteors."
-        : night % 3 == 2 && droneLevels < 2 ? "Upgrade Drones to stop fast meteors near you."
-        : "Power up all Towers or upgrade your Blaster to stop more meteors.";
+    private Upgrade RecommendedUpgrade => turretCount < turretPads.Count ? Upgrade.IonTurret
+        : IsLessonExpedition ? Upgrade.PlasmaRifle : DronesEnabled && night % 3 == 2 && droneLevels < 2 ? Upgrade.OrbitDrones : Upgrade.IonTurret;
 
-    private void OpenEquipmentBay(Upgrade upgrade, bool boostCannons = false)
+    private void OpenEquipmentBay(Upgrade upgrade)
     {
-        turretMasteryPurchase = boostCannons || turretCount >= 4;
         selectedUpgrade = upgrade;
         raidBriefOpen = learningPanelOpen = false; buildPanelOpen = true; pilotWalking = false;
-    }
-
-    private void DrawEquipmentSigns()
-    {
-        if (buildPanelOpen || learningPanelOpen || pauseOpen || raidBriefOpen || phase == Phase.Quiz || phase == Phase.UpgradeReveal) return;
-        for (int i = 0; i < turretCount; i++)
-        {
-            Vector2 at = WorldToScreen(turretPads[i] + new Vector2(0, 45));
-            if (at.x < 80 || at.x > 1200 || at.y < 135 || at.y > 550) continue;
-            at.x += i % 2 == 0 ? -17 : 17;
-            Rect sign = new Rect(at.x - 82, at.y, 164, 45);
-            bool interactive = phase == Phase.Day;
-            bool hover = interactive && sign.Contains(Event.current.mousePosition);
-            Color color = hover ? Gold : LearnerAccent;
-            DrawBeam(WorldToScreen(turretPads[i] + new Vector2(0, 35)), at, 2, color);
-            ConsolePanel(sign, color, hover ? Hex("22364b") : Hex("0a1625"));
-            Fill(sign.x + 8, sign.y + 10, 5, 5, color);
-            Text("ION " + (i + 1).ToString("00") + " · " + TurretDamage + " DMG", sign.x + 20, sign.y + 3, 140, 22,
-                new GUIStyle(labelStyle) { fontSize = 14, wordWrap = false });
-            Text(interactive ? "MASTERY " + turretMastery + "  ·  UPGRADE >" : "MASTERY " + turretMastery + "  ·  ONLINE",
-                sign.x + 8, sign.y + 24, 152, 18, new GUIStyle(smallStyle) { fontSize = 11, normal = { textColor = color }, wordWrap = false });
-            if (interactive && GUI.Button(sign, "", GUIStyle.none)) OpenEquipmentBay(Upgrade.IonTurret, true);
-        }
     }
 
     private void DrawPowerForecast()
@@ -90,7 +64,7 @@ public sealed partial class StarfallPlusGame
             : "Keep moving and use Blast when it is ready. Later nights bring bigger showers, so keep learning and upgrading.";
         UiText(advice, new Rect(196, 430, 888, 102), 26);
         UiText("A planning guide, not a promise. Your movement and timing matter too.", new Rect(196, 557, 888, 50), 20, false, UiMuted);
-        if (MenuButton("Upgrade first", new Rect(196, 640, 430, 76), Cyan, true, true)) OpenEquipmentBay(coreHp < coreMaxHp * .45f ? Upgrade.CoreShield : RecommendedUpgrade);
+        if (MenuButton("Upgrade first", new Rect(196, 640, 430, 76), Cyan, true, true)) OpenEquipmentBay(coreHp < coreMaxHp * .45f ? (ShieldEnabled ? Upgrade.CoreShield : Upgrade.Regeneration) : RecommendedUpgrade);
         if (MenuButton("Start the shower", new Rect(644, 640, 440, 76), Gold)) LaunchWarnedRaid();
         if (MenuButton("Back", new Rect(24, 20, 116, 58), Cyan)) raidBriefOpen = false;
     }

@@ -205,6 +205,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         UpdateExpeditionPresentation(dt);
         UpdateRelayMusic(dt);
         UpdateWorkedExample();
+        UpdatePlaySession();
         UpdateCloudAccount();
         if (UpdateFloatingBot(dt)) return;
         UpdateTouchMovement();
@@ -245,12 +246,12 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         if (phase == Phase.Day && Input.GetKeyDown(KeyCode.E)) OpenNearbyUpgrade();
         if (phase == Phase.Day && buildPanelOpen)
         {
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < AvailableUpgrades.Length; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i)))
                 {
-                    Upgrade choice = (Upgrade)i;
+                    Upgrade choice = AvailableUpgrades[i];
                     if (CanBuy(choice)) StartUpgrade(choice);
-                    else { notice = MissingMaterials(choice); noticeTimer = 4; }
+                    else if (UpgradeLevel(choice) < UpgradeMaximum(choice)) { buildPanelOpen = false; OpenResourceHelp(choice); }
                     return;
                 }
         }
@@ -291,6 +292,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private void CreateNodes()
     {
         nodes.Clear();
+        if (IsLessonExpedition) return;
         nodes.Add(new SalvageNode { Position = DeckPoint(387, 231), Kind = MaterialKind.Alloy, Amount = 3, Name = "Aster metal", Color = Hex("70dbf0") });
         nodes.Add(new SalvageNode { Position = DeckPoint(892, 231), Kind = MaterialKind.Crystal, Amount = 2, Name = "Solar crystal", Color = Hex("ffc56a") });
         nodes.Add(new SalvageNode { Position = DeckPoint(387, 514), Kind = MaterialKind.Alloy, Amount = 3, Name = "Hull scrap", Color = Cyan });
@@ -308,7 +310,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
 
     private void CollectSalvage(SalvageNode node)
     {
-            if (node.Collected) return;
+            if (IsLessonExpedition || node.Collected) return;
             node.Collected = true;
             int amount = SalvageAmount(node);
             if (node.Kind == MaterialKind.Alloy) alloy += amount; else crystal += amount;
@@ -357,8 +359,9 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
 
     private void LaunchWarnedRaid()
     {
+        if (phase != Phase.Day || turretCount == 0) return;
         raidBriefOpen = false;
-        shieldHp = ShieldCapacity;
+        if (ShieldEnabled) shieldHp = ShieldCapacity;
         CaptureSwarmCheckpoint();
         buildPanelOpen = false;
         learningPanelOpen = false;
@@ -396,11 +399,12 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         bolts.Clear(); capacitors.Clear();
         pulseAge = 10;
         score += Mathf.Max(0, coreHp) * 2;
-        dawnAlloyReward = 2 + night * 2 + astronautLevel / 2;
+        dawnAlloyReward = IsLessonExpedition ? 3 + night : 2 + night * 2 + astronautLevel / 2;
         dawnCleanDefense = !waveCoreHit;
-        dawnCrystalReward = 1 + night / 2 + (dawnCleanDefense ? 1 : 0);
+        dawnCrystalReward = IsLessonExpedition ? 1 + night : 1 + night / 2 + (dawnCleanDefense ? 1 : 0);
         dawnRewardsPending = true;
-        RecordExpeditionVictory();
+        if (!IsLessonExpedition) RecordExpeditionVictory();
+        else ActivityToday().Victories++;
         noticeTimer = 0;
         SpawnBurst(corePosition, Gold, 34);
         RecordContinuousMilestone();
@@ -413,14 +417,12 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         phase = Phase.Day;
         nodes.ForEach(n => n.Collected = false);
         coreHp = Mathf.Min(coreMaxHp, coreHp + 10);
-        notice = "DAY " + night + "  ·  salvage the new crystal fall, then choose an upgrade.";
-        noticeTimer = 4;
-        SaveExpedition();
+        if (IsLessonExpedition) { alloy += 4; crystal += 2; }
     }
 
     private void StartUpgrade(Upgrade upgrade)
     {
-        if (!CanBuy(upgrade)) return;
+        if (phase != Phase.Day || !CanBuy(upgrade)) return;
         selectedUpgrade = upgrade;
         question = GenerateQuestion();
         questionAttempts = 0;
@@ -435,22 +437,23 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private bool CanBuy(Upgrade upgrade)
     {
         UpgradeCost(upgrade, out int alloyCost, out int crystalCost);
-        return (upgrade == Upgrade.IonTurret || turretCount > 0) && alloy >= alloyCost && crystal >= crystalCost;
+        return IsUpgradeAvailable(upgrade) && UpgradeLevel(upgrade) < UpgradeMaximum(upgrade)
+            && (upgrade == Upgrade.IonTurret || turretCount > 0) && alloy >= alloyCost && crystal >= crystalCost;
     }
 
     private void Answer(int choiceIndex) => ResolveLearningAnswer(choiceIndex);
 
     private void CompleteUpgrade()
     {
-        installationBefore = UpgradeBenefit(selectedUpgrade, false);
-        UpgradeCost(selectedUpgrade, out installationAlloyCost, out installationCrystalCost);
-        alloy -= installationAlloyCost;
-        crystal -= installationCrystalCost;
+        if (!CanBuy(selectedUpgrade)) return;
+        UpgradeCost(selectedUpgrade, out int alloyCost, out int crystalCost);
+        alloy -= alloyCost;
+        crystal -= crystalCost;
         switch (selectedUpgrade)
         {
             case Upgrade.IonTurret:
-                installationPosition = turretPads[turretMasteryPurchase ? 0 : Mathf.Min(turretCount, 3)];
-                if (turretCount < 4 && !turretMasteryPurchase) turretCount++; else turretMastery++;
+                installationPosition = NextUpgradePosition(Upgrade.IonTurret);
+                if (turretCount < turretPads.Count) turretCount++; else turretUpgrades++;
                 break;
             case Upgrade.CoreShield:
                 installationPosition = shieldPads[Mathf.Min(shieldLevels, 1)];
@@ -471,10 +474,9 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
                 regenerationLevels++; installationPosition = corePosition;
                 break;
         }
-        installationAfter = UpgradeBenefit(selectedUpgrade, false);
-        installationRebate = questionAttempts == 1 && !questionSupported ? 1 : 0;
-        alloy += installationRebate;
-        totalCalibrationAlloy += installationRebate;
+        installationAfter = selectedUpgrade == Upgrade.IonTurret && turretCount == turretPads.Count && turretUpgrades > 0
+            ? "Tower " + ((turretUpgrades - 1) % turretPads.Count + 1) + " · +2 shot power"
+            : UpgradeBenefit(selectedUpgrade, false);
         installationAge = 0;
         phase = Phase.UpgradeReveal;
         rewardHudFlash = 3;
@@ -659,7 +661,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         Fill(0, 96, 1280, 2, UiLine);
         if (MenuButton("Home", MenuAction, Cyan)) OpenAcademyMenu(HubPage.Home);
         UiText((phase == Phase.Night || phase == Phase.Warning ? "Night " : "Day ") + night, new Rect(162, 13, 150, 36), 29, true);
-        UiText("Pilot level " + astronautLevel, new Rect(164, 53, 160, 28), 19, false, UiMuted);
+        UiText(IsLessonExpedition ? "Mission · " + night + "/" + LessonNightCount : "Pilot level " + astronautLevel, new Rect(164, 53, 160, 28), 19, false, UiMuted);
         DrawHealthAndShield();
         DrawClearMaterial(MaterialKind.Alloy, alloy, new Rect(752, 18, 225, 60));
         DrawClearMaterial(MaterialKind.Crystal, crystal, new Rect(993, 18, 263, 60));
@@ -676,7 +678,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
             {
                 UiCard(new Rect(690, 702, 566, 72), Mint);
                 UiText("Your blaster fires automatically", new Rect(714, 710, 520, 32), 23, true);
-                UiText("Move, collect energy and use Blast when it is ready.", new Rect(714, 746, 520, 24), 18, false, UiMuted);
+                UiText(IsLessonExpedition ? "Move and use Blast when it is ready." : "Move, collect energy and use Blast when it is ready.", new Rect(714, 746, 520, 24), 18, false, UiMuted);
             }
         }
         if (noticeTimer > 0 && !string.IsNullOrEmpty(notice) && !buildPanelOpen && phase != Phase.Quiz)
@@ -697,7 +699,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private void RequestNightLaunch()
     {
         if (turretCount > 0) BeginWarning();
-        else { notice = "Install your first Tower: gather salvage, then solve its calibration."; noticeTimer = 4; }
+        else { notice = "Build your first Tower and solve its maths puzzle."; noticeTimer = 4; }
     }
 
     private void DrawTutorialCard()

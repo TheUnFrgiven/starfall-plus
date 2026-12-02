@@ -16,9 +16,21 @@ The database was bootstrapped through Dashboard SQL, not `db push`. Reconcile th
 
 ## Account model
 
-An adult signs up with a username, parent email and password, or Google. Passwords stay in Supabase Auth. The game asks the learner "What should we call you?" and stores a nickname. Username, parent email, password and nickname can be changed in Settings > Account. Email changes require confirmation. Google-only accounts can change their username; to establish/change a password, use verified recovery.
+The classroom portal update adds separate student sign-ins and authored class activities. It is implemented in this checkout. The hosted deployment described above is the previous version.
 
-Each account initially owns one learner. Parents can grant another verified adult read access, join a teacher's class by its unguessable code, revoke individual access and leave a class. A teacher can create classes and topic/difficulty assignments. Teacher access comes from a parent-approved membership or explicit parent link. Editable auth metadata never assigns teacher privileges or access to another learner.
+1. An adult creates and confirms their own account in the Learning Portal. An adult can both manage student profiles and run classes.
+2. The teacher creates a class and gives its code to parents. A parent uses **Student access** to add a nickname, make a student sign-in and reset its password as needed. Students sign in to Unity with that username and password. A student login uses an internal Auth address, so the parent does not provide a child email.
+3. In **Classes**, the parent chooses a student and enters the code. Joining grants the teacher access to that student's progress. Parents can leave a class or share progress directly with another verified adult. Teachers can remove members from their own roster.
+4. In **Activities**, the teacher publishes 1–20 ordered whole-number questions using addition, subtraction, multiplication or division. Answers fit the three-digit number pad. Division uses exact answers with a nonzero divisor. Students open **Learn maths → Class activities**, finish every stage, then see their score and can replay the same set. Archiving takes a set off the menu and preserves previous results. To change the questions, publish a new set.
+5. In **Progress**, select a class, student and date range. Review total correct answers, independent first checks, mistakes and repeated facts, requested help, multiple-choice and number-pad answers, and active playing time by session. Class activity reports show how many stages were answered and correct in each run. Scores use the teacher's authored arithmetic and submitted values. Reports reflect recorded gameplay and are intended for class activities and practice.
+
+The game also offers **Infinite** and five-question topic sessions and three-night topic missions. The fixed class activity is a separate staged number-pad activity, with no mid-run worked solutions or upgrade rewards.
+
+Before deploying this update, reconcile the original Supabase migration history, apply the new classroom migration, deploy the updated `accounts` Edge Function, and publish the dashboard build using the existing HTTPS origin. Release matching Unity builds after those steps. Verify an adult confirmation email, a student sign-in with its own credentials, class membership, an activity from publication through Unity playback and a teacher report, and loss of teacher access after removal. Use test accounts.
+
+An adult signs up with a username, adult email and password, or Google when configured. Passwords stay in Supabase Auth. Game-created adult accounts start with a learner profile. The game asks the learner "What should we call you?" and stores a nickname. Username, adult email, password and nickname can be changed in Settings > Account for these adult accounts. Email changes require confirmation. Google-only accounts can change their username; to establish/change a password, use verified recovery.
+
+Portal email signups add student profiles as needed. Teacher access comes from a parent-approved membership or explicit parent link. Editable auth metadata never assigns teacher privileges or access to another learner.
 
 Comparisons default off. A parent must explicitly enable nickname-only comparisons. All boards are private to a class, use one topic and difficulty, and reset weekly in UTC. There is no public child directory, chat, location, birthdate or child email collection.
 
@@ -41,7 +53,7 @@ npm test
 npx deno@2.5.6 check --config deno.json supabase/functions/accounts/index.ts
 ```
 
-The tests execute real PostgreSQL via PGlite, with a minimal Supabase Auth role fixture. They apply both migrations and check row isolation, parent-approved teacher access, revocation on class exit, blocked arbitrary writes, private boards, duplicate event handling, challenge replay/ownership, expected-answer privacy, dashboard aggregation and rate-limit thresholds. This does not replace a hosted Auth/OAuth/mail test.
+The tests execute real PostgreSQL via PGlite with a minimal Supabase Auth role fixture. They apply the migrations and check row isolation, parent-approved teacher access, access removal, student and adult separation, ordered question sets, activity grades and replay, private boards, challenge ownership, duplicate event handling, learning reports and rate limits. Hosted Auth, confirmation emails and provider setup require separate verification.
 
 ## Dashboard build and hosting
 
@@ -55,7 +67,7 @@ Supabase shared project domains rewrite HTML responses to plain text, so the das
 
 Copy `Assets/Resources/StarfallOnline.example.txt` to `Assets/Resources/StarfallOnline.json` and supply the project's URL, public key, native redirect and dashboard URL. The current local build is already connected; its configuration is ignored by Git. Never put an admin/server secret in this file.
 
-Passwords and session tokens are held in memory, not PlayerPrefs or save files. Sessions expire and require sign-in again. Learning save files are scoped to the selected account's learner; offline play has its own learning save. New signed-in learning events sync during the session with idempotent IDs. A temporary queue retries failures, but it is not a durable offline sync engine. Ship progression and cosmetic journals still belong to the device; this is not full cross-device save restoration. Preview builds do not upload learning/gameplay events.
+Passwords and session tokens are held in memory. Learning save files are scoped to the selected learner, and guest play has its own learning save. New signed-in learning events go into a learner-specific local queue and sync with idempotent IDs. If a signed-in device loses its connection, it can send queued events when it reconnects or when the same learner signs in again. Retrieving new class activities requires a connection. Ship and cosmetic saves are device-local. Preview builds do not upload learning or gameplay events.
 
 ## Google and account emails
 

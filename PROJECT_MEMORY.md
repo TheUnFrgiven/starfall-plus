@@ -1,6 +1,6 @@
 # Starfall+ project record
 
-Updated 18 November 2026. The owner's adopted Unity base now also has an Android playtest build.
+Updated 2 December 2026. The live Android playtest and the local classroom update have separate verification records.
 
 ## Identity and source of truth
 
@@ -12,16 +12,18 @@ Updated 18 November 2026. The owner's adopted Unity base now also has an Android
 
 ## State
 
-The pixel-art astronaut/elemental-meteor game, original music, collection/cosmetics, progressive unlocks, contextual Bot, expanded ship, 14-topic maths flow and account/statistics backend are included. Gmail sender credentials were replaced directly by the owner; real signup, delivered confirmation and the authenticated parent dashboard now work. Google OAuth setup, live multi-account statistics validation, durable offline sync, full cross-device saves, iOS export and long-session balance remain unfinished.
+The pixel-art astronaut and elemental meteor game includes original music, collections and cosmetics, progressive unlocks, contextual Bot guidance, an expanded ship, 14 maths topics and online accounts. Adult signup, confirmation email and the earlier parent dashboard were verified on the hosted setup. Google OAuth, hosted classroom and offline-sync verification, full cross-device saves, iOS export and long-session balance remain open.
 
 Android 0.1.1 is a normal saved-game APK for ARMv7/ARM64, Android 8.0+ and OpenGL ES 3.1. The official toolchain is installed; the build, APK signature/manifest, 16 KB ARM64 alignment, Android interruption checks and 21,000 learning checks passed. Physical-phone gameplay, input, accounts and performance remain unverified. Share the APK through WhatsApp as a document/file; see `Docs/ANDROID_TESTING.md`. Private signing files and native build caches stay ignored.
 
 Do not infer completion from older build reports or fixtures. Preview does not persist or upload gameplay events. Use the normal saved build for the live statistics flow. The clearer gateway email-error response is committed but its hosted deployment remains pending after the browser editor rejected the attempted update; the working deployed gateway remains in place.
 
-## Next design review
+## Maths missions and Infinite — 2 December 2026
 
-Six upgrades currently remain. Review `Docs/upgrade-design-review.md` before changing Collector, shared Tower improvement, Drones or Repair. Questions currently authorize purchases; maths based on the actual bill/income/protection is a proposed redesign, not an adopted mechanic.
+Each topic has a separate three-night mission with automatic daily supplies and raid payouts. The legacy expedition continues as Infinite, which retains the Collector. Infinite Tower purchases build the four sites, then improve one Tower at a time. Existing shared ranks still apply to old saves. Shield and Drones are disabled in both modes, with their code, artwork and save fields retained. Active lesson tools are Tower, Blaster and Repair. Questions authorize purchases at the listed cost. Maths based on the actual bill, income or protection remains a proposal. See `Docs/DECISIONS.md` and `Docs/PROJECT_STATUS.md`.
 
 ## Records
+
+The classroom portal source now supports private classes, parent-managed student sign-ins and ordered teacher-authored activities. A saved macOS fixture completed and replayed a set and the teacher saw the answers in the browser. The hosted classroom deployment, production sign-in and on-device Android checks remain open. See `Docs/PROJECT_STATUS.md` for current verification and `Backend/README.md` for the deployment order.
 
 See `Docs/PROJECT_STATUS.md` for current boundaries, `Docs/CHECKPOINT.md` for recovery points and `Backend/README.md` for data provenance and deployment. Historical names in compatibility paths, archived source, original art prompts and past commits are intentional. Do not rename live account IDs or rewrite history to change branding.

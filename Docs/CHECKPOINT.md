@@ -32,3 +32,9 @@ The renamed identity/save migration checks and all 21,000 learning checks passed
 The `android-test-0.1.1` tag adds the normal saved-game Android APK builder, landscape/touch interruption handling, the account callback registration and adaptive Bot launcher artwork. The original `starfall-plus-base-2026-11-17` recovery point is unchanged. The Android release carries the APK and its checksum; private signing keys, local configuration and generated build caches remain excluded from source.
 
 The Android build and artifact inspection passed, along with Android configuration/interruption fixtures and the 21,000 learning checks. Real-phone gameplay, accounts, layout and performance remain unverified. See `ANDROID_TESTING.md` and `PROJECT_STATUS.md` for the exact limits.
+
+## Classroom and gameplay checkpoint — 2 December 2026
+
+The `starfall-plus-classroom-checkpoint-2026-12-02` tag captures the teacher and parent portal, student sign-ins, private classes, authored activities, and learning reports alongside the current topic missions and Infinite gameplay changes. The canonical Unity scene remains `Assets/Scenes/StarfallPlus.unity`.
+
+The browser and macOS Unity fixtures exercised the classroom loop from publishing an activity through student play, replay, and the teacher’s report. The regular macOS player and Android APK built locally. The desktop game was checked with fixture accounts. The hosted classroom rollout and on-device Android testing are still pending. See [project status](PROJECT_STATUS.md) and [backend setup](../Backend/README.md).

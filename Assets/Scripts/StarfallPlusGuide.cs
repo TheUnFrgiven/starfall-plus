@@ -62,17 +62,21 @@ public sealed partial class StarfallPlusGame
                 TutorialBot(1, "Hi! I'm Bot, your floating guide. Tap me whenever you need help with your ship, tools or maths. You stay in control of the astronaut.",
                     "Drag the Move stick to walk. Your Blaster aims and shoots by itself. Try walking a little now."); break;
             case 1:
-                if (Vector2.Distance(pilotPosition, guideMoveOrigin) >= 90)
+                if (Vector2.Distance(pilotPosition, guideMoveOrigin) < 90) break;
+                if (IsLessonExpedition)
+                    TutorialBot(3, "Your daily metal and crystals go straight into the counters. Winning a night raid gives you more.",
+                        "Open Build & upgrade. Start by building a Tower to protect your ship.");
+                else
                     TutorialBot(2, "Nice! Metal and Crystal are the two resources. Walk over a pile to collect it. The counters at the top show what you have.",
                         "The small signs stay with the objects. Metal is blue. Crystal is yellow. Collect either one to try it.");
                 break;
             case 2:
                 if (pilotJournal.Salvage > guideSalvageBaseline || nodes.TrueForAll(n => n.Collected))
                     TutorialBot(3, "Now open Build & upgrade. Every tool shows its job, level and cost. You decide what to spend your Metal and Crystal on.",
-                        "Tower shoots meteors. Shield absorbs damage. Collector gives more resources. Blaster, Drones and Repair help in different ways.");
+                        "Tower and Blaster shoot meteors. Repair heals the ship during a raid. Collector brings in more supplies in Infinite.");
                 break;
             case 3:
-                if (buildPanelOpen) TutorialBot(4, "Compare the cost with your counters. Start with a Tower if you do not have one. You can add a Tower or make installed Towers stronger.",
+                if (buildPanelOpen) TutorialBot(4, "Compare the cost with your counters. Start with a Tower if you do not have one. You can build more Towers as you earn supplies.",
                     "Choose Solve & upgrade when you can afford it. Resources are only spent after you finish its maths puzzle.");
                 break;
             case 4:
@@ -81,21 +85,21 @@ public sealed partial class StarfallPlusGame
                 break;
             case 5:
                 if (phase == Phase.UpgradeReveal || InstalledRanks > guideBuildBaseline)
-                    TutorialBot(6, "Your tool is ready! Now look at Health and Shield. Shield takes damage first and recharges before every night.",
-                        "Health damage stays between rounds. Dawn restores only 10 Health. Upgrading Shield gives more protection, but does not heal Health.");
+                    TutorialBot(6, "Your tool is ready! The Health bar shows how much damage the ship can take.",
+                        "Health carries over between raids. The ship recovers up to 10 Health at dawn.");
                 break;
             case 6:
                 if (raidBriefOpen) TutorialBot(7, "Each night brings more meteors. This guide compares your tools with the next shower. Upgrading before it gets too hard is your choice.",
                     "Day has no time limit. Check your resources, improve a tool if you can, then choose Start the shower when you are ready.");
                 break;
             case 7:
-                if (phase == Phase.Night) TutorialBot(8, "Here they come! Move with the stick. Your Blaster, Towers and Drones shoot automatically. Boost helps you move quickly.",
-                    "Blast clears nearby meteors when its energy reaches 100%. Energy pickups recharge Blast. Protect the ship until the shower ends.");
+                if (phase == Phase.Night) TutorialBot(8, "Here they come! Move with the stick. Your Blaster and Towers shoot automatically. Boost helps you move quickly.",
+                    IsLessonExpedition ? "Blast clears nearby meteors when it reaches 100%. It recharges as you fight." : "Blast clears nearby meteors when its energy reaches 100%. Collect energy to recharge it.");
                 break;
             case 8:
                 if (phase == Phase.Dawn || night > guideStartNight)
-                    TutorialBot(9, "You made it! Collect the supplies. Your tools and learning stay with you. Health gains only 10; Shield recharges before the next night.",
-                        "The next upgrades cost more, and later lessons use new maths. Choose what to buy rather than spending everything at once.",
+                    TutorialBot(9, "You made it! Collect the supplies. Your tools and learning stay with you. The ship recovers up to 10 Health at dawn.",
+                        "Use your supplies to build or upgrade before the next night.",
                         "You can practise in Learn maths, see your progress and earn colors. My tutorial is finished. Tap the floating Bot any time you need me.");
                 break;
         }
@@ -106,7 +110,7 @@ public sealed partial class StarfallPlusGame
     {
         UpgradeCost(kind, out int metal, out int gems);
         OpenBot(new[] { UpgradeName(kind) + " costs " + metal + " Metal and " + gems + " Crystal. You have " + alloy + " Metal and " + crystal + " Crystal.",
-            "Move to the piles and walk over them to collect resources. Collector increases what each pile gives. Night rewards bring more supplies when today's piles are gone." });
+            IsLessonExpedition ? "Daily supplies arrive each morning. Win a night raid to earn more supplies." : "Move to the piles and walk over them to collect resources. Collector increases what each pile gives. Night rewards bring more supplies when today's piles are gone." });
     }
 
     private void OpenContextHelp()
@@ -121,10 +125,10 @@ public sealed partial class StarfallPlusGame
                 OpenBot(collectionTab == 0 ? new[] { "These goals are progression tracks. Scroll to see them all. When a goal is ready, collect its credits. That same card then shows your next goal.", "For example: survive 1 night, collect the reward, then work toward 5 nights. Your progress and claimed rewards are saved." }
                     : new[] { "Scroll to see all eight colors. Earn color credits from goals and daily practice. Unlock a color once, then wear it whenever you like. Your astronaut, tools and lights will match." });
             else if (hubPage == HubPage.More) OpenBot(new[] { "Collection holds Unlockables, Statistics and Tools. Unlockables has your goals and colors. Statistics tracks your adventure and maths. Tools explains what each upgrade does." });
-            else if (hubPage == HubPage.Armory) OpenBot(new[] { "Tower and Blaster shoot meteors. Shield protects Health. Collector gives more resources. Drones help attack, and Repair slowly heals during a night.", "Choose upgrades from Build & upgrade on your ship. This page explains their jobs." });
+            else if (hubPage == HubPage.Armory) OpenBot(new[] { "Tower and Blaster shoot meteors. Repair heals during a raid. Collector brings in more supplies in Infinite.", "Choose upgrades from Build & upgrade on your ship. This page explains their jobs." });
             else if (hubPage == HubPage.Progress) OpenBot(new[] { "Statistics shows your adventure, learning and activity. The tabs let you see what you have achieved and which maths to revisit." });
             else if (hubPage == HubPage.Settings) OpenBot(new[] { "Choose your name, sound, answer style and calmer motion here. Calmer motion also keeps me still so I am easier to tap." });
-            else OpenBot(new[] { "Play returns to the ship. Learn maths has lessons and practice. Collection holds Unlockables, Statistics and Tools.", "I am Bot. I float nearby on every screen. Tap me when you need an explanation; I pause when you point at me." });
+            else OpenBot(new[] { "Learn maths has short missions and practice. Infinite is for longer adventures. Collection holds Unlockables, Statistics and Tools.", "I am Bot. I float nearby on every screen. Tap me when you need an explanation; I pause when you point at me." });
             return;
         }
         if (phase == Phase.Quiz)
@@ -135,18 +139,19 @@ public sealed partial class StarfallPlusGame
         if (buildPanelOpen) { OpenResourceHelp(selectedUpgrade); return; }
         if (phase == Phase.UpgradeReveal) { OpenBot(new[] { UpgradeName(selectedUpgrade) + " has been upgraded. The new power is shown here. Choose Back to my spaceship to continue." }); return; }
         if (raidBriefOpen || phase == Phase.Warning)
-        { OpenBot(new[] { "More meteors need stronger tools. Use the preparation guide to decide whether to upgrade before the next night. Shield refills when the night is launched; Health does not." }); return; }
+        { OpenBot(new[] { "More meteors need stronger tools. Use the preparation guide to decide whether to upgrade before the next night. Your ship starts the raid with its current Health." }); return; }
         if (phase == Phase.Night)
         { OpenBot(new[] { "Move with the stick. Your weapons fire automatically. Tap Boost to move quickly and Blast when it reaches 100%.",
-            "Shield absorbs hits first. Once it is empty, meteors damage Health. Repair can slowly heal Health if you bought it. Energy pickups recharge Blast, not Health." }); return; }
+            "Meteors that reach the ship damage its Health. Repair heals the ship during the raid." }); return; }
         if (phase == Phase.Dawn)
         { OpenBot(new[] { "Collect these supplies once to start the next day. Health gains only 10. Tools, resources and learning continue into the next round." }); return; }
         if (phase == Phase.Defeat)
         { OpenBot(new[] { "You can prepare and try this night again. Your tools and completed maths are kept. The retry starts with the Health you had before this shower, not a free full heal.",
-            "A stronger Shield can absorb more hits next time. You can also improve Tower, Blaster or Drones to stop meteors sooner." }); return; }
-        OpenBot(new[] { "You move the astronaut yourself with the stick. Walk over Metal and Crystal to collect them. Tap a building's sign or Build & upgrade to inspect tools.",
-            "Tower shoots. Shield protects. Collector gathers more. Blaster and Drones attack. Repair heals Health during a night.",
-            "Health carries over with only 10 restored at dawn. Shield recharges before each night. Spend resources on the protection and power you need next." });
+            "Build a Tower or upgrade your Blaster to stop more meteors. Repair helps heal the ship during the raid." }); return; }
+        OpenBot(new[] { IsLessonExpedition ? "Your daily supplies arrive automatically. Tap a building's sign or Build & upgrade to use them."
+                : "Walk over Metal and Crystal to collect them. Tap a building's sign or Build & upgrade to inspect tools.",
+            "Tower and Blaster shoot meteors. Repair heals the ship during a raid.",
+            "Health carries over with up to 10 restored at dawn." });
     }
 
     private void DrawBotPortrait(Rect box)
