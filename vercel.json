@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "node Backend/scripts/build-dashboard.mjs",
+  "outputDirectory": "Backend/dashboard/dist"
+}

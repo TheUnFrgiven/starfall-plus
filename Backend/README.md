@@ -61,9 +61,33 @@ npx deno@2.5.6 check --config deno.json supabase/functions/accounts/index.ts
 
 The tests execute real PostgreSQL via PGlite with a minimal Supabase Auth role fixture. They verify the classroom migration on a populated legacy database and check row isolation, parent-approved teacher access, access removal, student and adult separation, ordered question sets, activity grades and replay, private boards, challenge ownership, duplicate event handling, learning reports and rate limits. Hosted Auth, confirmation emails and provider setup require separate verification.
 
+## Run the teacher portal locally
+
+Start a Docker-compatible container runtime. From the repository root, install the pinned CLI and prepare the local Edge Function settings.
+
+```sh
+cd Backend
+npm ci --ignore-scripts
+test -e supabase/functions/.env || cp supabase/functions/.env.example supabase/functions/.env
+npx supabase start
+```
+
+The local Supabase stack applies the repository's migrations and supplies its own API keys. Copy its **Publishable** key from the CLI output into the command below. A legacy local **anon** key also works.
+
+```sh
+STARFALL_SUPABASE_URL=http://127.0.0.1:54321 \
+STARFALL_PUBLISHABLE_KEY='<local publishable key>' \
+npm run build:dashboard -- --local
+npm run preview:dashboard
+```
+
+Open [the local portal](http://127.0.0.1:4179/). Create an adult test account and open its confirmation email in [local Mailpit](http://127.0.0.1:54324/). After confirming, sign in and create a class or a student profile. The local portal starts with an empty database. [Supabase local development](https://supabase.com/docs/guides/local-development)
+
 ## Dashboard build and hosting
 
-Set `STARFALL_SUPABASE_URL` and `STARFALL_PUBLISHABLE_KEY`, then run `npm run build:dashboard`. Host `dashboard/dist` with HTTPS. The build rejects a secret/service-role key. `npm run preview:dashboard` serves the built files locally on port 4179.
+Set `STARFALL_SUPABASE_URL` and `STARFALL_PUBLISHABLE_KEY`, then run `npm run build:dashboard` from `Backend`. The built portal is in `Backend/dashboard/dist`. The production build requires HTTPS and accepts a publishable key or legacy anon key.
+
+The repository's [Vercel configuration](../vercel.json) builds the portal from the repository root and serves only the generated dashboard directory. If linking the existing Vercel project to GitHub, use the repository root and configure both public build variables in Vercel. Follow the Supabase rollout steps above before promoting the new dashboard.
 
 Only public configuration is embedded. In the Edge Function set `ACCOUNT_REDIRECT_URL` to the dashboard's exact HTTPS URL and `ALLOWED_ORIGINS` to its exact origin. The current deployment has both configured. Rate buckets are HMAC-hashed with a server secret; secrets and email lookup responses never reach the Unity client. Current publishable/secret runtime dictionaries are preferred, with legacy environment variables supported during migration.
 
@@ -81,7 +105,7 @@ Enable Google in Supabase Authentication > Sign In / Providers using the owner's
 
 Google sign-in does not supply a production mail sender. Configure custom SMTP for confirmation and recovery email, including mail addressed to Gmail recipients. Do not put a Gmail app password, SMTP password or OAuth client secret in the game, repository or chat. A parent completes confirmation before learner data can be accessed. The project's minimum password length is 12.
 
-The native custom URL scheme must be registered with the OS in the platform export, and tested on the target device. Android/iOS export modules are not available in the current installed Unity editor. The web dashboard's callback works independently of native callback registration.
+The native custom URL scheme must be registered with the OS in the platform export and tested on the target device. The Android playtest build registers the scheme. iOS export remains pending. The web dashboard handles its own HTTPS callback.
 
 Sources: [Supabase Google Auth](https://supabase.com/docs/guides/auth/social-sign-in/auth-google), [SMTP](https://supabase.com/docs/guides/auth/auth-smtp), [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [Edge HTML limitation](https://supabase.com/docs/guides/functions/limits), [Duolingo progress](https://blog.duolingo.com/duolingo-score/), [spaced review](https://blog.duolingo.com/spaced-repetition-for-learning/).
 

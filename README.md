@@ -8,7 +8,7 @@ A child-friendly pixel-art maths game: explore a spaceship as an astronaut, coll
 - **Open:** this repository root in Unity Hub, then `Assets/Scenes/StarfallPlus.unity`.
 - **Backend:** Supabase Auth/PostgreSQL and a TypeScript account gateway in [Backend](Backend/README.md).
 - **Game page:** [Starfall+](https://theunfrgiven.github.io/starfall-plus/).
-- **Parent dashboard:** [Starfall+ learning dashboard](https://starfall-plus-dashboard.vercel.app/).
+- **Teacher and parent portal:** [Local setup and hosted rollout](Backend/README.md).
 - **Repository:** [TheUnFrgiven/starfall-plus](https://github.com/TheUnFrgiven/starfall-plus).
 - **Current decisions:** [Docs/DECISIONS.md](Docs/DECISIONS.md).
 - **Verified state and remaining work:** [Docs/PROJECT_STATUS.md](Docs/PROJECT_STATUS.md).
@@ -16,15 +16,15 @@ A child-friendly pixel-art maths game: explore a spaceship as an astronaut, coll
 - **Android APK:** [0.1.1 playtest download](https://github.com/TheUnFrgiven/starfall-plus/releases/tag/android-test-0.1.1).
 - **Android phone testing:** [Install, share and test the APK](Docs/ANDROID_TESTING.md).
 
-## Included in the baseline
+## Game and classroom
 
-Manual astronaut movement and automatic shooting; daytime resource collection and persistent upgrades; night swarms; Towers, Shield, Collector, Blaster, Drones and Repair on one upgrade page; persistent Health with minimal dawn healing and a recharging Shield. The expanded ship uses shared rendering/collision coordinates and smaller building signs.
+Move the astronaut, collect supplies by day, and defend the ship from meteor swarms at night. Health carries across raids, with up to 10 restored at dawn. The active tools are Tower, Blaster and Repair, plus Collector in Infinite. Shield and Drones are stored in the source and legacy saves for future use.
 
-The floating Bot provides a staged tutorial and contextual help. The home menu offers Play, Learn maths, Collection and Settings. Collection contains progressive claimable Unlockables, colors, Statistics and Tools. Artwork uses the established pixel-art assets and crisp filtering; the Starfall+ wordmark includes a pixel plus.
+The floating Bot provides a staged tutorial and contextual help. The home menu offers Learn maths, Infinite, Collection and Settings. Collection contains progressive claimable Unlockables, colors, Statistics and Tools.
 
 Fourteen maths topics include Make ten, Make twenty, Make zero, doubles, near doubles, skip counting and missing numbers. Players choose Easy, Medium or Challenge. Worked examples animate the model, then ask a new similar question; a demonstration cannot purchase an upgrade. Learning evidence distinguishes independent answers, help, first-check accuracy, response time and spaced recall.
 
-Parent accounts use a learner nickname. Email signup and confirmation have been verified with the owner. Private parent/teacher reporting, classes, assignments and server-graded comparisons are implemented; their complete live multi-account verification remains open. Google sign-in still needs provider configuration.
+The classroom portal supports adult accounts, private class rosters, parent-managed student sign-ins and teacher-authored activities with up to 20 ordered questions. Students open **Learn maths → Class activities** in Unity. Teachers can review activity results, correct answers, help requests, mistakes and active playing time. The frontend and Supabase source are in [Backend](Backend/README.md). The hosted classroom rollout is pending. [Live dashboard](https://starfall-plus-dashboard.vercel.app/)
 
 ## Run and build
 
