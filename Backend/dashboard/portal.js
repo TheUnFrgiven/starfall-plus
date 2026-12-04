@@ -52,7 +52,10 @@ const ICONS = {
   trophy:'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3',
   print:'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
   grip:'M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01',
-  userPlus:'M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M8.5 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8zM20 8v6M23 11h-6'
+  userPlus:'M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M8.5 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8zM20 8v6M23 11h-6',
+  calendar:'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM16 2v4M8 2v4M3 10h18',
+  mail:'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 6l-10 7L2 6',
+  left:'M15 18l-6-6 6-6', right:'M9 18l6-6-6-6', chevron:'M6 9l6 6 6-6'
 };
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -120,12 +123,91 @@ const dateText = value => new Date(value).toLocaleDateString(locale(), {day: 'nu
 const dateTimeText = value => new Date(value).toLocaleString(locale(), {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
 const isoDay = date => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const addDays = (days, from = new Date()) => isoDay(new Date(from.getTime() + days * 86400000));
-function displayFact(fact) {
-  const expression = String(fact || '').replace(/^\d+:/, '').replaceAll(' ', '');
-  const missing = expression.match(/^(\d+)([+*/-])\d+=\?(\d+)$/);
-  if (missing) return missing[1] + ' ' + OPS[missing[2]] + ' ? = ' + missing[3];
+// Fact keys come from the game ("lesson:a+b", "lesson:a+b=?result" for a missing number) or from
+// class question sets ("a + b"). Both give the question as the child saw it and its answer.
+function parseFact(fact) {
+  const raw = String(fact || ''), lesson = Number((raw.match(/^(\d+):/) || [])[1] ?? -1);
+  const expression = raw.replace(/^\d+:/, '').replaceAll(' ', '');
+  const missing = expression.match(/^(\d+)([+*/-])(\d+)=\?(\d+)$/);
+  if (missing) return {text: missing[1] + ' ' + OPS[missing[2]] + ' ? = ' + missing[4], answer: Number(missing[3])};
   const plain = expression.match(/^(\d+)([+*/-])(\d+)$/);
-  return plain ? plain[1] + ' ' + OPS[plain[2]] + ' ' + plain[3] + ' = ?' : fact;
+  if (!plain) return {text: raw, answer: null};
+  const a = Number(plain[1]), b = Number(plain[3]);
+  const answer = {'+': a + b, '-': a - b, '*': a * b, '/': b ? a / b : null}[plain[2]];
+  // Counting-on topics show a number pattern: (a-b), a, ?
+  if (lesson >= 10 && lesson <= 12 && plain[2] === '+') return {text: (a - b) + ', ' + a + ', ?', answer};
+  return {text: a + ' ' + OPS[plain[2]] + ' ' + b + ' = ?', answer};
+}
+const displayFact = fact => parseFact(fact).text;
+// A likely reason for a wrong answer, guessed only from the number the child typed: a hint for the adult,
+// never a diagnosis. Returns null when no simple pattern fits, so nothing is shown.
+function mistakeCause(fact, value) {
+  const v = Number(value);
+  if (value == null || value === '' || !Number.isFinite(v)) return null;
+  const raw = String(fact || ''), lesson = Number((raw.match(/^(\d+):/) || [])[1] ?? -1);
+  const parts = raw.replace(/^\d+:/, '').replaceAll(' ', '').match(/^(\d+)([+*/-])(\d+)(?:=\?(\d+))?$/);
+  if (!parts) return null;
+  const a = Number(parts[1]), op = parts[2], b = Number(parts[3]), missing = parts[4] != null, r = missing ? Number(parts[4]) : null;
+  const c = missing ? b : {'+': a + b, '-': a - b, '*': a * b, '/': b ? a / b : NaN}[op];
+  if (!Number.isFinite(c) || v === c) return null;
+  const found = (key, group, extra) => ({key, group, text: t('cause_' + key, {a, b, v, c, r, ...extra})});
+  if (missing) {
+    if (v === r) return found('wroteResult', 'missing');
+    if (v === a) return found('wroteGiven', 'missing');
+    if ([a + r, a * r, Math.abs(a - r)].includes(v)) return found('missingOp', 'missing');
+  } else if (lesson >= 10 && lesson <= 12 && op === '+') {
+    if (v === a + 1 && b > 1) return found('patternOne', 'pattern');
+    if (v === a) return found('patternRepeat', 'pattern');
+  } else {
+    if (op === '-' && v === a + b) return found('opAdd', 'op');
+    if (op === '+' && v === Math.abs(a - b)) return found('opSub', 'op', {x: Math.max(a, b), y: Math.min(a, b)});
+    if (op === '*' && v === a + b) return found('opAddMul', 'op');
+    if (op === '/' && v === a * b) return found('opMulDiv', 'op');
+    if (op === '/' && v === a - b) return found('opSubDiv', 'op');
+    const small = a < 100 && b < 100;
+    if (op === '+' && a % 10 + b % 10 >= 10) {
+      if (v === c - 10) return found('noCarry', 'carry');
+      const tens = Math.floor(a / 10) + Math.floor(b / 10), units = a % 10 + b % 10;
+      if (small && tens && v === Number(String(tens) + units)) return found('carryWrote', 'carry', {u: units});
+    }
+    if (op === '-' && a >= b && a % 10 < b % 10) {
+      if (small && v === (Math.floor(a / 10) - Math.floor(b / 10)) * 10 + (b % 10 - a % 10)) return found('borrowSwap', 'borrow');
+      if (v === c + 10) return found('noBorrow', 'borrow');
+    }
+    if (op === '*' && a <= 12 && b <= 12) {
+      for (const [x, y] of [[a, b + 1], [a, b - 1], [a + 1, b], [a - 1, b]])
+        if (x > 0 && y > 0 && v === x * y) return found('tableNeighbor', 'table', {x: x + ' × ' + y});
+    }
+  }
+  if (c >= 10 && v >= 10 && String(v) === [...String(c)].reverse().join('')) return found('reversed', 'place');
+  if (v === c + 1) return found('oneMore', 'count');
+  if (v === c - 1) return found('oneLess', 'count');
+  if (Math.abs(v - c) === 10) return found('tens', 'place');
+  if (c >= 5 && Math.abs(v - c) <= 2) return found('close', 'count');
+  return null;
+}
+// Mark a wrong answer with its likely reason, shown only on hover, focus or tap.
+function withCause(el, cause) {
+  if (!cause) return el;
+  el.classList.add('has-tip');
+  el.tabIndex = 0;
+  Object.assign(el.dataset, {tip: cause.text, tipTitle: t('causeTitle'), tipNote: t('causeNote')});
+  return el;
+}
+// A count of likely reasons for a group of wrong answers ({fact, value}), on the badge that counts them.
+function withCauses(el, list) {
+  const counts = new Map();
+  let other = 0;
+  for (const m of list) {
+    const cause = mistakeCause(m.fact, m.value);
+    if (cause) counts.set(cause.group, (counts.get(cause.group) || 0) + 1); else other++;
+  }
+  if (!counts.size) return el;
+  const lines = [...counts].sort((x, y) => y[1] - x[1]).map(([group, n]) => t('causeGroup_' + group) + ' · ' + n);
+  if (other) lines.push(t('causeOther') + ' · ' + other);
+  el.classList.add('has-tip');
+  Object.assign(el.dataset, {tip: lines.join('\n'), tipTitle: t('causesTitle'), tipNote: t('causeNote')});
+  return el;
 }
 function avatar(name, size = '') {
   let hash = 0;
@@ -173,19 +255,54 @@ function setSession(result) {
 
 // ---------- Portal state and caches ----------
 let state, view = 'teacher', renderVersion = 0;
-let period = [7, 30, 90].includes(Number(store.get('starfall.period'))) ? Number(store.get('starfall.period')) : 30;
-const overviews = new Map(), reports = new Map();
-function invalidate() { overviews.clear(); reports.clear(); }
-function getOverview(room) {
-  const cacheKey = room + ':' + period;
-  if (!overviews.has(cacheKey)) overviews.set(cacheKey, rpc('class_overview', {room, days: period}).catch(error => { overviews.delete(cacheKey); throw error; }));
-  return overviews.get(cacheKey);
+// The report period is 7, 30 or 90 days, or a chosen range of local calendar days {from, to}.
+// The same start and end day gives a single-day report.
+function readPeriod(value) {
+  if ([7, 30, 90].includes(Number(value))) return Number(value);
+  const m = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(value || '');
+  return m && m[1] <= m[2] ? {from: m[1], to: m[2]} : 30;
 }
-function getReport(learner) {
-  const cacheKey = learner + ':' + period;
-  if (!reports.has(cacheKey)) reports.set(cacheKey, rpc('learning_report', {learner, days: period}).catch(error => { reports.delete(cacheKey); throw error; }));
-  return reports.get(cacheKey);
+let period = readPeriod(store.get('starfall.period'));
+const periodKey = () => typeof period === 'number' ? String(period) : period.from + '..' + period.to;
+function setPeriod(value) { period = value; store.set('starfall.period', periodKey()); render(); }
+const dayDate = (day, offset = 0) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d + offset); };
+const timeZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
+const rangeArgs = range => ({since: dayDate(range.from).toISOString(), until: dayDate(range.to, 1).toISOString(), zone: timeZone()});
+// Calendar days covered by the current period, oldest first.
+function periodDays() {
+  const today = isoDay(new Date());
+  const from = typeof period === 'number' ? isoDay(dayDate(today, 1 - period)) : period.from, to = typeof period === 'number' ? today : period.to;
+  const list = [];
+  for (let i = 0, day = from; day <= to && i < 400; i++, day = isoDay(dayDate(from, i))) list.push(day);
+  return list;
 }
+const shortDay = day => dayDate(day).toLocaleDateString(locale(), {day: 'numeric', month: 'short'});
+function rangeText(range) {
+  if (range.from === range.to) return dayDate(range.from).toLocaleDateString(locale(), {day: 'numeric', month: 'short', year: 'numeric'});
+  const sameYear = range.from.slice(0, 4) === range.to.slice(0, 4);
+  return (sameYear ? shortDay(range.from) : dateText(dayDate(range.from))) + ' – ' + dateText(dayDate(range.to));
+}
+const periodText = () => typeof period === 'number' ? t('inPeriod', {n: period}) : rangeText(period);
+const overviews = new Map(), reports = new Map(), mistakeLogs = new Map(), answerSheets = new Map();
+function invalidate() { overviews.clear(); reports.clear(); mistakeLogs.clear(); answerSheets.clear(); }
+function cached(map, cacheKey, load) {
+  if (!map.has(cacheKey)) map.set(cacheKey, load().catch(error => { map.delete(cacheKey); throw error; }));
+  return map.get(cacheKey);
+}
+const getOverview = room => cached(overviews, room + ':' + periodKey(), () => typeof period === 'number'
+  ? rpc('class_overview', {room, days: period}) : rpc('class_report', {room, ...rangeArgs(period)}));
+const getReport = learner => cached(reports, learner + ':' + periodKey(), () => typeof period === 'number'
+  ? rpc('learning_report', {learner, days: period}) : rpc('learner_report', {learner, ...rangeArgs(period)}));
+// Wrong answers for the current period, or all recorded history.
+function getMistakes(learner, all = false) {
+  return cached(mistakeLogs, learner + ':' + (all ? 'all' : periodKey()), () => {
+    if (all) return rpc('mistake_log', {learner});
+    if (typeof period !== 'number') { const {since, until} = rangeArgs(period); return rpc('mistake_log', {learner, since, until}); }
+    return rpc('mistake_log', {learner, since: new Date(Date.now() - period * 86400000).toISOString(), until: null});
+  });
+}
+const getActivityAnswers = activity => cached(answerSheets, 'activity:' + activity, () => rpc('activity_answers', {activity}));
+const getAssignmentMistakes = assignment => cached(answerSheets, 'assignment:' + assignment, () => rpc('assignment_mistakes', {assignment}));
 async function loadState() {
   const version = portalVersion;
   const data = await rpc('portal_state');
@@ -273,6 +390,159 @@ function select(options, value, props = {}) {
   if (value != null && options.some(([v]) => String(v) === String(value))) el.value = String(value);
   return el;
 }
+
+// ---------- Themed drop-down lists ----------
+// A native <select> pop-up cannot be styled, so every select gets a button and a list drawn in the
+// portal's theme. The select stays in place, hidden, and keeps its value and change events, so the
+// code that reads .value or listens for 'change' works unchanged.
+const nativeSelectValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+let openDropdown = null, dropdownCount = 0;
+function enhanceSelect(sel) {
+  if (sel.dataset.dd || !sel.parentNode) return;
+  sel.dataset.dd = '1';
+  const label = h('span', {class: 'dd-label'});
+  const btn = h('button', {type: 'button', class: 'dd-btn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false'}, label, h('span', {class: 'dd-chev'}, icon('chevron')));
+  const wrap = h('div', {class: ('dd ' + sel.className).trim()});
+  sel.replaceWith(wrap);
+  wrap.append(btn, sel);
+  sel.tabIndex = -1;
+  sel.setAttribute('aria-hidden', 'true');
+  const name = () => sel.getAttribute('aria-label') || wrap.closest('label')?.querySelector(':scope > span')?.textContent || '';
+  const sync = () => {
+    const option = sel.options[sel.selectedIndex];
+    label.textContent = option ? option.textContent : '';
+    btn.classList.toggle('placeholder', !option || option.disabled);
+    btn.disabled = sel.disabled;
+    btn.setAttribute('aria-label', [name(), label.textContent].filter(Boolean).join(': '));
+  };
+  Object.defineProperty(sel, 'value', {configurable: true, get() { return nativeSelectValue.get.call(sel); }, set(v) { nativeSelectValue.set.call(sel, v); sync(); }});
+  sel.addEventListener('change', sync);
+  btn.addEventListener('click', () => { if (openDropdown?.sel === sel) closeDropdown(); else openList(sel, btn, sync); });
+  btn.addEventListener('keydown', e => {
+    if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); openList(sel, btn, sync); }
+  });
+  sync();
+}
+function closeDropdown(focusButton = false) {
+  const current = openDropdown;
+  if (!current) return;
+  openDropdown = null;
+  current.btn.setAttribute('aria-expanded', 'false');
+  current.btn.removeAttribute('aria-controls');
+  current.cleanup();
+  current.list.remove();
+  if (focusButton) current.btn.focus();
+}
+function openList(sel, btn, sync) {
+  closeDropdown();
+  const options = [...sel.options];
+  const usable = i => options[i] && !options[i].disabled;
+  let active = usable(sel.selectedIndex) ? sel.selectedIndex : options.findIndex((_, i) => usable(i));
+  const id = 'dd-' + (++dropdownCount);
+  const list = h('ul', {class: 'dd-pop', role: 'listbox', id, tabindex: '-1', 'aria-label': btn.getAttribute('aria-label') || null});
+  const rows = options.map((option, i) => option.disabled ? null : h('li', {role: 'option', id: id + '-' + i, class: 'dd-opt', 'aria-selected': String(i === sel.selectedIndex)},
+    h('span', {text: option.textContent}), i === sel.selectedIndex ? icon('check') : null));
+  list.append(...rows.filter(Boolean));
+  const highlight = (i, scroll = true) => {
+    if (!usable(i)) return;
+    rows[active]?.classList.remove('active');
+    active = i;
+    rows[i].classList.add('active');
+    list.setAttribute('aria-activedescendant', rows[i].id);
+    if (scroll) rows[i].scrollIntoView({block: 'nearest'});
+  };
+  const choose = i => {
+    if (!usable(i)) return;
+    const changed = i !== sel.selectedIndex;
+    closeDropdown(true);
+    if (changed) { sel.selectedIndex = i; sync(); sel.dispatchEvent(new Event('input', {bubbles: true})); sel.dispatchEvent(new Event('change', {bubbles: true})); }
+  };
+  const step = (from, direction) => { for (let i = from + direction; i >= 0 && i < options.length; i += direction) if (usable(i)) return i; return from; };
+  let typed = '', typedAt = 0;
+  list.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); highlight(step(active, 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); highlight(step(active, -1)); }
+    else if (e.key === 'Home') { e.preventDefault(); highlight(step(-1, 1)); }
+    else if (e.key === 'End') { e.preventDefault(); highlight(step(options.length, -1)); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(active); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeDropdown(true); }
+    else if (e.key === 'Tab') closeDropdown();
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+      typed = (Date.now() - typedAt > 700 ? '' : typed) + e.key.toLocaleLowerCase(locale()); typedAt = Date.now();
+      const match = options.findIndex((o, i) => usable(i) && o.textContent.toLocaleLowerCase(locale()).startsWith(typed));
+      if (match >= 0) highlight(match);
+    }
+  });
+  list.addEventListener('pointerdown', e => e.preventDefault());
+  list.addEventListener('pointermove', e => { const row = e.target.closest('.dd-opt'); if (row) highlight(rows.indexOf(row), false); });
+  list.addEventListener('click', e => { const row = e.target.closest('.dd-opt'); if (row) choose(rows.indexOf(row)); });
+  // Shown in the top layer, inside an open dialog when there is one, so it is never clipped or blocked.
+  (btn.closest('dialog') || document.body).append(list);
+  if (list.showPopover) { list.popover = 'manual'; list.showPopover(); }
+  const place = () => {
+    const r = btn.getBoundingClientRect(), below = innerHeight - r.bottom - 8, above = r.top - 8;
+    const width = Math.max(r.width, 170);
+    list.style.minWidth = width + 'px';
+    list.style.maxWidth = Math.max(width, Math.min(360, innerWidth - 16)) + 'px';
+    const up = below < Math.min(list.scrollHeight, 240) && above > below;
+    list.style.maxHeight = Math.max(120, Math.min(320, up ? above : below)) + 'px';
+    list.style.left = Math.max(8, Math.min(r.left, innerWidth - list.offsetWidth - 8)) + 'px';
+    list.style.top = (up ? r.top - 4 - list.offsetHeight : r.bottom + 4) + 'px';
+  };
+  place();
+  const outside = e => { if (!list.contains(e.target) && !btn.contains(e.target)) closeDropdown(); };
+  const scrolled = e => { if (e.target !== list && !list.contains(e.target)) closeDropdown(); };
+  document.addEventListener('pointerdown', outside, true);
+  addEventListener('scroll', scrolled, true);
+  addEventListener('resize', closeDropdown);
+  const cleanup = () => { document.removeEventListener('pointerdown', outside, true); removeEventListener('scroll', scrolled, true); removeEventListener('resize', closeDropdown); };
+  openDropdown = {sel, btn, list, cleanup};
+  btn.setAttribute('aria-expanded', 'true');
+  btn.setAttribute('aria-controls', id);
+  highlight(active);
+  list.focus({preventScroll: true});
+}
+// Every select that appears on the page is enhanced, whoever created it.
+new MutationObserver(records => {
+  for (const record of records) for (const node of record.addedNodes) {
+    if (node.nodeType !== 1) continue;
+    if (node.matches('select')) enhanceSelect(node);
+    else for (const sel of node.querySelectorAll('select')) enhanceSelect(sel);
+  }
+}).observe(document.documentElement, {childList: true, subtree: true});
+// ---------- Hover tips ----------
+// One small popover for any element with data-tip, opened by hover, keyboard focus or a tap.
+let tipBox = null, tipFor = null;
+function hideTip() {
+  tipFor?.removeAttribute('aria-describedby');
+  tipBox?.remove();
+  tipBox = tipFor = null;
+}
+function showTip(el) {
+  if (tipFor === el && tipBox?.isConnected) return;
+  hideTip();
+  const {tip, tipTitle, tipNote} = el.dataset;
+  tipBox = h('div', {class: 'tip', role: 'tooltip', id: 'tip'}, tipTitle ? h('b', {text: tipTitle}) : null,
+    ...tip.split('\n').map(line => h('span', {text: line})), tipNote ? h('small', {text: tipNote}) : null);
+  (el.closest('dialog') || document.body).append(tipBox);
+  if (tipBox.showPopover) { tipBox.popover = 'manual'; tipBox.showPopover(); }
+  tipFor = el;
+  el.setAttribute('aria-describedby', 'tip');
+  const r = el.getBoundingClientRect(), up = r.top > tipBox.offsetHeight + 14;
+  tipBox.classList.toggle('below', !up);
+  tipBox.style.left = Math.max(8, Math.min(r.left + r.width / 2 - tipBox.offsetWidth / 2, innerWidth - tipBox.offsetWidth - 8)) + 'px';
+  tipBox.style.top = (up ? r.top - tipBox.offsetHeight - 8 : r.bottom + 8) + 'px';
+}
+document.addEventListener('pointerover', e => {
+  const el = e.target.closest?.('[data-tip]');
+  if (el) showTip(el); else if (tipFor) hideTip();
+});
+document.addEventListener('pointerout', e => { if (!e.relatedTarget && tipFor) hideTip(); });
+document.addEventListener('focusin', e => { const el = e.target.closest?.('[data-tip]'); if (el) showTip(el); else if (tipFor) hideTip(); });
+document.addEventListener('focusout', e => { if (e.target === tipFor) hideTip(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && tipFor) hideTip(); }, true);
+addEventListener('scroll', () => { if (tipFor) hideTip(); }, true);
+addEventListener('hashchange', hideTip);
 const topicSelect = value => select(TOPICS_EN.map((_, i) => [i, topicName(i)]), value ?? 0);
 const levelSelect = value => select([0, 1, 2].map(i => [i, levelName(i)]), value ?? 0);
 function segmented(options, value, onChange, label) {
@@ -287,9 +557,59 @@ function segmented(options, value, onChange, label) {
   return group;
 }
 function periodControl() {
-  return segmented([[7, t('days7')], [30, t('days30')], [90, t('days90')]], period, value => {
-    period = value; store.set('starfall.period', String(value)); render();
-  }, t('period'));
+  const custom = typeof period !== 'number';
+  const group = segmented([[7, t('days7')], [30, t('days30')], [90, t('days90')]], custom ? null : period, value => setPeriod(value), t('period'));
+  group.classList.add('period');
+  group.append(h('button', {type: 'button', class: 'pick-dates', 'aria-pressed': String(custom), 'aria-haspopup': 'dialog', title: t('chooseDates'),
+    on: {click: () => openRangePicker()}}, icon('calendar'), h('span', {text: custom ? rangeText(period) : t('chooseDates')})));
+  return group;
+}
+// A month calendar: the first click picks the start day, the second the end day. Shortcuts fill common ranges.
+function openRangePicker() {
+  const today = isoDay(new Date()), earliest = isoDay(dayDate(today, -730));
+  let range = typeof period === 'number' ? {from: isoDay(dayDate(today, 1 - period)), to: today} : {...period};
+  let picking = false, month = range.to.slice(0, 7);
+  const summary = h('p', {class: 'cal-summary', 'aria-live': 'polite'});
+  const grid = h('div', {class: 'cal', role: 'grid'});
+  const monthStart = ym => dayDate(ym + '-01');
+  const shiftMonth = (ym, n) => { const d = monthStart(ym); d.setMonth(d.getMonth() + n); return isoDay(d).slice(0, 7); };
+  const spanDays = r => Math.round((dayDate(r.to) - dayDate(r.from)) / 86400000) + 1;
+  const weekdays = Array.from({length: 7}, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), {weekday: 'short'}));
+  function draw() {
+    const first = monthStart(month), offset = (first.getDay() + 6) % 7, length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    const prev = h('button', {type: 'button', class: 'btn ghost icon sm', 'aria-label': t('prevMonth'), disabled: shiftMonth(month, -1) < earliest.slice(0, 7), on: {click: () => { month = shiftMonth(month, -1); draw(); }}}, icon('left'));
+    const next = h('button', {type: 'button', class: 'btn ghost icon sm', 'aria-label': t('nextMonth'), disabled: month >= today.slice(0, 7), on: {click: () => { month = shiftMonth(month, 1); draw(); }}}, icon('right'));
+    const cells = [];
+    for (let i = 0; i < offset; i++) cells.push(h('span'));
+    for (let d = 1; d <= length; d++) {
+      const day = month + '-' + String(d).padStart(2, '0');
+      const inRange = day >= range.from && day <= range.to, edge = day === range.from || day === range.to;
+      cells.push(h('button', {type: 'button', class: ['day', inRange ? 'in' : '', edge ? 'edge' : '', day === range.from ? 'start' : '', day === range.to ? 'end' : '', day === today ? 'today' : ''].filter(Boolean).join(' '),
+        disabled: day > today || day < earliest, 'aria-pressed': String(inRange), 'aria-label': dayDate(day).toLocaleDateString(locale(), {dateStyle: 'full'}), text: d,
+        on: {click: () => {
+          if (!picking) { range = {from: day, to: day}; picking = true; }
+          else { range = day < range.from ? {from: day, to: range.from} : {from: range.from, to: day}; picking = false; }
+          draw();
+        }}}));
+    }
+    grid.replaceChildren(h('div', {class: 'cal-head'}, prev, h('strong', {text: first.toLocaleDateString(locale(), {month: 'long', year: 'numeric'})}), next),
+      h('div', {class: 'cal-grid'}, weekdays.map(w => h('span', {class: 'wd', text: w})), cells));
+    summary.textContent = (range.from === range.to ? t('singleDay') : t('nDays', {n: spanDays(range)})) + ': ' + rangeText(range) + (picking ? ' · ' + t('pickEndDay') : '');
+  }
+  const monday = isoDay(dayDate(today, -((new Date().getDay() + 6) % 7)));
+  const shortcuts = [
+    [t('today'), {from: today, to: today}], [t('yesterday'), {from: isoDay(dayDate(today, -1)), to: isoDay(dayDate(today, -1))}],
+    [t('thisWeek'), {from: monday, to: today}], [t('lastWeek'), {from: isoDay(dayDate(monday, -7)), to: isoDay(dayDate(monday, -1))}],
+    [t('thisMonth'), {from: today.slice(0, 8) + '01', to: today}],
+    [t('lastMonth'), {from: shiftMonth(today.slice(0, 7), -1) + '-01', to: isoDay(dayDate(today.slice(0, 8) + '01', -1))}]];
+  const chips = h('div', {class: 'chips cal-shortcuts'}, shortcuts.map(([label, r]) => h('button', {type: 'button', class: 'btn secondary sm', text: label,
+    on: {click: () => { range = r; picking = false; month = r.to.slice(0, 7); draw(); }}})));
+  draw();
+  modal({title: t('chooseDates'), subtitle: t('chooseDatesLead'), body: h('div', {class: 'stack'}, chips, grid, summary),
+    actions: [{label: t('cancel')}, {label: t('showReport'), kind: 'primary', icon: 'check', run: () => {
+      if (spanDays(range) > 366) throw Error(t('rangeTooLong'));
+      setPeriod({...range});
+    }}]});
 }
 function kpi(label, value, {sub, iconName, toneName} = {}) {
   return h('div', {class: 'kpi' + (toneName && toneName !== 'none' ? ' ' + toneName : '')},

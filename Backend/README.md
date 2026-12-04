@@ -34,6 +34,16 @@ The game also offers **Infinite** and five-question topic sessions and three-nig
 4. Deploy the checkpoint's `accounts` Edge Function with its checked-in verification configuration. It requires the new `allow_auth` overload for sign-in. Preserve the existing redirect, allowed origins and server secrets. Verify the sign-in endpoint from the portal origin.
 5. Build the dashboard from this revision with the project's public URL and publishable key, then deploy it on the existing Vercel project. The legacy live deployment was created from static files, so the GitHub checkpoint tag does not publish the dashboard. Verify adult confirmation, a student sign-in, class membership, a full activity run from publication to the teacher's report, and access removal with test accounts.
 
+### Parent invitation emails
+
+Teachers can email a parent a link to take over a teacher-made account. Only the parent's address is collected. The `accounts` function sends these emails through Resend and needs three secrets:
+
+- `RESEND_API_KEY`: an API key from the owner's Resend account.
+- `INVITE_FROM`: a sender on a domain verified in Resend, for example `Starfall+ <davet@your-domain>`.
+- `PORTAL_URL`: the dashboard address the link opens.
+
+Set them with `npx supabase secrets set` or in the project's Edge Function settings, and never commit them; `supabase/functions/.env.example` lists the names. Without them, the portal says parent emails are off and parent codes on paper keep working. The database allows 3 invitations per student and 200 per teacher a day. Resend's free plan has its own daily limit. Send a real invitation to a test address and follow it through signup before relying on it.
+
 An adult signs up with a username, adult email and password, or Google when configured. Passwords stay in Supabase Auth. Game-created adult accounts start with a learner profile. The game asks the learner "What should we call you?" and stores a nickname. Username, adult email, password and nickname can be changed in Settings > Account for these adult accounts. Email changes require confirmation. Google-only accounts can change their username; to establish/change a password, use verified recovery.
 
 Portal email signups add student profiles as needed. Teacher access comes from a parent-approved membership or explicit parent link. Editable auth metadata never assigns teacher privileges or access to another learner.

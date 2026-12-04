@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 import { signupFailure } from "./account-errors.mjs";
+import { inviteEmail } from "./invite-email.mjs";
 
 const url = Deno.env.get("SUPABASE_URL")!;
 const key = Object.values(JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}") as Record<string,string>)[0] ?? Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -7,6 +8,9 @@ const secret = Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? 
 const pepper = Deno.env.get("AUTH_RATE_PEPPER") ?? secret;
 const recoveryRedirect = Deno.env.get("ACCOUNT_REDIRECT_URL");
 const origins = new Set([new URL(url).origin, ...(Deno.env.get("ALLOWED_ORIGINS") ?? "").split(",").filter(Boolean)]);
+const resendKey = Deno.env.get("RESEND_API_KEY") ?? "";
+const inviteFrom = Deno.env.get("INVITE_FROM") ?? "";
+const portalUrl = Deno.env.get("PORTAL_URL") ?? "";
 const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
 
 Deno.serve(async (request) => {
@@ -19,8 +23,9 @@ Deno.serve(async (request) => {
   if (request.method !== "POST") return reply(405, {error:"POST required"});
   if (!pepper || !recoveryRedirect) return reply(503, {error:"Account gateway needs server configuration"});
   try {
-    const raw = await request.text(); if (raw.length > 4096) return reply(413,{error:"Request too large"});
+    const raw = await request.text(); if (raw.length > 16384) return reply(413,{error:"Request too large"});
     const body = JSON.parse(raw);
+    if (raw.length > 4096 && body.action !== "invite_parents") return reply(413,{error:"Request too large"});
     const auth = createClient(url, key, options), admin = createClient(url, secret, options);
     const handle = String(body.username ?? "").trim().toLowerCase();
     const emailInput = String(body.email ?? "").trim().toLowerCase();
@@ -28,7 +33,8 @@ Deno.serve(async (request) => {
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0] ?? "native";
     const rateKey = await crypto.subtle.importKey("raw",new TextEncoder().encode(pepper),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
     const perLearner = body.action === "student_login" || body.action === "remove_student";
-    const accountBucket = handle || emailInput || (perLearner ? String(body.learner ?? "") : "");
+    const firstInvite = body.action === "invite_parents" && Array.isArray(body.items) ? String(body.items[0]?.learner ?? "") : "";
+    const accountBucket = handle || emailInput || (perLearner ? String(body.learner ?? "") : firstInvite ? `invite:${firstInvite}` : "");
     for (const [source, shared_network] of [[`ip:${ip}`,true],[`account:${accountBucket}`,false]] as const) {
       const digest = new Uint8Array(await crypto.subtle.sign("HMAC",rateKey,new TextEncoder().encode(source)));
       const bucket = Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("");
@@ -89,6 +95,31 @@ Deno.serve(async (request) => {
         if (error) return reply(503,{error:"The student was removed, but their game sign-in could not be deleted. Try again later."});
       }
       return reply(200,{message:"Student account deleted"});
+    }
+    if (body.action === "invite_parents") {
+      const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i,"") ?? "";
+      const {data: caller, error: callerError} = await auth.auth.getUser(token);
+      if (callerError || !caller.user) return reply(401,{error:"Sign in to the portal first"});
+      if (!resendKey || !inviteFrom || !portalUrl) return reply(503,{error:"Parent emails are not set up yet. Print or copy the parent codes instead."});
+      const items = Array.isArray(body.items) ? body.items : [];
+      if (items.length < 1 || items.length > 60 || items.some((x: {learner?: unknown}) => !/^[\da-f-]{36}$/i.test(String(x?.learner ?? ""))))
+        return reply(400,{error:"Send 1 to 60 invitations at a time"});
+      const prepared = await admin.rpc("parent_invites_prepare",{adult:caller.user.id,items:items.map((x: {learner: string, email?: unknown}) => ({learner:x.learner,email:String(x.email ?? "").slice(0,254)}))});
+      if (prepared.error) return reply(prepared.error.code === "42501" ? 403 : prepared.error.code === "P0001" ? 429 : 503,
+        {error:prepared.error.code === "42501" ? "Only the teacher who created this account can invite its parent" : prepared.error.code === "P0001" ? "Daily invitation limit reached. Try again tomorrow or print the parent codes." : "Could not prepare the invitations. Try again later."});
+      const rows = prepared.data as Array<{learner:string, invite?:string, email?:string, nickname?:string, code?:string, room?:string, teacher?:string, error?:string}>;
+      const ready = rows.filter(r => r.invite);
+      const sent: string[] = [], failed: string[] = [];
+      if (ready.length) {
+        const emails = ready.map(r => { const mail = inviteEmail({nickname:r.nickname,teacher:r.teacher,room:r.room,code:r.code,portal:portalUrl,lang:body.lang});
+          return {from:inviteFrom,to:[r.email],subject:mail.subject,html:mail.html,text:mail.text}; });
+        try {
+          const response = await fetch("https://api.resend.com/emails/batch",{method:"POST",headers:{Authorization:`Bearer ${resendKey}`,"Content-Type":"application/json"},body:JSON.stringify(emails)});
+          (response.ok ? sent : failed).push(...ready.map(r => r.invite!));
+        } catch { failed.push(...ready.map(r => r.invite!)); }
+        await admin.rpc("parent_invites_mark",{adult:caller.user.id,sent,failed});
+      }
+      return reply(200,{results:rows.map(r => ({learner:r.learner,status:r.error ? r.error : sent.includes(r.invite!) ? "sent" : "failed"}))});
     }
     if (body.action === "change") {
       const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i,"") ?? "";

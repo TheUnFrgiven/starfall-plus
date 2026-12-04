@@ -7,12 +7,13 @@ import {readFile, readdir} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {PGlite} from '@electric-sql/pglite';
+import {inviteEmail} from '../supabase/functions/accounts/invite-email.mjs';
 
 const port = Number(process.env.FIXTURE_PORT || 4180);
 const origin = `http://127.0.0.1:${port}`;
 const publicUrl = process.env.FIXTURE_PUBLIC_URL?.trim();
 execFileSync(process.execPath, [fileURLToPath(new URL('./build-dashboard.mjs', import.meta.url)), ...(publicUrl ? [] : ['--local'])],
-  {env: {...process.env, STARFALL_SUPABASE_URL: publicUrl || origin, STARFALL_PUBLISHABLE_KEY: 'sb_publishable_fixture'}, stdio: 'inherit'});
+  {env: {...process.env, STARFALL_SUPABASE_URL: publicUrl || origin, STARFALL_PUBLISHABLE_KEY: 'sb_publishable_fixture', STARFALL_DASHBOARD_FILE: `fixture-${port}.html`}, stdio: 'inherit'});
 
 const db = new PGlite();
 await db.exec(`create role anon; create role authenticated; create role service_role bypassrls; create schema auth;
@@ -85,6 +86,16 @@ const factFor = (topic, op, level) => {
   if (op === '*') return `${topic}:${1 + Math.floor(random() * 5)}*${1 + Math.floor(random() * 5)}`;
   const b = 1 + Math.floor(random() * 5); return `${topic}:${b * (1 + Math.floor(random() * 5))}/${b}`;
 };
+// The value a child typed: the answer when right, a near miss when wrong.
+const factAnswer = fact => { const m = fact.replace(/^\d+:/, '').match(/^(\d+)([-+*/])(\d+)$/); const a = +m[1], b = +m[3]; return {'+': a + b, '-': a - b, '*': a * b, '/': a / b}[m[2]]; };
+// Wrong values mimic common slips: off by one or two, the wrong operation, swapped digits, a missed carry or borrow.
+const typed = (fact, correct) => {
+  const right = factAnswer(fact); if (correct) return right;
+  const [, a, op, b] = fact.replace(/^\d+:/, '').match(/^(\d+)([-+*/])(\d+)$/).map((x, i) => i === 2 ? x : +x);
+  const slips = [right - 1, right + 1, right - 2, right + 2, right + 10, right - 10, {'+': Math.abs(a - b), '-': a + b, '*': a + b, '/': a * b}[op],
+    right >= 10 ? Number([...String(right)].reverse().join('')) : -1, op === '*' ? a * (b + 1) : -1, op === '+' && a % 10 + b % 10 >= 10 ? right - 10 : -1];
+  return pick(slips.filter(v => Number.isInteger(v) && v >= 0 && v !== right));
+};
 let attemptNo = 0;
 const rows = [];
 const event = (learner, at, e) => rows.push([String(++attemptNo).padStart(32, '0'), learner, at.toISOString(), JSON.stringify(e)]);
@@ -107,9 +118,9 @@ for (const [name, l] of Object.entries(learners)) {
       const fact = l.weak && !correct && random() < .4 ? pick(repeatFacts) : factFor(topic, op, level);
       const at = new Date(start.getTime() + q * 40000);
       if (hint) event(l.id, at, {Kind: 'help', Topic: topic, Difficulty: level, FirstTry: true, Correct: false, Hint: true, Model: false, Seconds: 3});
-      event(l.id, at, {Kind: 'answer', Topic: topic, Difficulty: level, Fact: fact, FirstTry: true, Correct: correct, Hint: hint, Model: false,
+      event(l.id, at, {Kind: 'answer', Topic: topic, Difficulty: level, Fact: fact, FirstTry: true, Correct: correct, Hint: hint, Model: false, Value: typed(fact, correct),
         Independent: correct && !hint, Seconds: Math.round(4 + random() * 20), InputMode: random() < .6 ? 'keypad' : 'choices', Session: session, Mode: mode});
-      if (!correct) event(l.id, new Date(at.getTime() + 9000), {Kind: 'answer', Topic: topic, Difficulty: level, Fact: fact, FirstTry: false, Correct: true, Hint: hint, Model: false, Seconds: 6, Session: session, Mode: mode});
+      if (!correct) event(l.id, new Date(at.getTime() + 9000), {Kind: 'answer', Topic: topic, Difficulty: level, Fact: fact, FirstTry: false, Correct: true, Hint: hint, Model: false, Value: factAnswer(fact), Seconds: 6, Session: session, Mode: mode});
     }
     event(l.id, new Date(start.getTime() + count * 40000), {Kind: 'session', Session: session, Mode: mode, Seconds: count * 35 + Math.round(random() * 120), Topic: 0, Difficulty: 0, FirstTry: false, Correct: false, Hint: false, Model: false});
   }
@@ -127,7 +138,7 @@ const runActivity = (name, id, questions, accuracy, daysAgo) => {
   questions.forEach((q, stage) => {
     const correct = random() < accuracy;
     event(l.id, new Date(now - daysAgo * 86400000 + stage * 30000), {Kind: 'activity_answer', Activity: id, Session: session, Stage: stage, Mode: 'activity',
-      Topic: {'+': 0, '-': 1, '*': 3, '/': 4}[q.op], Difficulty: 0, Fact: `${q.left} ${q.op} ${q.right}`, FirstTry: true, Correct: correct, Hint: false, Model: false, Value: correct ? answer(q) : answer(q) + 1, Seconds: 9});
+      Topic: {'+': 0, '-': 1, '*': 3, '/': 4}[q.op], Difficulty: 0, Fact: `${q.left} ${q.op} ${q.right}`, FirstTry: true, Correct: correct, Hint: false, Model: false, Value: typed(`${q.left}${q.op}${q.right}`, correct), Seconds: 9});
   });
 };
 for (const [name, accuracy, ago] of [['Ada', 1, 2], ['Bora', .8, 3], ['Ece', 1, 1], ['Emir', .7, 2], ['Mert', .6, 1], ['Nehir', .6, 4], ['Lina', .5, 3]]) runActivity(name, friday, fridaySet, accuracy, ago);
@@ -136,7 +147,10 @@ await call(teacher, 'assign_practice', {room, skill: 1, level: 0, amount: 15, du
 await db.exec("update public.assignments set created_at=now()-interval '9 days'");
 await call(teacher, 'assign_focus', {members: [learners.Defne.id], skill: 1, level: 1, strength: 2, amount: 30, until: new Date(now + 10 * 86400000).toISOString().slice(0, 10)});
 const plan = (await db.query('select id from private.focus_plans limit 1')).rows[0].id;
-for (let i = 0; i < 17; i++) event(learners.Defne.id, new Date(now - (i % 5) * 86400000 - 3600000), {Kind: 'answer', Topic: 1, Difficulty: 1, Fact: factFor(1, '-', 1), FirstTry: true, Correct: random() < .6, Hint: false, Model: false, Seconds: 11, Focus: plan, Mode: 'expedition'});
+for (let i = 0; i < 17; i++) {
+  const fact = factFor(1, '-', 1), correct = random() < .6;
+  event(learners.Defne.id, new Date(now - (i % 5) * 86400000 - 3600000), {Kind: 'answer', Topic: 1, Difficulty: 1, Fact: fact, FirstTry: true, Correct: correct, Value: typed(fact, correct), Hint: false, Model: false, Seconds: 11, Focus: plan, Mode: 'expedition'});
+}
 await call(parent, 'assign_focus', {members: [learners.Bora.id], skill: 3, level: 0, strength: 1, amount: 20, until: new Date(now + 7 * 86400000).toISOString().slice(0, 10)});
 for (let i = 0; i < rows.length; i += 400) {
   const chunk = rows.slice(i, i + 400);
@@ -146,7 +160,7 @@ for (let i = 0; i < rows.length; i += 400) {
 // Stand-in for the gateway's student actions, with the same checks as the hosted function.
 const asService = sql => exclusive(async () => { await db.exec('reset role'); return sql(); });
 async function studentGateway(actor, body) {
-  const learner = String(body.learner ?? '');
+  const learner = String(body.action === 'invite_parents' ? body.items?.[0]?.learner ?? '' : body.learner ?? '');
   if (!/^[\da-f-]{36}$/i.test(learner)) return [400, {error: 'Choose a student'}];
   try {
     if (body.action === 'remove_student') {
@@ -154,6 +168,7 @@ async function studentGateway(actor, body) {
       if (login) await asService(() => db.query('delete from auth.users where id=$1', [login]));
       return [200, {message: 'Student account deleted'}];
     }
+    if (body.action === 'invite_parents') return [200, await fakeInvites(actor, body)];
     const password = String(body.password ?? ''), handle = String(body.username ?? '').trim().toLowerCase();
     if (password.length < 12 || password.length > 128) return [400, {error: 'Use a password of 12 to 128 characters'}];
     const existing = (await asService(() => db.query('select public.student_provision($1,$2) r', [actor, learner]))).rows[0].r;
@@ -168,6 +183,31 @@ async function studentGateway(actor, body) {
   }
 }
 
+// Parent emails are not sent: they go to a demo outbox at /outbox, built with the real email template.
+const outbox = [];
+async function fakeInvites(actor, body) {
+  const items = (Array.isArray(body.items) ? body.items : []).slice(0, 60).map(x => ({learner: String(x.learner), email: String(x.email ?? '').slice(0, 254)}));
+  const rows = (await asService(() => db.query('select public.parent_invites_prepare($1,$2) r', [actor, JSON.stringify(items)]))).rows[0].r;
+  const sent = [];
+  for (const r of rows.filter(x => x.invite)) {
+    const mail = inviteEmail({nickname: r.nickname, teacher: r.teacher, room: r.room, code: r.code, portal: publicUrl || origin, lang: body.lang});
+    outbox.unshift({to: r.email, at: new Date(), ...mail});
+    sent.push(r.invite);
+  }
+  await asService(() => db.query('select public.parent_invites_mark($1,$2,$3)', [actor, '{' + sent.join(',') + '}', '{}']));
+  return {results: rows.map(r => ({learner: r.learner, status: r.error || 'sent'}))};
+}
+const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const outboxPage = () => `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Demo e-posta kutusu</title>
+<style>body{font-family:Arial,sans-serif;background:#f4f6fb;margin:0;padding:24px;color:#14213d}main{max-width:760px;margin:0 auto;display:grid;gap:16px}
+.mail{background:#fff;border:1px solid #e3e8f1;border-radius:12px;overflow:hidden}.meta{padding:12px 16px;border-bottom:1px solid #e3e8f1;display:grid;gap:4px}
+iframe{width:100%;height:560px;border:0}.empty{padding:40px;text-align:center;color:#5b6983}a.open{font-weight:bold}</style></head><body><main>
+<h1>Demo e-posta kutusu</h1><p>Bu demo gerçek e-posta göndermez. Öğretmenin gönderdiği veli davetleri burada görünür. Bağlantıyı açıp veli olarak kayıt olun ya da giriş yapın.</p>
+${outbox.length ? outbox.map(m => `<section class="mail"><div class="meta"><strong>${escapeHtml(m.subject)}</strong><span>Kime: ${escapeHtml(m.to)} · ${m.at.toLocaleString('tr-TR')}</span>
+<a class="open" href="${escapeHtml(m.link)}" target="_blank" rel="noopener">Davet bağlantısını aç</a></div><iframe sandbox srcdoc="${escapeHtml(m.html)}" title="${escapeHtml(m.subject)}"></iframe></section>`).join('')
+  : '<div class="mail empty">Henüz e-posta yok. Öğretmen hesabıyla öğrenci oluştururken veli e-postası yazın.</div>'}
+</main></body></html>`;
+
 // ---------- HTTP ----------
 const sessions = new Map();
 const json = (res, status, body) => { res.writeHead(status, {'Content-Type': 'application/json'}); res.end(body === undefined ? '' : JSON.stringify(body)); };
@@ -177,9 +217,14 @@ createServer(async (req, res) => {
     const url = new URL(req.url, origin);
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
       res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'});
-      return res.end(await readFile(new URL('../dashboard/dist/index.html', import.meta.url)));
+      return res.end(await readFile(new URL(`../dashboard/dist/fixture-${port}.html`, import.meta.url)));
     }
     if (url.pathname === '/auth/v1/settings') return json(res, 200, {external: {google: false}});
+    if (url.pathname === '/favicon.ico') return json(res, 204);
+    if (req.method === 'GET' && url.pathname === '/outbox') {
+      res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'});
+      return res.end(outboxPage());
+    }
     let raw = '';
     for await (const chunk of req) { raw += chunk; if (raw.length > 1e6) return json(res, 413, {message: 'Request too large'}); }
     const body = raw ? JSON.parse(raw) : {};
@@ -195,7 +240,7 @@ createServer(async (req, res) => {
         return row ? json(res, 200, {session: token(row.id)}) : json(res, 400, {error: 'Check the username and password'});
       }
       if (body.action === 'signup') { await adult(String(body.username).toLowerCase(), body.role); return json(res, 200, {message: 'Fixture account created. Sign in.'}); }
-      if (body.action === 'student_login' || body.action === 'remove_student') {
+      if (body.action === 'student_login' || body.action === 'remove_student' || body.action === 'invite_parents') {
         const actor = sessions.get(String(req.headers.authorization || '').replace(/^Bearer /, ''));
         if (!actor) return json(res, 401, {error: 'Sign in to the portal first'});
         return json(res, ...await studentGateway(actor, body));
@@ -210,4 +255,4 @@ createServer(async (req, res) => {
     }
     json(res, 404, {message: 'Not found'});
   } catch (error) { json(res, 400, {message: error.message}); }
-}).listen(port, '127.0.0.1', () => console.log(`Portal fixture: ${publicUrl || origin}  (teacher: Teacher, parent: Parent, any password; ${rows.length} events)`));
+}).listen(port, '127.0.0.1', () => console.log(`Portal fixture: ${publicUrl || origin}  (teacher: Teacher, parent: Parent, any password; ${rows.length} events; parent emails: ${publicUrl || origin}/outbox)`));

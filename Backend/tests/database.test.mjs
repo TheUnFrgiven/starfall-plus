@@ -447,3 +447,129 @@ test('real Postgres: teacher-created student accounts, parent codes and one-grou
  await assert.rejects(call('create_class_students',room,['Anon']));
  await assert.rejects(call('claim_learner',fresh));
 });
+test('real Postgres: date-range reports, wrong-answer evidence and parent invitations', async t => {
+ const db = await setup();
+ t.after(() => db.close());
+ const [teacher,other,parent,login] = [1,2,3,4].map(n => '00000000-0000-0000-0000-00000000030'+n);
+ const insertUser = (id,handle,app = {}) => db.query('insert into auth.users values($1,$2,now(),$3,$4)',
+   [id,handle+'@example.test',JSON.stringify({username:handle,portal_account:true}),JSON.stringify(app)]);
+ const actor = async (id,role='authenticated') => {
+   await db.exec('reset role');
+   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);
+   await db.exec('set role '+role);
+ };
+ const call = async (name,...args) => (await db.query(
+   'select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') result',args)).rows[0].result;
+ await insertUser(teacher,'range_teacher'); await insertUser(other,'other_teacher'); await insertUser(parent,'range_parent');
+ await actor(teacher);
+ const room = await call('create_class','Range class');
+ const [ada,bora] = (await call('create_class_students',room,['Ada','Bora'])).map(s => s.id);
+ const activity = await call('publish_activity',room,'Times tables',JSON.stringify([{left:3,op:'*',right:4},{left:9,op:'-',right:2}]));
+ const due = new Date(Date.now()+5*864e5).toISOString().slice(0,10);
+ const assignment = await call('assign_practice',room,1,0,10,due,[ada]);
+ await db.exec('reset role'); await insertUser(login,'ada_range',{starfall_learner:ada});
+
+ // Ada plays: a run of the question set with one wrong answer, then wrong game answers in different places.
+ await actor(login);
+ const run = 'a'.repeat(32);
+ await call('record_device_attempt','1'.repeat(32),ada,JSON.stringify({Topic:3,Difficulty:0,Kind:'activity_answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:4,Activity:activity,Session:run,Stage:0,Value:12}));
+ await call('record_device_attempt','2'.repeat(32),ada,JSON.stringify({Topic:1,Difficulty:0,Kind:'activity_answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:5,Activity:activity,Session:run,Stage:1,Value:7}));
+ const wrong = (id,extra) => call('record_device_attempt',id,ada,JSON.stringify({Topic:1,Difficulty:0,Kind:'answer',FirstTry:true,Correct:false,Hint:false,Model:false,Seconds:7,Fact:'1:9-4',Value:3,Mode:'topic',...extra}));
+ await wrong('3'.repeat(32),{});
+ await wrong('4'.repeat(32),{Topic:5,Fact:'5:2+2',Value:5,Mode:'expedition'});
+ await wrong('5'.repeat(32),{Topic:3,Fact:'3:4*3',Value:7,Mode:'expedition',Focus:'f'.repeat(32)});
+ await call('record_device_attempt','6'.repeat(32),ada,JSON.stringify({Topic:1,Difficulty:0,Kind:'answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:3,Fact:'1:8-1',Value:7,Mode:'topic'}));
+ // An older wrong answer, outside a recent single-day range.
+ await db.exec('reset role');
+ await db.query(`insert into public.device_attempts values($1,$2,now()-interval '20 days',$3)`,['7'.repeat(32),ada,
+   JSON.stringify({Topic:0,Difficulty:0,Kind:'answer',FirstTry:true,Correct:false,Hint:true,Model:false,Seconds:9,Fact:'0:6+7',Value:12,Mode:'expedition'})]);
+
+ // Ranged class and learner reports; old day-based calls keep working.
+ await actor(teacher);
+ const today = new Date(); today.setUTCHours(0,0,0,0);
+ const tomorrow = new Date(today.getTime()+864e5);
+ const day = await call('class_report',room,today.toISOString(),tomorrow.toISOString(),'UTC');
+ const adaDay = day.students.find(s => s.id===ada);
+ assert.deepEqual([adaDay.answers,adaDay.mistakes,adaDay.days_active],[6,3,1]);
+ const month = await call('class_report',room,new Date(Date.now()-30*864e5).toISOString(),tomorrow.toISOString(),'Europe/Istanbul');
+ assert.equal(month.zone,'Europe/Istanbul');
+ assert.equal(month.students.find(s => s.id===ada).mistakes,4);
+ assert.equal((await call('class_report',room,today.toISOString(),tomorrow.toISOString(),'Not/AZone')).zone,'UTC');
+ assert.equal((await call('class_overview',room,30)).students.find(s => s.id===ada).mistakes,4);
+ assert.equal((await call('class_overview',room,7)).students.find(s => s.id===ada).mistakes,3);
+ await assert.rejects(call('class_report',room,tomorrow.toISOString(),today.toISOString(),'UTC'));
+ await assert.rejects(call('class_report',room,new Date(Date.now()-400*864e5).toISOString(),tomorrow.toISOString(),'UTC'));
+ await assert.rejects(call('class_report',room,today.toISOString(),new Date(Date.now()+9*864e5).toISOString(),'UTC'));
+ assert.equal(day.assignments.find(a => a.id===assignment).progress.find(p => p.learner===ada).mistakes,1);
+ const report = await call('learner_report',ada,today.toISOString(),tomorrow.toISOString(),'UTC');
+ assert.deepEqual([report.answers,report.mistakes,report.daily.length],[6,3,1]);
+ assert.equal((await call('learning_report',ada,30)).mistakes,4);
+
+ // Every wrong answer keeps the submitted value and its context.
+ const log = await call('mistake_log',ada,null,null);
+ assert.deepEqual([log.total,log.shown],[4,4]);
+ assert.deepEqual(log.contexts,{topic:1,focus:1,adventure:2});
+ const byFact = Object.fromEntries(log.items.map(i => [i.fact,i]));
+ assert.equal(byFact['1:9-4'].value,3);
+ assert.equal(byFact['1:9-4'].assignment,assignment);
+ assert.equal(byFact['3:4*3'].focus,true);
+ assert.equal(byFact['5:2+2'].assignment,null);
+ assert.equal(byFact['0:6+7'].hint,true);
+ assert.equal((await call('mistake_log',ada,today.toISOString(),tomorrow.toISOString())).total,3);
+ await assert.rejects(call('mistake_log',ada,tomorrow.toISOString(),today.toISOString()));
+
+ // The question set shows each answer by run; a wrong stage keeps the value typed.
+ await actor(login);
+ const second = 'b'.repeat(32);
+ await call('record_device_attempt','8'.repeat(32),ada,JSON.stringify({Topic:3,Difficulty:0,Kind:'activity_answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:4,Activity:activity,Session:second,Stage:0,Value:21}));
+ await actor(teacher);
+ const runs = await call('activity_answers',activity);
+ assert.equal(runs.length,2);
+ const retry = runs.find(r => r.session===second);
+ assert.deepEqual(retry.answers.map(a => [a.stage,a.fact,a.value,a.correct]),[[0,'3 * 4',21,false]]);
+ const activityWrong = (await call('mistake_log',ada,null,null)).items.find(i => i.kind==='activity_answer');
+ assert.deepEqual([activityWrong.activity,activityWrong.activity_title,activityWrong.value],[activity,'Times tables',21]);
+ const homework = await call('assignment_mistakes',assignment);
+ assert.deepEqual(homework.map(m => [m.learner,m.fact,m.value]),[[ada,'1:9-4',3]]);
+ await actor(other);
+ await assert.rejects(call('activity_answers',activity));
+ await assert.rejects(call('assignment_mistakes',assignment));
+ await assert.rejects(call('mistake_log',ada,null,null));
+ await assert.rejects(call('class_report',room,today.toISOString(),tomorrow.toISOString(),'UTC'));
+ await assert.rejects(call('learner_report',ada,today.toISOString(),tomorrow.toISOString(),'UTC'));
+
+ // Parent invitations go through the gateway only, for the managing teacher, with daily limits.
+ await actor(teacher);
+ await assert.rejects(call('parent_invites_prepare',teacher,JSON.stringify([{learner:ada,email:'mum@example.test'}])));
+ await db.exec('reset role; set role service_role');
+ await assert.rejects(call('parent_invites_prepare',other,JSON.stringify([{learner:ada,email:'mum@example.test'}])));
+ await assert.rejects(call('parent_invites_prepare',teacher,JSON.stringify([])));
+ const prepared = await call('parent_invites_prepare',teacher,JSON.stringify([{learner:ada,email:' Mum@Example.test '},{learner:bora,email:'not-an-email'}]));
+ assert.equal(prepared[0].email,'mum@example.test');
+ assert.equal(prepared[0].nickname,'Ada');
+ assert.equal(prepared[0].room,'Range class');
+ assert.equal(prepared[0].teacher,'range_teacher');
+ assert.match(prepared[0].code,/^[A-HJ-NP-Z2-9]{10}$/);
+ assert.equal(prepared[1].error,'email');
+ await call('parent_invites_mark',teacher,[prepared[0].invite],[]);
+ await call('parent_invites_prepare',teacher,JSON.stringify([{learner:ada,email:'mum@example.test'}]));
+ await call('parent_invites_prepare',teacher,JSON.stringify([{learner:ada,email:'mum@example.test'}]));
+ assert.equal((await call('parent_invites_prepare',teacher,JSON.stringify([{learner:ada,email:'mum@example.test'}])))[0].error,'limit');
+ await actor(teacher);
+ const invited = (await call('portal_state')).learners.find(l => l.id===ada).invite;
+ assert.equal(invited.email,'mu••••@example.test');
+ assert.equal(invited.status,'pending');
+ assert.equal((await call('portal_state')).learners.find(l => l.id===bora).invite,null);
+
+ // The parent follows the link; the address is forgotten once the account is taken over.
+ await actor(parent);
+ assert.equal(await call('claim_learner',prepared[0].code),ada);
+ const family = await call('mistake_log',ada,null,null);
+ assert.equal(family.items.find(i => i.kind==='activity_answer').activity_title,'Times tables');
+ assert.equal(family.items.find(i => i.fact==='1:9-4').assignment,assignment);
+ await db.exec('reset role');
+ assert.equal((await db.query('select count(*)::int n from private.parent_invites where learner_id=$1',[ada])).rows[0].n,0);
+ await db.exec('set role anon');
+ await assert.rejects(call('mistake_log',ada,null,null));
+ await assert.rejects(call('class_report',room,today.toISOString(),tomorrow.toISOString(),'UTC'));
+});

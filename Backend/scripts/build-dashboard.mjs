@@ -39,5 +39,8 @@ const values = {
 // Insert assets first so text inside the scripts is never treated as a placeholder.
 const html=template.replace(/__(API_URL|PUBLIC_KEY|DASHBOARD_JS|DASHBOARD_CSS|BOT_ART)__/g, (_, name) => values[name]);
 await mkdir(new URL('../dashboard/dist/',import.meta.url),{recursive:true});
-await writeFile(new URL('../dashboard/dist/index.html',import.meta.url),html);
+// The local fixture writes its own file so a second fixture never replaces another's page.
+const outName = process.env.STARFALL_DASHBOARD_FILE?.trim() || 'index.html';
+if (!/^[a-z0-9-]+\.html$/.test(outName)) throw Error('STARFALL_DASHBOARD_FILE must be a plain .html file name.');
+await writeFile(new URL('../dashboard/dist/'+outName,import.meta.url),html);
 console.log(local ? 'Dashboard built for local preview.' : 'Dashboard built in dashboard/dist.');
