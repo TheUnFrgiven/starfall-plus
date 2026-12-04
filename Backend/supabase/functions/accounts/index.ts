@@ -27,7 +27,8 @@ Deno.serve(async (request) => {
     const password = String(body.password ?? "");
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0] ?? "native";
     const rateKey = await crypto.subtle.importKey("raw",new TextEncoder().encode(pepper),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
-    const accountBucket = handle || emailInput || (body.action === "student_login" ? String(body.learner ?? "") : "");
+    const perLearner = body.action === "student_login" || body.action === "remove_student";
+    const accountBucket = handle || emailInput || (perLearner ? String(body.learner ?? "") : "");
     for (const [source, shared_network] of [[`ip:${ip}`,true],[`account:${accountBucket}`,false]] as const) {
       const digest = new Uint8Array(await crypto.subtle.sign("HMAC",rateKey,new TextEncoder().encode(source)));
       const bucket = Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("");
@@ -37,7 +38,8 @@ Deno.serve(async (request) => {
     }
     if (body.action === "signup") {
       if (body.parentAccepted !== "yes" || !/^[a-z0-9_]{3,24}$/.test(handle) || !emailInput.includes("@") || password.length < 12 || password.length > 128) return reply(400,{error:"Use a parent email, a 3–24 character username and a password of at least 12 characters"});
-      const {data,error} = await auth.auth.signUp({email:emailInput,password,options:{data:{username:handle,portal_account:body.portal === true},emailRedirectTo:recoveryRedirect}});
+      const portalRole = ["teacher","parent","both"].includes(body.role) ? body.role : undefined;
+      const {data,error} = await auth.auth.signUp({email:emailInput,password,options:{data:{username:handle,portal_account:body.portal === true,portal_role:portalRole},emailRedirectTo:recoveryRedirect}});
       if (error) { const failure = signupFailure(error); return reply(failure.status,{error:failure.error}); }
       return reply(200,{session:data.session,message:"Check the parent's email to confirm the account, then sign in."});
     }
@@ -55,12 +57,12 @@ Deno.serve(async (request) => {
     if (body.action === "student_login") {
       const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i,"") ?? "";
       const {data: caller, error: loginError} = await auth.auth.getUser(token);
-      if (loginError || !caller.user) return reply(401,{error:"Sign in as the parent first"});
+      if (loginError || !caller.user) return reply(401,{error:"Sign in to the portal first"});
       const learner = String(body.learner ?? "");
       if (!/^[\da-f-]{36}$/i.test(learner) || password.length < 12 || password.length > 128)
         return reply(400,{error:"Use a password of 12 to 128 characters"});
       const existing = await admin.rpc("student_provision",{parent:caller.user.id,learner});
-      if (existing.error) return reply(existing.error.code === "42501" ? 403 : 503,{error:existing.error.code === "42501" ? "Only the parent who owns this profile can manage its student login" : "Student sign-in setup is unavailable. Try again later."});
+      if (existing.error) return reply(existing.error.code === "42501" ? 403 : 503,{error:existing.error.code === "42501" ? "Only the adult who manages this profile can change its student login" : "Student sign-in setup is unavailable. Try again later."});
       if (existing.data) {
         const {error} = await admin.auth.admin.updateUserById(existing.data.id,{password});
         if (error) return reply(400,{error:"Could not reset the password. Choose a different password and try again."});
@@ -73,6 +75,20 @@ Deno.serve(async (request) => {
       });
       if (error) return reply(400,{error:"Could not create the login. Try a different username or password."});
       return reply(200,{username:handle,message:"Student login created"});
+    }
+    if (body.action === "remove_student") {
+      const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i,"") ?? "";
+      const {data: caller, error: callerError} = await auth.auth.getUser(token);
+      if (callerError || !caller.user) return reply(401,{error:"Sign in to the portal first"});
+      const learner = String(body.learner ?? "");
+      if (!/^[\da-f-]{36}$/i.test(learner)) return reply(400,{error:"Choose a student"});
+      const removed = await admin.rpc("student_remove",{adult:caller.user.id,learner});
+      if (removed.error) return reply(removed.error.code === "42501" ? 403 : 503,{error:removed.error.code === "42501" ? "Only the teacher who created this account can delete it, before a parent takes it over" : "Could not delete the account. Try again later."});
+      if (removed.data) {
+        const {error} = await admin.auth.admin.deleteUser(removed.data);
+        if (error) return reply(503,{error:"The student was removed, but their game sign-in could not be deleted. Try again later."});
+      }
+      return reply(200,{message:"Student account deleted"});
     }
     if (body.action === "change") {
       const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i,"") ?? "";

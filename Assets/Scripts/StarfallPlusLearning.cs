@@ -50,15 +50,19 @@ public sealed partial class StarfallPlusGame
 
     private MathQuestion NextLearningQuestion()
     {
-        learningQuestion = StarfallCurriculum.NextPractice(learningProfile, ExpeditionTopic, learningProfile.PracticeDifficulty, UnityEngine.Random.Range(0, int.MaxValue), previousFactKey);
+        RefreshFocusPlan();
+        bool focus = TakeFocusTurn();
+        int lesson = focus ? focusPlan.topic : ExpeditionTopic;
+        int level = focus ? focusPlan.difficulty : learningProfile.PracticeDifficulty;
+        learningQuestion = StarfallCurriculum.NextPractice(learningProfile, lesson, level, UnityEngine.Random.Range(0, int.MaxValue), previousFactKey);
         previousFactKey = learningQuestion.Key;
-        return LearningQuestionData(learningQuestion);
+        return LearningQuestionData(learningQuestion, level, focus ? focusPlan.id : "");
     }
 
-    private MathQuestion LearningQuestionData(StarfallQuestion source) => new MathQuestion { Text = source.Prompt, Answer = source.Answer, Choices = source.Choices,
+    private MathQuestion LearningQuestionData(StarfallQuestion source, int difficulty, string focus = "") => new MathQuestion { Difficulty = difficulty, Focus = focus ?? "", Text = source.Prompt, Answer = source.Answer, Choices = source.Choices,
         First = source.First, Second = source.Second, Operation = source.Operation, FactKey = source.Key,
         Lesson = source.Lesson, Result = source.Result, MissingNumber = source.MissingNumber, Hint = source.Hint, Explanation = source.Explanation };
-    private void AssignLearningQuestion(StarfallQuestion source) { question = LearningQuestionData(source); }
+    private void AssignLearningQuestion(StarfallQuestion source, int difficulty, string focus = "") { question = LearningQuestionData(source, difficulty, focus); }
 
     private void ResetLearningQuestion(bool practice)
     {

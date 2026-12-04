@@ -1,0 +1,112 @@
+'use strict';
+/* Starfall+ Learning Portal: attention signals, recommendations and question sets.
+   Recommendations use first-try answers in regular play, so supported learning is never
+   counted as independent success. */
+
+function attentionReasons(s) {
+  const reasons = [];
+  if (!s.last_seen) reasons.push({kind: 'warn', text: t('reasonNever')});
+  else if (daysSince(s.last_seen) >= 7) reasons.push({kind: 'warn', text: t('reasonInactive', {n: daysSince(s.last_seen)})});
+  const accuracy = pct(s.first_correct, s.first);
+  if (s.first >= 5 && accuracy < 50) reasons.push({kind: 'bad', text: t('reasonLowAccuracy', {p: accuracy})});
+  const recent = pct(s.recent_correct, s.recent_first), previous = pct(s.previous_correct, s.previous_first);
+  if (s.recent_first >= 5 && s.previous_first >= 5 && previous - recent >= 15) reasons.push({kind: 'bad', text: t('reasonDropping', {n: previous - recent})});
+  if (s.answers >= 5 && s.help / s.answers >= 0.3) reasons.push({kind: 'warn', text: t('reasonHelp')});
+  return reasons;
+}
+function trend(s) {
+  if (s.recent_first < 5 || s.previous_first < 5) return null;
+  return pct(s.recent_correct, s.recent_first) - pct(s.previous_correct, s.previous_first);
+}
+function trendBadge(s) {
+  const change = trend(s);
+  if (change == null) return h('span', {class: 'faint', text: '—'});
+  if (Math.abs(change) < 5) return badge(t('trendSteady'), '');
+  return badge((change > 0 ? '+' : '') + change, change > 0 ? 'good' : 'bad', change > 0 ? 'up' : 'down');
+}
+
+// Skills where several students struggle, most widespread first.
+function classRecommendations(overview) {
+  const bySkill = new Map();
+  for (const s of overview.skills) {
+    if (s.first < 3) continue;
+    const key = s.topic + ':' + s.difficulty;
+    const entry = bySkill.get(key) || {topic: s.topic, difficulty: s.difficulty, first: 0, correct: 0, struggling: []};
+    entry.first += s.first; entry.correct += s.first_correct;
+    if (s.first >= 4 && s.first_correct / s.first < 0.7) entry.struggling.push(s.learner);
+    bySkill.set(key, entry);
+  }
+  const list = [...bySkill.values()].filter(e => e.struggling.length)
+    .sort((a, b) => b.struggling.length - a.struggling.length || a.correct / a.first - b.correct / b.first);
+  return list.slice(0, 3).map(e => ({...e, accuracy: pct(e.correct, e.first)}));
+}
+// Strong skills at a level that is ready for the next difficulty.
+function readyToLevelUp(skills) {
+  return skills.filter(s => s.difficulty < 2 && (s.first ?? s.questions) >= 10 && pct(s.first_correct, s.first ?? s.questions) >= 85)
+    .sort((a, b) => (b.first ?? b.questions) - (a.first ?? a.questions))[0];
+}
+// One learner's weakest skill from their report.
+function learnerRecommendation(report) {
+  const weak = (report.skills || []).filter(s => s.questions >= 4 && s.first_correct / s.questions < 0.75)
+    .sort((a, b) => a.first_correct / a.questions - b.first_correct / b.questions || b.questions - a.questions)[0];
+  if (weak) return {kind: 'weak', topic: weak.topic, difficulty: weak.difficulty, accuracy: pct(weak.first_correct, weak.questions), questions: weak.questions};
+  if (report.repeated?.length) {
+    const topic = Number(String(report.repeated[0].fact).split(':')[0]);
+    if (Number.isInteger(topic) && topic >= 0 && topic < 14) return {kind: 'repeat', topic, difficulty: 0};
+  }
+  const ready = readyToLevelUp(report.skills || []);
+  if (ready) return {kind: 'ready', topic: ready.topic, difficulty: ready.difficulty + 1, from: ready.difficulty};
+  return null;
+}
+
+// ---------- Question sets ----------
+const between = (low, high) => low + Math.floor(Math.random() * (high - low + 1));
+function makeQuestion(topic, level) {
+  const limit = [10, 20, 100][level], small = [5, 10, 20][level];
+  const add = () => { const a = between(0, limit); return {left: a, op: '+', right: between(0, limit - a)}; };
+  const sub = () => { const a = between(1, limit); return {left: a, op: '-', right: between(0, a)}; };
+  const mul = () => ({left: between(1, [5, 10, 12][level]), op: '*', right: between(1, [3, 10, 12][level])});
+  const div = () => { const b = between(1, [5, 10, 12][level]), answer = between(1, [3, 10, 12][level]); return {left: b * answer, op: '/', right: b}; };
+  switch (topic) {
+    case 0: return add();
+    case 1: return sub();
+    case 2: return {left: 10, op: '-', right: between(level === 0 ? 5 : 0, 10)};
+    case 3: return mul();
+    case 4: return div();
+    case 5: return [add, sub, mul, div][between(0, 3)]();
+    case 6: return {left: 20, op: '-', right: between(0, 20)};
+    case 7: { const a = between(1, small); return {left: a, op: '-', right: a}; }
+    case 8: { const a = between(level === 2 ? 6 : 1, small); return {left: a, op: '+', right: a}; }
+    case 9: { const a = between(level === 2 ? 6 : 1, small); return {left: a, op: '+', right: a + 1}; }
+    case 10: case 11: case 12: { const step = [2, 5, 10][topic - 10]; return {left: between(1, small) * step, op: '+', right: step}; }
+    default: { const total = between(2, limit); return {left: total, op: '-', right: between(0, total)}; }
+  }
+}
+// Rewrites a recorded fact (game key or activity equation) as an activity question.
+function questionFromFact(fact) {
+  const m = String(fact || '').replace(/^\d+:/, '').replaceAll(' ', '').match(/^(\d+)([+*/-])(\d+)(?:=\?(\d+))?$/);
+  if (!m) return null;
+  const a = Number(m[1]), b = Number(m[3]), op = m[2];
+  if (m[4] !== undefined) { const result = Number(m[4]); return op === '+' ? {left: result, op: '-', right: a} : {left: a, op: '-', right: b}; }
+  return {left: a, op, right: b};
+}
+function validQuestion(q) {
+  if (!q || ![q.left, q.right].every(n => Number.isInteger(n) && n >= 0 && n <= 999)) return false;
+  return q.op === '+' ? q.left + q.right <= 999 : q.op === '-' ? q.left >= q.right : q.op === '*' ? q.left * q.right <= 999 : q.op === '/' ? q.right > 0 && q.left % q.right === 0 : false;
+}
+function generateQuestions(topic, level, count = 10, facts = []) {
+  const out = [], seen = new Set();
+  const push = q => { const k = q && q.left + q.op + q.right; if (validQuestion(q) && !seen.has(k)) { seen.add(k); out.push(q); } };
+  for (const fact of facts) { if (out.length >= Math.ceil(count / 2)) break; push(questionFromFact(fact)); }
+  for (let tries = 0; out.length < count && tries < 400; tries++) push(makeQuestion(topic, level));
+  return out.sort(() => Math.random() - 0.5);
+}
+function questionProblem(q) {
+  if (!validQuestion(q)) {
+    if (![q.left, q.right].every(n => Number.isInteger(n) && n >= 0 && n <= 999)) return t('qWholeNumbers');
+    if (q.op === '-') return t('qSubtraction');
+    if (q.op === '/') return t('qDivision');
+    return t('qMax999');
+  }
+  return '';
+}

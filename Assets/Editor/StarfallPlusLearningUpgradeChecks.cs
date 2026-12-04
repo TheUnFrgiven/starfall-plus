@@ -56,7 +56,36 @@ internal static class StarfallPlusLearningUpgradeChecks
                 p.Call("SubmitLearningValue", ((StarfallQuestion)p.Get("learningQuestion")).Answer);
                 Require(p.Number("turretCount") == 1, "Solving the replacement did not authorize the upgrade.");
             }
-            Debug.Log("STARFALL LEARNING UPGRADE CHECKS PASSED: 21,000 generated questions, target bonds, choices, save expansion and demonstrate-then-retry purchase guard.");
+            using (var p = new StarfallPlusEconomyChecks.Probe())
+            {
+                // Quiet focus practice mixes a share of focus questions into regular questions.
+                var learning = (StarfallLearningProfile)p.Get("learningProfile"); learning.PracticeDifficulty = 0; learning.Validate();
+                Require(!new StarfallFocusPlan { id = "x", topic = 14, difficulty = 0, intensity = 2, remaining = 5 }.IsValid, "Invalid focus topic accepted.");
+                Require(!new StarfallFocusPlan { id = "", topic = 1, difficulty = 0, intensity = 2, remaining = 5 }.IsValid, "Empty focus accepted.");
+                var plan = new StarfallFocusPlan { id = "focus-check", topic = 4, difficulty = 2, intensity = 3, remaining = 1000 };
+                Require(plan.IsValid && Math.Abs(plan.Share - .6f) < .001f, "Strong focus share changed.");
+                p.Set("focusPlan", plan);
+                int focused = 0;
+                for (int i = 0; i < 400; i++)
+                {
+                    object q = p.Call("NextLearningQuestion"); Type type = q.GetType();
+                    string focus = (string)type.GetField("Focus").GetValue(q);
+                    int lesson = (int)type.GetField("Lesson").GetValue(q), level = (int)type.GetField("Difficulty").GetValue(q);
+                    if (focus == plan.id) { focused++; Require(lesson == 4 && level == 2, "Focus question used the wrong topic or difficulty."); }
+                    else Require(focus == "" && level == 0, "Regular question carried a focus tag or the wrong difficulty.");
+                }
+                Require(focused > 180 && focused < 300, "Strong focus share is far from 60%: " + focused + "/400.");
+                object tagged = p.Call("NextLearningQuestion");
+                while ((string)tagged.GetType().GetField("Focus").GetValue(tagged) != plan.id) tagged = p.Call("NextLearningQuestion");
+                p.Set("question", tagged); p.Set("questionAttempts", 0);
+                p.Call("RecordAttempt", 1, true, "answer", "keypad");
+                var attempt = learning.Attempts.Last();
+                Require(attempt.Focus == plan.id && attempt.Difficulty == 2 && attempt.Topic == 4, "Focus answer was not tagged for the report.");
+                Require(p.Number("focusAnswered") == 1, "Focus progress was not counted.");
+                p.Set("focusAnswered", plan.remaining);
+                for (int i = 0; i < 50; i++) { object q = p.Call("NextLearningQuestion"); Require((string)q.GetType().GetField("Focus").GetValue(q) == "", "A finished focus kept adding questions."); }
+            }
+            Debug.Log("STARFALL LEARNING UPGRADE CHECKS PASSED: 21,000 generated questions, target bonds, choices, save expansion, demonstrate-then-retry purchase guard and quiet focus mixing.");
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
         catch (Exception e) { Debug.LogException(e); if (Application.isBatchMode) EditorApplication.Exit(1); else throw; }

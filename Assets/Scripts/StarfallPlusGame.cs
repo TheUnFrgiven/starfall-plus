@@ -70,6 +70,8 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         public int Result;
         public char Operation;
         public string FactKey, Hint, Explanation;
+        public int Difficulty;
+        public string Focus;
     }
 
     private sealed class PickupEffect

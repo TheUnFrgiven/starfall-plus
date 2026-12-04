@@ -1,616 +1,376 @@
 'use strict';
+/* Starfall+ Learning Portal: core helpers, API, session, shell, dialogs and shared widgets. */
 
 const $ = id => document.getElementById(id);
-const names = ['Addition','Subtraction','Make ten','Multiplication','Division','Mixed maths','Make twenty','Make zero','Doubles','Near doubles','Count by twos','Count by fives','Count by tens','Missing number'];
-const modeNames = {expedition:'Adventure',endless:'Endless practice',topic:'Topic practice',activity:'Class activity'};
-const operators = {'+':'+','-':'−','*':'×','/':'÷'};
-let session, refreshPending, state, challenge, reportVersion = 0, authMode = 'login', portalVersion = 0;
+const store = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* Private mode keeps defaults. */ } }
+};
 
-function element(tag, value, className) {
-  const item = document.createElement(tag);
-  if (value !== undefined) item.textContent = value;
-  if (className) item.className = className;
-  return item;
-}
-
-function notice(message = '', error = false) {
-  $('notice').textContent = message;
-  $('notice').hidden = !message;
-  $('notice').classList.toggle('error', error);
-  if (error) $('notice').scrollIntoView({block:'nearest'});
-}
-
-async function request(path, body, { method = 'POST', authenticated = true } = {}) {
-  const options = { method, headers:{apikey:key}, cache:'no-store' };
-  if (body !== undefined) {
-    options.headers['Content-Type'] = 'application/json';
-    options.body = JSON.stringify(body);
+// ---------- DOM ----------
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k === 'on') for (const [event, fn] of Object.entries(v)) el.addEventListener(event, fn);
+    else if (k === 'value') el.value = v;
+    else if (v === true) { if (k in el) el[k] = true; else el.setAttribute(k, ''); }
+    else el.setAttribute(k, v);
   }
+  return append(el, kids);
+}
+function append(el, kids) {
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+  return el;
+}
+const ICONS = {
+  home:'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10',
+  users:'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+  user:'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8z',
+  sliders:'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
+  logout:'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  sun:'M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10zM12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42',
+  moon:'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z',
+  globe:'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20zM2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z',
+  plus:'M12 5v14M5 12h14', copy:'M9 9h11v11H9zM5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1',
+  refresh:'M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15',
+  target:'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20zM12 6a6 6 0 1 0 0 12 6 6 0 1 0 0-12zM12 10a2 2 0 1 0 0 4 2 2 0 1 0 0-4z',
+  menu:'M3 12h18M3 6h18M3 18h18', x:'M18 6L6 18M6 6l12 12', check:'M20 6L9 17l-5-5',
+  alert:'M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01',
+  clock:'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20zM12 6v6l4 2',
+  book:'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z',
+  chart:'M18 20V10M12 20V4M6 20v-6', key:'M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4',
+  star:'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z',
+  back:'M19 12H5M12 19l-7-7 7-7', trash:'M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4h6v2',
+  edit:'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z', layers:'M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
+  pulse:'M22 12h-4l-3 9L9 3l-3 9H2', search:'M11 3a8 8 0 1 0 0 16 8 8 0 1 0 0-16zM21 21l-4.35-4.35', send:'M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z',
+  info:'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20zM12 16v-4M12 8h.01', help:'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01',
+  up:'M12 19V5M5 12l7-7 7 7', down:'M12 5v14M19 12l-7 7-7-7', sparkle:'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8z',
+  door:'M13 4h3a2 2 0 0 1 2 2v14M2 20h3M13 20h9M10 12v.01M13 4.56v16.88a.5.5 0 0 1-.66.47L5 19.5V5.17a1 1 0 0 1 .66-.94l6.68-2.35a.5.5 0 0 1 .66.47z',
+  trophy:'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3',
+  print:'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
+  grip:'M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01',
+  userPlus:'M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M8.5 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8zM20 8v6M23 11h-6'
+};
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'i'); svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', ICONS[name] || ICONS.info); svg.append(path);
+  return svg;
+}
+
+// ---------- Language and theme ----------
+let lang = store.get('starfall.lang') || ((navigator.language || '').toLowerCase().startsWith('tr') ? 'tr' : 'en');
+function t(key, vars) {
+  const entry = STRINGS[key];
+  if (!entry) { console.warn('Missing text: ' + key); return key; }
+  let text = entry[lang === 'tr' ? 1 : 0];
+  if (vars) text = text.replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? '');
+  return text;
+}
+const topicName = i => (lang === 'tr' ? TOPICS_TR : TOPICS_EN)[i] ?? '?';
+const levelName = i => t(['levelEasy', 'levelMedium', 'levelChallenge'][i] ?? 'levelEasy');
+const skillName = (topic, level) => topicName(topic) + ' · ' + levelName(level);
+const intensityName = i => t(['', 'intensityLight', 'intensityMedium', 'intensityStrong'][i] || 'intensityMedium');
+const OPS = {'+': '+', '-': '−', '*': '×', '/': '÷'};
+const locale = () => lang === 'tr' ? 'tr-TR' : 'en-GB';
+function setLang(next) {
+  lang = next; store.set('starfall.lang', next); document.documentElement.lang = next;
+  document.title = t('docTitle');
+}
+let themeChoice = store.get('starfall.theme') || 'system';
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const dark = themeChoice === 'dark' || (themeChoice === 'system' && darkQuery.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+}
+function setTheme(choice) { themeChoice = choice; store.set('starfall.theme', choice); applyTheme(); }
+darkQuery.addEventListener?.('change', applyTheme);
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+
+// ---------- Formatting ----------
+const pct = (part, whole) => whole ? Math.round(100 * part / whole) : null;
+const fmtPct = value => value == null ? '—' : value + '%';
+const tone = value => value == null ? 'none' : value < 50 ? 'bad' : value < 70 ? 'warn' : value < 85 ? 'ok' : 'good';
+const num = value => Number(value || 0).toLocaleString(locale());
+function duration(seconds) {
+  seconds = Math.round(Number(seconds) || 0);
+  if (seconds < 60) return t('unitSec', {n: seconds});
+  if (seconds < 3600) return t('unitMin', {n: Math.floor(seconds / 60)});
+  return t('unitHourMin', {h: Math.floor(seconds / 3600), m: Math.floor(seconds % 3600 / 60)});
+}
+// Whole hours only once play time reaches an hour, for tight tiles.
+const durationShort = seconds => Number(seconds) >= 3600 ? t('unitHour', {n: Math.round(Number(seconds) / 3600)}) : duration(seconds);
+const daysSince = value => Math.floor((Date.now() - new Date(value).getTime()) / 86400000);
+function relTime(value) {
+  if (!value) return t('neverPlayed');
+  const days = daysSince(value);
+  const format = new Intl.RelativeTimeFormat(lang, {numeric: 'auto'});
+  if (days < 1) {
+    const hours = Math.floor((Date.now() - new Date(value).getTime()) / 3600000);
+    return hours < 1 ? t('justNow') : format.format(-hours, 'hour');
+  }
+  if (days < 30) return format.format(-days, 'day');
+  return dateText(value);
+}
+const dateText = value => new Date(value).toLocaleDateString(locale(), {day: 'numeric', month: 'short', year: 'numeric'});
+const dateTimeText = value => new Date(value).toLocaleString(locale(), {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+const isoDay = date => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const addDays = (days, from = new Date()) => isoDay(new Date(from.getTime() + days * 86400000));
+function displayFact(fact) {
+  const expression = String(fact || '').replace(/^\d+:/, '').replaceAll(' ', '');
+  const missing = expression.match(/^(\d+)([+*/-])\d+=\?(\d+)$/);
+  if (missing) return missing[1] + ' ' + OPS[missing[2]] + ' ? = ' + missing[3];
+  const plain = expression.match(/^(\d+)([+*/-])(\d+)$/);
+  return plain ? plain[1] + ' ' + OPS[plain[2]] + ' ' + plain[3] + ' = ?' : fact;
+}
+function avatar(name, size = '') {
+  let hash = 0;
+  for (const ch of String(name)) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  const hue = hash % 360;
+  return h('span', {class: 'avatar ' + size, style: `background:hsl(${hue} 55% ${isDark() ? 42 : 46}%)`, 'aria-hidden': 'true', text: String(name).trim().charAt(0).toUpperCase() || '?'});
+}
+
+// ---------- API ----------
+let session, refreshPending, portalVersion = 0;
+async function request(path, body, {method = 'POST', authenticated = true} = {}) {
+  const options = {method, headers: {apikey: key}, cache: 'no-store'};
+  if (body !== undefined) { options.headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(body); }
   if (authenticated && session) {
     if (session.refresh_token && Date.now() >= session.refreshAt) {
-      const currentVersion = portalVersion;
-      refreshPending ??= request('/auth/v1/token?grant_type=refresh_token',{refresh_token:session.refresh_token},{authenticated:false})
-        .then(result => { if (portalVersion === currentVersion) setSession(result); })
-        .catch(() => { if (portalVersion === currentVersion) signedOut(); throw Error('Your session expired. Sign in again.'); })
+      const version = portalVersion;
+      refreshPending ??= request('/auth/v1/token?grant_type=refresh_token', {refresh_token: session.refresh_token}, {authenticated: false})
+        .then(result => { if (portalVersion === version) setSession(result); })
+        .catch(() => { if (portalVersion === version) signedOut(); throw Error(t('errSessionExpired')); })
         .finally(() => { refreshPending = undefined; });
       await refreshPending;
     }
-    if (!session) throw Error('Sign in again to continue.');
+    if (!session) throw Error(t('errSignInAgain'));
     options.headers.Authorization = 'Bearer ' + session.access_token;
   }
   let response;
-  try { response = await fetch(api + path,options); }
-  catch { throw Error('Could not connect. Check your internet connection and try again.'); }
-  const result = await response.text();
+  try { response = await fetch(api + path, options); }
+  catch { throw Error(t('errOffline')); }
+  const text = await response.text();
   let payload;
-  if (result) {
-    try { payload = JSON.parse(result); } catch { throw Error('The service sent an unexpected reply. Try again shortly.'); }
+  if (text) { try { payload = JSON.parse(text); } catch { throw Error(t('errUnexpected')); } }
+  if (!response.ok) {
+    const error = Error(payload?.message || payload?.error_description || payload?.msg || payload?.error || t('errGeneric'));
+    error.status = response.status;
+    throw error;
   }
-  if (!response.ok) throw Error(payload?.message || payload?.error_description || payload?.msg || payload?.error || 'That request could not be completed.');
   return payload;
 }
-
 const rpc = (name, body = {}) => request('/rest/v1/rpc/' + name, body);
 const gateway = (body, authenticated = false) => request('/functions/v1/accounts', body, {authenticated});
-
-function handle(target, event, action) {
-  target.addEventListener(event, async e => {
-    e.preventDefault();
-    if (target.dataset.busy) return;
-    target.dataset.busy = 'true';
-    const button = e.submitter || (target.tagName === 'BUTTON' ? target : null);
-    if (button) button.disabled = true;
-    notice();
-    try { await action(e); }
-    catch (error) { notice(error.message,true); }
-    finally {
-      delete target.dataset.busy;
-      if (button) button.disabled = false;
-    }
-  });
-}
-
 function setSession(result) {
-  session = {...result,refreshAt:Date.now() + Math.max(0,Number(result.expires_in || 3600) - 60) * 1000};
+  session = {...result, refreshAt: Date.now() + Math.max(0, Number(result.expires_in || 3600) - 60) * 1000};
+  try { sessionStorage.setItem('starfall.refresh', session.refresh_token || ''); } catch { /* Memory session only. */ }
 }
 
-function signedOut() {
-  portalVersion++;
-  reportVersion++;
-  session = state = undefined;
-  $('portal').hidden = $('logout').hidden = true;
-  $('welcome').hidden = false;
-  for (const id of ['report','roster','access-list','published','board-rows','student-login-hint',
-    'progress-room','progress-learner','class-room','activity-room','join-learner','access-learner','challenge-learner'])
-    $(id).replaceChildren();
-  clearChallenge();
-  $('auth-form').reset();
-  $('student-login').reset();
-  $('share').reset();
-  $('question-rows').replaceChildren();
-  addQuestion();
-  showAuth('login');
-  for (const id of ['create-class','join-class','activity-form','add-learner']) $(id).reset();
+// ---------- Portal state and caches ----------
+let state, view = 'teacher', renderVersion = 0;
+let period = [7, 30, 90].includes(Number(store.get('starfall.period'))) ? Number(store.get('starfall.period')) : 30;
+const overviews = new Map(), reports = new Map();
+function invalidate() { overviews.clear(); reports.clear(); }
+function getOverview(room) {
+  const cacheKey = room + ':' + period;
+  if (!overviews.has(cacheKey)) overviews.set(cacheKey, rpc('class_overview', {room, days: period}).catch(error => { overviews.delete(cacheKey); throw error; }));
+  return overviews.get(cacheKey);
 }
-
-function showAuth(mode) {
-  authMode = mode;
-  const signup = mode === 'signup', recover = mode === 'recover', reset = mode === 'reset';
-  $('auth-title').textContent = signup ? 'Create your account' : recover ? 'Reset your password' : reset ? 'Choose a new password' : 'Welcome back';
-  $('auth-copy').textContent = signup ? 'Use your own email. You can set up student sign-ins after you confirm your account.' :
-    recover ? 'Enter the username or email on your adult account.' :
-    reset ? 'Use at least 12 characters.' : 'Sign in with your parent or teacher account.';
-  const edit = $('auth-form').elements;
-  $('login-label').hidden = reset;
-  $('login-label').firstChild.textContent = signup ? 'Username ' : 'Username or email ';
-  edit.login.required = !reset;
-  edit.login.pattern = signup ? '[A-Za-z0-9_]{3,24}' : '.*';
-  edit.login.title = signup ? '3 to 24 letters, numbers or underscores' : '';
-  $('signup-email').hidden = $('attest').hidden = !signup;
-  edit.email.required = edit.attest.required = signup;
-  $('password-label').hidden = recover;
-  edit.password.required = !recover;
-  edit.password.minLength = reset || signup ? 12 : 1;
-  edit.password.autocomplete = reset || signup ? 'new-password' : 'current-password';
-  edit.password.value = '';
-  $('auth-submit').textContent = signup ? 'Create account' : recover ? 'Send reset link' : reset ? 'Save password' : 'Sign in';
-  $('switch-auth').hidden = reset;
-  $('switch-auth').textContent = mode === 'login' ? 'Create an account' : 'Back to sign in';
-  $('recover').hidden = mode !== 'login';
-  $('google').hidden = mode !== 'login' || $('google').dataset.available !== 'yes';
+function getReport(learner) {
+  const cacheKey = learner + ':' + period;
+  if (!reports.has(cacheKey)) reports.set(cacheKey, rpc('learning_report', {learner, days: period}).catch(error => { reports.delete(cacheKey); throw error; }));
+  return reports.get(cacheKey);
 }
-
-function options(id, list, empty, preferred) {
-  const select = $(id);
-  const old = preferred ?? select.value;
-  select.replaceChildren();
-  if (empty !== null || !list.length) {
-    const option = element('option',empty || 'None available');
-    option.value = '';
-    option.disabled = empty === null;
-    select.append(option);
-  }
-  for (const [value,label] of list) {
-    const option = element('option',label);
-    option.value = value;
-    select.append(option);
-  }
-  if ([...select.options].some(o => o.value === old && !o.disabled)) select.value = old;
-  if (!list.length) select.disabled = true;
-  else select.disabled = false;
-}
-
-function showPage(name) {
-  for (const tab of document.querySelectorAll('[data-page]')) {
-    const active = tab.dataset.page === name;
-    $(tab.dataset.page).hidden = !active;
-    if (active) tab.setAttribute('aria-current','page');
-    else tab.removeAttribute('aria-current');
-  }
-  if (name === 'progress') void loadReport();
-}
-
-async function refresh(preferred = {}) {
+async function loadState() {
   const version = portalVersion;
   const data = await rpc('portal_state');
-  if (version !== portalVersion) return;
+  if (version !== portalVersion) return false;
   state = data;
-  $('welcome').hidden = true;
-  $('portal').hidden = $('logout').hidden = false;
-  const classes = state.classes.map(c => [c.id,c.name]);
-  const owned = state.learners.filter(l => l.owner).map(l => [l.id,l.nickname]);
-  options('progress-room',classes,'All students');
-  options('class-room',classes,null,preferred.room);
-  options('activity-room',state.classes.filter(c => c.owner).map(c => [c.id,c.name]),null,preferred.room);
-  options('join-learner',owned,null);
-  $('join-class').querySelector('button').disabled = !owned.length;
-  options('access-learner',owned,null,preferred.learner);
-  renderLearnerPicker();
-  renderClass();
-  renderAccess();
-  renderActivities();
-  if (!$('progress').hidden) await loadReport();
+  chooseView();
+  return true;
+}
+function chooseView() {
+  const role = state.role;
+  if (role === 'teacher') view = 'teacher';
+  else if (role === 'parent') view = 'parent';
+  else view = store.get('starfall.view') === 'parent' ? 'parent' : 'teacher';
+}
+async function refreshAll(message) {
+  invalidate();
+  await loadState();
+  render();
+  if (message) toast(message);
+}
+const ownedClasses = () => state.classes.filter(c => c.owner);
+// A parent's own children. Accounts a teacher created and still manages belong to the class instead.
+const myLearners = () => state.learners.filter(l => l.owner && !l.managed);
+const isManaged = learner => Boolean(learner?.owner && learner.managed);
+const findLearner = id => state.learners.find(l => l.id === id);
+const findClass = id => state.classes.find(c => c.id === id);
+const membersOf = room => state.members.filter(m => m.class_id === room).map(m => m.learner_id);
+const groupsOf = room => (state.groups || []).filter(g => g.class_id === room);
+const classesOf = learner => state.classes.filter(c => state.members.some(m => m.class_id === c.id && m.learner_id === learner));
+const teacherClassOf = learner => ownedClasses().find(c => membersOf(c.id).includes(learner));
+const sharedLearners = () => state.learners.filter(l => !l.owner && !ownedClasses().some(c => membersOf(c.id).includes(l.id)));
+const activeFocus = learner => (state.focus || []).find(f => f.learner === learner && (f.status === 'active' || f.status === 'paused'));
+const canFocus = learner => learner && (learner.owner || learner.focus_allowed);
+
+// ---------- Feedback ----------
+function toast(message, error = false) {
+  const item = h('div', {class: 'toast' + (error ? ' error' : ''), role: error ? 'alert' : 'status'},
+    icon(error ? 'alert' : 'check'), h('span', {text: message}),
+    h('button', {type: 'button', 'aria-label': t('close'), on: {click: () => item.remove()}}, icon('x')));
+  $('toasts').append(item);
+  setTimeout(() => item.remove(), error ? 8000 : 4500);
+}
+// Runs an action with a busy button and reports errors as a toast.
+async function busy(button, action) {
+  if (button?.dataset.busy) return;
+  if (button) { button.dataset.busy = '1'; button.disabled = true; }
+  try { return await action(); }
+  catch (error) { toast(error.message, true); }
+  finally { if (button) { delete button.dataset.busy; button.disabled = false; } }
 }
 
-function renderLearnerPicker() {
-  const room = $('progress-room').value;
-  const ids = new Set(state.members.filter(m => m.class_id === room).map(m => m.learner_id));
-  options('progress-learner',state.learners.filter(l => !room || ids.has(l.id)).map(l => [l.id,l.nickname]),null);
-}
-
-function actionButton(label, action, className = 'secondary') {
-  const button = element('button',label,className);
-  button.type = 'button';
-  handle(button,'click',action);
-  return button;
-}
-
-function renderClass() {
-  const area = $('roster');
-  const room = state.classes.find(c => c.id === $('class-room').value);
-  area.replaceChildren();
-  $('class-tools').hidden = !room;
-  $('board-rows').replaceChildren();
-  clearChallenge();
-  if (!room) {
-    area.append(element('p','Create a class or join one to see it here.','empty'));
-    return;
+// ---------- Dialogs ----------
+function modal({title, subtitle, body, actions = [], wide = false, dismissable = true, onClose}) {
+  const dialog = h('dialog', {class: 'modal', 'aria-labelledby': 'modal-title'});
+  if (wide) dialog.style.width = 'min(780px, calc(100vw - 24px))';
+  const close = () => { dialog.close(); };
+  dialog.addEventListener('close', () => { dialog.remove(); onClose?.(); });
+  if (!dismissable) dialog.addEventListener('cancel', e => e.preventDefault());
+  const foot = h('div', {class: 'modal-foot'});
+  for (const action of actions) {
+    const button = h('button', {type: 'button', class: 'btn ' + (action.kind || 'secondary')}, action.icon ? icon(action.icon) : null, action.label);
+    button.addEventListener('click', () => busy(button, async () => { const keep = await action.run?.(button); if (keep !== false) close(); }));
+    foot.append(button);
   }
-  const code = element('code',room.id,'code');
-  area.append(element('h3',room.name),element('p','Teacher: '+room.teacher),element('small','Class code'),code);
-  if (navigator.clipboard) area.append(actionButton('Copy class code',async () => {
-    await navigator.clipboard.writeText(room.id);
-    notice('Class code copied.');
-  }));
-  const members = state.members.filter(m => m.class_id === room.id);
-  const memberIds = new Set(members.map(m => m.learner_id));
-  const ownStudents = state.learners.filter(l => l.owner && memberIds.has(l.id));
-  options('challenge-learner',ownStudents.map(l => [l.id,l.nickname]),null);
-  $('challenge-tools').hidden = !ownStudents.length;
-  if (!members.length) area.append(element('p','Share the class code with parents so they can add their students.','empty'));
-  for (const membership of members) {
-    const learner = state.learners.find(l => l.id === membership.learner_id);
-    if (!learner) continue;
-    const row = element('div',undefined,'list-row');
-    const label = element('div',learner.nickname);
-    const buttons = element('div',undefined,'button-row');
-    buttons.append(actionButton('View progress',async () => {
-      $('progress-room').value = room.id;
-      renderLearnerPicker();
-      $('progress-learner').value = learner.id;
-      showPage('progress');
-    },'quiet'));
-    if (learner.owner || room.owner) buttons.append(actionButton(learner.owner ? 'Leave class' : 'Remove',async () => {
-      if (!confirm('Remove ' + learner.nickname + ' from ' + room.name + '? Their parent can use a class code to join again.')) return;
-      await rpc(learner.owner ? 'leave_class' : 'remove_class_member',{room:room.id,learner:learner.id});
-      await refresh();
-      notice('Class membership removed.');
-    },'quiet danger'));
-    row.append(label,buttons);
-    area.append(row);
-  }
+  dialog.append(h('div', {class: 'modal-inner'},
+    h('div', {class: 'modal-head'}, h('div', null, h('h2', {id: 'modal-title', text: title}), subtitle ? h('p', {text: subtitle}) : null),
+      dismissable ? h('button', {type: 'button', class: 'btn ghost icon', 'aria-label': t('close'), on: {click: close}}, icon('x')) : null),
+    h('div', {class: 'modal-body'}, body), actions.length ? foot : null));
+  document.body.append(dialog);
+  dialog.showModal();
+  return {dialog, close};
 }
-
-function renderAccess() {
-  const learner = state.learners.find(l => l.id === $('access-learner').value);
-  $('login-card').hidden = !learner;
-  $('student-login').reset();
-  if (!learner) return;
-  const edit = $('student-login').elements;
-  $('student-username-label').hidden = Boolean(learner.login);
-  edit.username.required = !learner.login;
-  $('student-password-label').firstChild.textContent = learner.login ? 'New password ' : 'Password ';
-  $('student-login').querySelector('button').textContent = learner.login ? 'Reset student password' : 'Create student login';
-  $('student-login-hint').textContent = learner.login ?
-    'In the game, choose Sign in and enter the username ' + learner.login + '. You can reset their password here.' :
-    'Choose a username and a password of at least 12 characters. Give both to the student privately. They can sign in to the game without an email address.';
-  $('comparisons').checked = learner.comparisons;
-  $('access-list').replaceChildren(...state.accesses.filter(a => a.learner === learner.id).map(a => {
-    const row = element('div',undefined,'list-row');
-    row.append(element('div',a.username + ' · ' + a.kind), actionButton('Remove access',async () => {
-      await rpc('revoke_adult',{learner:learner.id,adult:a.adult});
-      await refresh();
-      notice('Direct access removed.');
-    },'quiet danger'));
-    return row;
-  }));
-}
-
-function addQuestion(question = {left:'',op:'+',right:''}) {
-  if ($('question-rows').children.length >= 20) return;
-  const row = element('div',undefined,'question-row');
-  const number = element('span');
-  number.setAttribute('aria-hidden','true');
-  const left = element('input'), right = element('input'), op = element('select');
-  for (const [input,value] of [[left,question.left],[right,question.right]]) {
-    input.type = 'number';
-    input.min = 0;
-    input.max = 999;
-    input.step = 1;
-    input.inputMode = 'numeric';
-    input.required = true;
-    input.value = value;
-    input.addEventListener('input',() => {
-      right.setCustomValidity('');
-      right.removeAttribute('aria-invalid');
-    });
-  }
-  const operationNames = {'+':'Add (+)','-':'Subtract (−)','*':'Multiply (×)','/':'Divide (÷)'};
-  for (const value of Object.keys(operators)) {
-    const item = element('option',operators[value]);
-    item.value = value;
-    item.setAttribute('aria-label',operationNames[value]);
-    op.append(item);
-  }
-  op.value = question.op;
-  op.addEventListener('change',() => {
-    right.setCustomValidity('');
-    right.removeAttribute('aria-invalid');
+function confirmDialog(message, {confirmLabel = t('confirm'), danger = true} = {}) {
+  return new Promise(resolve => {
+    let answered = false;
+    modal({title: t('areYouSure'), body: h('p', {text: message}), onClose: () => { if (!answered) resolve(false); },
+      actions: [{label: t('cancel')}, {label: confirmLabel, kind: danger ? 'danger' : 'primary', run: () => { answered = true; resolve(true); }}]});
   });
-  const remove = actionButton('×',async () => {
-    row.remove();
-    numberQuestions();
-    $('add-question').focus();
+}
+
+// ---------- Shared widgets ----------
+function field(label, control, hint) { return h('label', {class: 'field'}, h('span', {text: label}), control, hint ? h('span', {class: 'hint', text: hint}) : null); }
+function select(options, value, props = {}) {
+  const el = h('select', props, options.map(([v, label]) => h('option', {value: String(v), text: label})));
+  if (value != null && options.some(([v]) => String(v) === String(value))) el.value = String(value);
+  return el;
+}
+const topicSelect = value => select(TOPICS_EN.map((_, i) => [i, topicName(i)]), value ?? 0);
+const levelSelect = value => select([0, 1, 2].map(i => [i, levelName(i)]), value ?? 0);
+function segmented(options, value, onChange, label) {
+  const group = h('div', {class: 'seg', role: 'group', 'aria-label': label || null});
+  for (const [v, text] of options) {
+    group.append(h('button', {type: 'button', 'aria-pressed': String(String(v) === String(value)), text, on: {click: () => {
+      for (const b of group.children) b.setAttribute('aria-pressed', 'false');
+      group.children[options.findIndex(o => o[0] === v)].setAttribute('aria-pressed', 'true');
+      onChange(v);
+    }}}));
+  }
+  return group;
+}
+function periodControl() {
+  return segmented([[7, t('days7')], [30, t('days30')], [90, t('days90')]], period, value => {
+    period = value; store.set('starfall.period', String(value)); render();
+  }, t('period'));
+}
+function kpi(label, value, {sub, iconName, toneName} = {}) {
+  return h('div', {class: 'kpi' + (toneName && toneName !== 'none' ? ' ' + toneName : '')},
+    h('span', {class: 'label'}, iconName ? icon(iconName) : null, label), h('span', {class: 'value', text: value}), sub ? h('span', {class: 'sub', text: sub}) : null);
+}
+function meter(value, label) {
+  return h('div', {class: 'meter', title: label || null}, h('div', {class: 'bar ' + tone(value)}, h('i', {style: `width:${value ?? 0}%`})), h('b', {text: fmtPct(value)}));
+}
+function badge(text, kind = '', iconName) { return h('span', {class: 'badge ' + kind}, iconName ? icon(iconName) : null, text); }
+function emptyState(title, text, action) {
+  return h('div', {class: 'empty'}, h('img', {class: 'pixel', src: botArt, alt: ''}), h('h3', {text: title}), text ? h('p', {text}) : null, action || null);
+}
+function card(title, subtitle, content, actions) {
+  return h('section', {class: 'card'}, (title || actions) ? h('div', {class: 'card-head'}, h('div', null, title ? h('h3', {text: title}) : null, subtitle ? h('p', {text: subtitle}) : null), actions || null) : null, content);
+}
+function later(build) {
+  const box = h('div', {class: 'later'}, h('div', {class: 'skeleton', 'aria-busy': 'true', 'aria-label': t('loading')}, h('i'), h('i')));
+  const version = renderVersion;
+  Promise.resolve().then(build).then(node => { if (version === renderVersion) box.replaceChildren(...[node].flat(Infinity).filter(Boolean)); })
+    .catch(error => { if (version === renderVersion) box.replaceChildren(h('div', {class: 'empty small', text: error.message})); });
+  return box;
+}
+function toggle(checked, onChange, label) {
+  const input = h('input', {type: 'checkbox', role: 'switch', 'aria-label': label});
+  input.checked = Boolean(checked);
+  input.addEventListener('change', async () => {
+    const value = input.checked;
+    input.disabled = true;
+    try { await onChange(value); } catch (error) { input.checked = !value; toast(error.message, true); }
+    finally { input.disabled = false; }
   });
-  row.append(number,left,op,right,remove);
-  $('question-rows').append(row);
-  numberQuestions();
-  return left;
+  return h('span', {class: 'switch'}, input, h('span'));
+}
+async function copyText(text, message) {
+  try { await navigator.clipboard.writeText(text); toast(message); } catch { toast(t('copyFailed'), true); }
 }
 
-function numberQuestions() {
-  const rows = [...$('question-rows').children];
-  rows.forEach((row,i) => {
-    const stage = 'Question ' + (i+1);
-    row.children[0].textContent = i+1;
-    ['first number','operation','second number'].forEach((label,index) => row.children[index+1].setAttribute('aria-label',stage+' '+label));
-    row.children[4].setAttribute('aria-label','Remove '+stage.toLowerCase());
-    row.children[4].disabled = rows.length <= 1;
-  });
-  $('add-question').disabled = rows.length >= 20;
+// Student checklist used by focus, groups and targeted work.
+function studentPicker(learners, selected = [], {disabled = () => null} = {}) {
+  const chosen = new Set(selected);
+  const list = h('div', {class: 'pick-list'});
+  const boxes = [];
+  for (const l of learners) {
+    const reason = disabled(l);
+    const box = h('input', {type: 'checkbox', disabled: Boolean(reason)});
+    box.checked = !reason && chosen.has(l.id);
+    box.addEventListener('change', () => { box.checked ? chosen.add(l.id) : chosen.delete(l.id); updateAll(); });
+    boxes.push([box, l, reason]);
+    list.append(h('label', {class: 'pick' + (reason ? ' off' : '')}, box, avatar(l.nickname), h('span', {text: l.nickname}), reason ? h('small', {text: reason}) : null));
+  }
+  const all = h('input', {type: 'checkbox'});
+  const updateAll = () => { const usable = boxes.filter(b => !b[2]); all.checked = usable.length > 0 && usable.every(([b]) => b.checked); };
+  all.addEventListener('change', () => { for (const [b, l, reason] of boxes) if (!reason) { b.checked = all.checked; all.checked ? chosen.add(l.id) : chosen.delete(l.id); } });
+  updateAll();
+  const el = h('div', {class: 'stack', style: 'gap:8px'}, h('label', {class: 'check'}, all, h('span', {text: t('selectAll')})), list);
+  return {el, value: () => [...chosen].filter(id => boxes.some(([b, l]) => l.id === id && b.checked))};
 }
-
-function renderActivities() {
-  $('activity-form').querySelector('[type=submit]').disabled = !$('activity-room').value;
-  $('topic-tools').hidden = !$('activity-room').value;
-  const entries = state.activities;
-  const list = $('published');
-  list.replaceChildren();
-  if (!entries.length) list.append(element('p','Published activities appear here and in the class’s game menu.','empty'));
-  for (const activity of entries) {
-    const details = element('details');
-    details.append(element('summary',activity.title + ' · ' + activity.room + (activity.archived ? ' (archived)' : '')));
-    const questions = element('ol');
-    for (const q of activity.questions) questions.append(element('li',q.left+' '+operators[q.op]+' '+q.right+' = ?'));
-    details.append(questions);
-    if (!activity.archived && state.classes.some(c => c.owner && c.id === activity.class_id)) {
-      details.append(actionButton('Archive',async () => {
-        if (!confirm('Archive this activity? It will disappear from students’ activity lists. Previous runs will remain in Progress.')) return;
-        await rpc('archive_activity',{activity:activity.id});
-        await refresh();
-        notice('Activity archived.');
-      }));
+// Whole class, a saved group or chosen students.
+function targetPicker(room, initial = null) {
+  const learners = membersOf(room).map(findLearner).filter(Boolean);
+  const inClass = new Set(learners.map(l => l.id));
+  const groups = groupsOf(room).map(g => ({...g, learners: g.learners.filter(id => inClass.has(id))}));
+  let mode = initial?.length ? 'students' : 'class';
+  const picker = studentPicker(learners, initial || []);
+  const groupSelect = select(groups.map(g => [g.id, g.name + ' (' + g.learners.length + ')']), groups[0]?.id);
+  const holder = h('div');
+  const show = () => holder.replaceChildren(mode === 'group' ? (groups.length ? groupSelect : h('p', {class: 'small', text: t('noGroupsYet')})) : mode === 'students' ? picker.el : h('p', {class: 'small', text: t('wholeClassHint', {n: learners.length})}));
+  const seg = segmented([['class', t('targetClass')], ['group', t('targetGroup')], ['students', t('targetStudents')]], mode, value => { mode = value; show(); }, t('whoGetsIt'));
+  show();
+  return {
+    el: h('div', {class: 'field'}, h('span', {text: t('whoGetsIt')}), seg, holder),
+    value() {
+      if (mode === 'class') return null;
+      if (mode === 'group') {
+        const g = groups.find(x => x.id === groupSelect.value);
+        if (!g) throw Error(t('chooseGroup'));
+        // An empty list would mean the whole class, so an empty group is refused here.
+        if (!g.learners.length) throw Error(t('groupIsEmpty'));
+        return g.learners;
+      }
+      const ids = picker.value(); if (!ids.length) throw Error(t('chooseStudents')); return ids;
     }
-    list.append(details);
-  }
-  if (state.assignments.length) list.append(table('Topic assignments',['Class','Topic','Questions','Due'],state.assignments.map(a => [
-    state.classes.find(c => c.id === a.class_id)?.name ?? '',names[a.topic],a.target,a.due_on
-  ])));
+  };
 }
-
-function duration(seconds) {
-  if (seconds < 60) return seconds + ' sec';
-  if (seconds < 3600) return Math.floor(seconds/60) + ' min';
-  return Math.floor(seconds/3600) + ' hr ' + Math.floor(seconds%3600/60) + ' min';
-}
-
-function table(title, columns, rows) {
-  const wrapper = element('div',undefined,'table-scroll');
-  const body = element('table'), head = element('thead'), line = element('tr'), content = element('tbody');
-  for (const column of columns) {
-    const th = element('th',column);
-    th.scope = 'col';
-    line.append(th);
-  }
-  head.append(line);
-  for (const row of rows) {
-    const tr = element('tr');
-    for (const value of row) tr.append(element('td',value));
-    content.append(tr);
-  }
-  body.append(element('caption',title),head,content);
-  wrapper.append(body);
-  return wrapper;
-}
-
-function disclosure(title, content) {
-  const details = element('details');
-  details.append(element('summary',title),content);
-  return details;
-}
-
-function displayFact(fact) {
-  const expression = fact.replace(/^\d+:/,'').replaceAll(' ','');
-  const missing = expression.match(/^(\d+)([+*/-])\d+=\?(\d+)$/);
-  if (missing) return missing[1] + ' ' + operators[missing[2]] + ' ? = ' + missing[3];
-  const equation = expression.match(/^(\d+)([+*/-])(\d+)$/);
-  return equation ? equation[1] + ' ' + operators[equation[2]] + ' ' + equation[3] + ' = ?' : fact;
-}
-
-async function loadReport() {
-  const version = ++reportVersion;
-  const learner = $('progress-learner').value, panel = $('report');
-  panel.replaceChildren();
-  if (!learner) {
-    panel.append(element('p','There are no students in this view yet. Join a class or add a student under Student access.','empty'));
-    return;
-  }
-  panel.append(element('p','Loading progress…','empty'));
-  let report;
-  try { report = await rpc('learning_report',{learner,days:Number($('period').value)}); }
-  catch(error) {
-    if (version === reportVersion) panel.replaceChildren(element('p',error.message,'empty'));
-    return;
-  }
-  if (version !== reportVersion) return;
-  panel.replaceChildren();
-  if (!report.answers && !report.session_count && !report.help && !report.examples) {
-    panel.append(element('p','No play has been recorded in this period. Ask the student to sign in to the game before playing.','empty'));
-    return;
-  }
-  const metrics = element('div',undefined,'metric-grid');
-  for (const [label,value] of [
-    ['Correct answers',report.correct + ' / ' + report.answers],
-    ['Independent first checks',report.independent],
-    ['Mistakes',report.mistakes],
-    ['Help requests',report.help],
-    ['Multiple choice',report.choices],
-    ['Number pad',report.keypad],
-    ['Active play',duration(report.seconds)],
-    ['Sessions',report.session_count]
-  ]) {
-    const metric = element('div',undefined,'metric');
-    metric.append(element('strong',value),element('span',label));
-    metrics.append(metric);
-  }
-  panel.append(metrics,element('p','Play time and input methods are available from updated games. Independent checks count first answers in regular play without help.','small'));
-  if (report.supported || report.examples) panel.append(element('p',report.supported + ' first answers used help · ' + report.examples + ' worked examples completed','small'));
-  if (report.topics.length) panel.append(table('By topic',['Topic','First checks correct','Mistakes'],report.topics.map(t => [names[t.topic],t.first_correct+' / '+t.questions,t.mistakes])));
-  if (report.repeated.length) panel.append(disclosure('Repeated mistakes',table('Questions missed more than once',['Question','Mistakes'],report.repeated.map(r => [displayFact(r.fact),r.mistakes]))));
-  const date = value => new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
-  if (report.sessions.length) panel.append(disclosure('Recent sessions',table('Last 10 sessions',['Mode','Active play','Last activity'],report.sessions.map(s => [modeNames[s.mode],duration(s.seconds),date(s.last_seen)]))));
-  if (report.runs.length) panel.append(disclosure('Class activity runs',table('Recent activity runs',['Activity','Stages answered','Correct','Last activity'],report.runs.map(r => [r.title,r.answered+' / '+r.total,r.correct,date(r.last_seen)]))));
-}
-
-handle($('auth-form'),'submit',async () => {
-  const form = $('auth-form').elements, login = form.login.value.trim();
-  const identity = login.includes('@') ? {email:login} : {username:login};
-  const password = form.password.value;
-  form.password.value = '';
-  if (authMode === 'signup') {
-    const result = await gateway({action:'signup',username:login,email:form.email.value.trim(),password,parentAccepted:'yes',portal:true});
-    showAuth('login');
-    notice(result.message);
-  } else if (authMode === 'recover') {
-    const result = await gateway({action:'recover',...identity});
-    showAuth('login');
-    notice(result.message);
-  } else if (authMode === 'reset') {
-    await request('/auth/v1/user',{password},{method:'PUT'});
-    signedOut();
-    notice('Password updated. Sign in again with your new password.');
-  } else {
-    const result = await gateway({action:'login',...identity,password});
-    setSession(result.session);
-    try { await refresh(); } catch(error) { signedOut(); throw error; }
-    showPage('progress');
-  }
-});
-$('switch-auth').onclick = () => { notice(); showAuth(authMode === 'login' ? 'signup' : 'login'); };
-$('recover').onclick = () => { notice(); showAuth('recover'); };
-handle($('logout'),'click',async () => {
-  try { await request('/auth/v1/logout',{}); } finally { signedOut(); }
-});
-handle($('refresh'),'click',refresh);
-for (const tab of document.querySelectorAll('[data-page]')) tab.onclick = () => showPage(tab.dataset.page);
-$('progress-room').onchange = () => { renderLearnerPicker(); void loadReport(); };
-$('progress-learner').onchange = $('period').onchange = loadReport;
-$('class-room').onchange = renderClass;
-$('access-learner').onchange = renderAccess;
-
-function clearChallenge() {
-  challenge = undefined;
-  $('challenge-question').hidden = true;
-  $('challenge-answer').value = '';
-  $('challenge-feedback').textContent = '';
-}
-
-$('challenge-learner').onchange = clearChallenge;
-for (const id of ['board-topic','board-level']) $(id).onchange = () => {
-  clearChallenge();
-  $('board-rows').replaceChildren();
-};
-handle($('show-board'),'click',async () => {
-  const room = $('class-room').value, topic = Number($('board-topic').value), difficulty = Number($('board-level').value);
-  const result = await rpc('class_board',{room,topic,difficulty});
-  if ($('class-room').value !== room || Number($('board-topic').value) !== topic || Number($('board-level').value) !== difficulty) return;
-  $('board-rows').replaceChildren(result.rows.length ?
-    table('This week’s class scores',['Student','Points'],result.rows.map(row => [row.nickname,row.points])) :
-    element('p','There are no opted-in scores for this topic yet.','empty'));
-});
-handle($('new-challenge'),'click',async () => {
-  clearChallenge();
-  const room = $('class-room').value, learner = $('challenge-learner').value;
-  const result = await rpc('new_challenge',{learner,topic:Number($('board-topic').value),difficulty:Number($('board-level').value)});
-  if ($('class-room').value !== room || $('challenge-learner').value !== learner) return;
-  challenge = result;
-  $('challenge-prompt').textContent = result.prompt;
-  $('challenge-question').hidden = false;
-  $('challenge-answer').focus();
-});
-handle($('challenge-tools'),'submit',async () => {
-  if (!challenge) return;
-  const id = challenge.id;
-  const result = await rpc('answer_challenge',{challenge:id,value:Number($('challenge-answer').value),helped:false});
-  if (challenge?.id !== id) return;
-  clearChallenge();
-  $('challenge-feedback').textContent = result.correct ? 'Correct!' : 'The answer was ' + result.answer + '.';
-});
-handle($('assign-topic'),'submit',async () => {
-  const form = $('assign-topic'), room = $('activity-room').value;
-  await request('/rest/v1/assignments',{
-    class_id:room,topic:Number($('assign-topic-name').value),difficulty:Number(form.elements.difficulty.value),
-    target:Number(form.elements.target.value),due_on:form.elements.due.value
-  });
-  form.reset();
-  await refresh({room});
-  notice('Topic practice assigned.');
-});
-
-handle($('create-class'),'submit',async () => {
-  const form = $('create-class');
-  const room = await rpc('create_class',{name:form.elements.name.value.trim()});
-  form.reset();
-  await refresh({room});
-  notice('Class created. Share its code with parents.');
-});
-handle($('join-class'),'submit',async () => {
-  const code = $('join-class').elements.code.value.trim();
-  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(code)) throw Error('Paste the full class code from the teacher.');
-  const room = await rpc('join_class',{learner:$('join-learner').value,code});
-  $('join-class').elements.code.value = '';
-  await refresh({room});
-  notice('Student joined the class.');
-});
-handle($('add-learner'),'submit',async () => {
-  const form = $('add-learner');
-  const learner = await rpc('add_learner',{nickname:form.elements.nickname.value.trim()});
-  form.reset();
-  await refresh({learner});
-  notice('Student profile added. You can set up their sign-in here.');
-});
-handle($('student-login'),'submit',async () => {
-  const form = $('student-login').elements;
-  const password = form.password.value;
-  form.password.value = '';
-  const result = await gateway({action:'student_login',learner:$('access-learner').value,username:form.username.value.trim(),password},true);
-  await refresh();
-  notice(result.message + '. Username: ' + result.username);
-});
-handle($('share'),'submit',async () => {
-  const form = $('share');
-  await rpc('link_adult',{learner:$('access-learner').value,email:form.elements.email.value.trim(),kind:form.elements.role.value});
-  form.reset();
-  await refresh();
-  notice('Progress shared.');
-});
-handle($('comparisons'),'change',async () => {
-  const enabled = $('comparisons').checked;
-  try { await rpc('set_comparisons',{learner:$('access-learner').value,enabled}); await refresh(); }
-  catch (error) { $('comparisons').checked = !enabled; throw error; }
-});
-$('add-question').onclick = () => addQuestion()?.focus();
-handle($('activity-form'),'submit',async () => {
-  const questions = [];
-  for (const row of $('question-rows').children) {
-    const [,left,op,right] = row.children;
-    const a = Number(left.value), b = Number(right.value);
-    const invalid = op.value === '+' && a+b>999 || op.value === '*' && a*b>999 ? 'Use numbers with an answer no higher than 999.' :
-      op.value === '-' && a<b ? 'The first number must be at least as large as the second.' :
-      op.value === '/' && (b===0 || a%b!==0) ? 'Use a nonzero divisor and a whole-number answer.' : '';
-    if (invalid) {
-      right.setCustomValidity(invalid);
-      right.setAttribute('aria-invalid','true');
-      right.reportValidity();
-      return;
-    }
-    questions.push({left:a,op:op.value,right:b});
-  }
-  const room = $('activity-room').value;
-  await rpc('publish_activity',{room,title:$('activity-form').elements.title.value.trim(),questions});
-  $('activity-form').elements.title.value = '';
-  $('question-rows').replaceChildren();
-  addQuestion();
-  await refresh({room});
-  notice('Activity published. Students can open it in Learn maths → Class activities.');
-});
-
-const base64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
-handle($('google'),'click',async () => {
-  const verifier = base64(crypto.getRandomValues(new Uint8Array(32)));
-  sessionStorage.setItem('starfall.pkce',verifier);
-  const challenge = base64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
-  location.href = api + '/auth/v1/authorize?' + new URLSearchParams({provider:'google',redirect_to:location.origin+location.pathname,code_challenge:challenge,code_challenge_method:'s256'});
-});
-
-async function initialize() {
-  addQuestion();
-  for (const id of ['board-topic','assign-topic-name']) options(id,names.map((name,i) => [String(i),name]),null);
-  showAuth('login');
-  const code = new URL(location.href).searchParams.get('code');
-  const hash = new URLSearchParams(location.hash.slice(1));
-  if (location.search || location.hash) history.replaceState(null,'',location.pathname);
-  try {
-    if (hash.get('error')) throw Error('This sign-in link has expired or could not be used. Sign in or request a new link.');
-    if (code) {
-      const verifier = sessionStorage.getItem('starfall.pkce');
-      sessionStorage.removeItem('starfall.pkce');
-      if (!verifier) throw Error('Restart Google sign-in in this browser.');
-      setSession(await request('/auth/v1/token?grant_type=pkce',{auth_code:code,code_verifier:verifier},{authenticated:false}));
-      await refresh();
-    } else if (hash.get('access_token')) {
-      setSession({access_token:hash.get('access_token'),refresh_token:hash.get('refresh_token'),expires_in:hash.get('expires_in')});
-      if (hash.get('type') === 'recovery') showAuth('reset');
-      else await refresh();
-    }
-  } catch (error) { signedOut(); notice(error.message,true); }
-  try {
-    const settings = await request('/auth/v1/settings',undefined,{method:'GET',authenticated:false});
-    if (settings.external?.google) {
-      $('google').dataset.available = 'yes';
-      $('google').hidden = authMode !== 'login';
-    }
-  } catch { /* Password sign-in remains available. */ }
-}
-
-void initialize();

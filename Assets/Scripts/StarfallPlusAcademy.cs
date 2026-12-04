@@ -271,7 +271,7 @@ public sealed partial class StarfallPlusGame
     {
         learningQuestion = StarfallCurriculum.NextPractice(learningProfile, selectedLesson, learningProfile.PracticeDifficulty, UnityEngine.Random.Range(0, int.MaxValue), previousFactKey);
         previousFactKey = learningQuestion.Key;
-        AssignLearningQuestion(learningQuestion);
+        AssignLearningQuestion(learningQuestion, learningProfile.PracticeDifficulty);
         ResetLearningQuestion(true); studyResult = false; typedAnswer = "";
         phase = Phase.Quiz; answerFeedback = "Take your time. Help and visual models are available.";
     }

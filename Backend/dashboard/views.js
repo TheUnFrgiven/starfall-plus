@@ -1,0 +1,847 @@
+'use strict';
+/* Starfall+ Learning Portal: shell, sign-in, pages, dialogs and start-up. */
+
+// ---------- Router ----------
+const route = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
+window.addEventListener('hashchange', () => { if (state) render(); });
+
+function render() {
+  if (!state) return;
+  renderVersion++;
+  const [page, id, tab] = route();
+  let content;
+  if (page === 'settings') content = pageSettings();
+  else if (page === 'class') content = pageClass(id, tab || 'overview');
+  else if (page === 'student') content = pageStudent(id, tab || 'progress');
+  else content = view === 'teacher' ? pageTeacherHome() : pageParentHome();
+  $('root').replaceChildren(shell(content));
+  window.scrollTo({top: 0});
+  if (state.role == null) chooseRole(true);
+}
+
+// ---------- Shell ----------
+function shell(content) {
+  const app = h('div', {class: 'app'});
+  const toggleDrawer = open => app.classList.toggle('drawer', open);
+  app.append(sidebar(() => toggleDrawer(false)), h('div', {class: 'scrim', on: {click: () => toggleDrawer(false)}}),
+    h('div', {class: 'main-wrap'},
+      h('header', {class: 'mobilebar stars'},
+        h('button', {type: 'button', 'aria-label': t('openMenu'), on: {click: () => toggleDrawer(true)}}, icon('menu')),
+        brand(),
+        h('button', {type: 'button', 'aria-label': t('refresh'), on: {click: e => busy(e.currentTarget, () => refreshAll(t('refreshed')))}}, icon('refresh'))),
+      h('main', {class: 'main', id: 'main'}, content)));
+  return app;
+}
+function brand() {
+  return h('a', {class: 'brand', href: '#/home'}, h('img', {class: 'pixel', src: botArt, alt: ''}),
+    h('span', null, 'Starfall', h('span', {class: 'plus', text: '+'}), h('small', {text: t('portalName')})));
+}
+function sidebar(closeDrawer) {
+  const [page, id] = route();
+  const nav = h('nav', {class: 'nav', 'aria-label': t('mainMenu')});
+  const item = (href, iconName, label, active, extra) => h('a', {class: 'nav-item' + (active ? ' active' : ''), href, 'aria-current': active ? 'page' : null, on: {click: closeDrawer}},
+    icon(iconName), h('span', {text: label}), extra || null);
+  const home = !page || page === 'home';
+  if (view === 'teacher') {
+    nav.append(item('#/home', 'home', t('navOverview'), home));
+    nav.append(h('div', {class: 'nav-label', text: t('navClasses')}));
+    for (const c of ownedClasses()) nav.append(item('#/class/' + c.id, 'users', c.name, page === 'class' && id === c.id, h('span', {class: 'nav-count', text: c.size})));
+    nav.append(h('button', {type: 'button', class: 'nav-item nav-add', on: {click: () => { closeDrawer(); openCreateClass(); }}}, icon('plus'), h('span', {text: t('newClass')})));
+  } else {
+    nav.append(item('#/home', 'home', t('navMyChildren'), home));
+    nav.append(h('div', {class: 'nav-label', text: t('navChildren')}));
+    for (const l of myLearners()) nav.append(item('#/student/' + l.id, 'user', l.nickname, page === 'student' && id === l.id));
+    nav.append(h('button', {type: 'button', class: 'nav-item nav-add', on: {click: () => { closeDrawer(); openAddChild(); }}}, icon('plus'), h('span', {text: t('addChild')})));
+  }
+  const shared = sharedLearners().filter(l => view === 'teacher' || !l.owner);
+  if (shared.length) {
+    nav.append(h('div', {class: 'nav-label', text: t('navShared')}));
+    for (const l of shared) nav.append(item('#/student/' + l.id, 'user', l.nickname, page === 'student' && id === l.id));
+  }
+  const side = h('aside', {class: 'sidebar stars'}, brand());
+  if (state.role === 'both') {
+    const switcher = h('div', {class: 'view-switch', role: 'group', 'aria-label': t('viewAs')});
+    for (const [value, label] of [['teacher', t('roleTeacher')], ['parent', t('roleParent')]])
+      switcher.append(h('button', {type: 'button', 'aria-pressed': String(view === value), text: label, on: {click: () => { view = value; store.set('starfall.view', value); go('#/home'); }}}));
+    side.append(switcher);
+  }
+  side.append(nav, h('div', {class: 'side-bottom'},
+    item('#/settings', 'sliders', t('navSettings'), page === 'settings'),
+    h('div', {class: 'side-tools'},
+      h('button', {type: 'button', title: t('language'), on: {click: () => { setLang(lang === 'tr' ? 'en' : 'tr'); render(); }}}, icon('globe'), lang === 'tr' ? 'EN' : 'TR'),
+      h('button', {type: 'button', title: t('theme'), on: {click: () => { setTheme(isDark() ? 'light' : 'dark'); render(); }}}, icon(isDark() ? 'sun' : 'moon'), isDark() ? t('themeLight') : t('themeDark')),
+      h('button', {type: 'button', title: t('refresh'), 'aria-label': t('refresh'), on: {click: e => busy(e.currentTarget, () => refreshAll(t('refreshed')))}}, icon('refresh'))),
+    h('div', {class: 'side-user'}, avatar(state.username || '?'), h('div', null, h('strong', {text: state.username}), h('small', {text: roleLabel(state.role)})),
+      h('button', {type: 'button', title: t('signOut'), 'aria-label': t('signOut'), on: {click: e => busy(e.currentTarget, signOut)}}, icon('logout')))));
+  return side;
+}
+const roleLabel = role => role === 'teacher' ? t('roleTeacher') : role === 'parent' ? t('roleParent') : role === 'both' ? t('roleBoth') : t('roleUnset');
+function hero(title, subtitle, extra) {
+  return h('section', {class: 'hero stars'}, h('div', null, h('h1', {text: title}), subtitle ? h('p', {text: subtitle}) : null, extra || null), h('img', {class: 'pixel', src: botArt, alt: ''}));
+}
+function pageHead({back, title, subtitle, lead, actions}) {
+  return [back ? h('a', {class: 'back', href: back[0]}, icon('back'), back[1]) : null,
+    h('div', {class: 'page-head'}, h('div', {class: 'title'}, lead || null, h('div', null, h('h1', {text: title}), subtitle ? h('p', {text: subtitle}) : null)),
+      actions ? h('div', {class: 'row actions'}, actions) : null)];
+}
+function tabs(base, items, current) {
+  return h('nav', {class: 'tabs', 'aria-label': t('sections')}, items.map(([id, label, iconName]) =>
+    h('a', {href: base + '/' + id, 'aria-current': id === current ? 'page' : null}, icon(iconName), label)));
+}
+
+// ---------- Sign-in ----------
+let authMode = 'login', googleAvailable = false, signupRole = 'teacher';
+function renderAuth(mode = authMode) {
+  authMode = mode;
+  const signup = mode === 'signup', recover = mode === 'recover', reset = mode === 'reset';
+  const login = h('input', {name: 'login', autocomplete: 'username', required: !reset, maxlength: signup ? 24 : 254,
+    pattern: signup ? '[A-Za-z0-9_]{3,24}' : null, title: signup ? t('usernameRule') : null});
+  const email = h('input', {name: 'email', type: 'email', autocomplete: 'email', required: signup});
+  const password = h('input', {name: 'password', type: 'password', required: !recover, maxlength: 128, minlength: signup || reset ? 12 : 1,
+    autocomplete: signup || reset ? 'new-password' : 'current-password'});
+  const attest = h('input', {type: 'checkbox', required: signup});
+  const roles = h('div', {class: 'choice-cards'});
+  const drawRoles = () => roles.replaceChildren(...[['teacher', 'users', t('roleTeacher'), t('roleTeacherHint')], ['parent', 'user', t('roleParent'), t('roleParentHint')], ['both', 'layers', t('roleBoth'), t('roleBothHint')]]
+    .map(([value, iconName, label, hint]) => h('button', {type: 'button', class: 'choice', 'aria-pressed': String(signupRole === value), on: {click: () => { signupRole = value; drawRoles(); }}}, icon(iconName), h('strong', {text: label}), h('small', {text: hint}))));
+  drawRoles();
+  const submit = h('button', {type: 'submit', class: 'btn primary', text: signup ? t('createAccount') : recover ? t('sendResetLink') : reset ? t('savePassword') : t('signIn')});
+  const form = h('form', {class: 'form', novalidate: false},
+    reset ? null : field(signup ? t('username') : t('usernameOrEmail'), login, signup ? t('usernameRule') : null),
+    signup ? field(t('adultEmail'), email) : null,
+    recover ? null : field(reset ? t('newPassword') : t('password'), password, signup || reset ? t('passwordRule') : null),
+    signup ? h('div', {class: 'field'}, h('span', {text: t('iAmA')}), roles) : null,
+    signup ? h('label', {class: 'check'}, attest, h('span', {text: t('attest')})) : null,
+    submit);
+  form.addEventListener('submit', e => { e.preventDefault(); busy(submit, () => authSubmit(mode, login.value.trim(), email.value.trim(), password)); });
+  const links = h('div', {class: 'auth-links'},
+    reset ? null : h('button', {type: 'button', class: 'btn ghost', text: mode === 'login' ? t('createAccountLink') : t('backToSignIn'), on: {click: () => renderAuth(mode === 'login' ? 'signup' : 'login')}}),
+    mode === 'login' ? h('button', {type: 'button', class: 'btn ghost', text: t('forgotPassword'), on: {click: () => renderAuth('recover')}}) : null);
+  const google = mode === 'login' && googleAvailable ? [h('div', {class: 'divider', text: t('or')}),
+    h('button', {type: 'button', class: 'btn secondary', on: {click: e => busy(e.currentTarget, googleSignIn)}}, icon('globe'), t('continueGoogle'))] : null;
+  $('root').replaceChildren(h('div', {class: 'auth'}, h('div', {class: 'auth-shell'},
+    h('section', {class: 'auth-art stars'}, h('div', {class: 'brand'}, h('img', {class: 'pixel', src: botArt, alt: ''}), h('span', null, 'Starfall', h('span', {class: 'plus', text: '+'}), h('small', {text: t('portalName')}))),
+      h('h1', {text: t('authHeadline')}), h('p', {text: t('authLead')}),
+      h('ul', null, [t('authPoint1'), t('authPoint2'), t('authPoint3')].map(text => h('li', null, icon('star'), text))),
+      h('div', {class: 'orbit'}, h('img', {class: 'pixel', src: botArt, alt: ''}))),
+    h('section', {class: 'auth-card'},
+      h('div', {class: 'auth-tools'},
+        h('button', {type: 'button', class: 'btn ghost sm', on: {click: () => { setLang(lang === 'tr' ? 'en' : 'tr'); renderAuth(); }}}, icon('globe'), lang === 'tr' ? 'English' : 'Türkçe'),
+        h('button', {type: 'button', class: 'btn ghost sm icon', 'aria-label': t('theme'), on: {click: () => { setTheme(isDark() ? 'light' : 'dark'); renderAuth(); }}}, icon(isDark() ? 'sun' : 'moon'))),
+      h('div', null, h('h2', {text: signup ? t('createYourAccount') : recover ? t('resetYourPassword') : reset ? t('chooseNewPassword') : t('welcomeBack')}),
+        h('p', {text: signup ? t('signupLead') : recover ? t('recoverLead') : reset ? t('passwordRule') : t('loginLead')})),
+      form, google, links))));
+  (reset ? password : login).focus();
+}
+async function authSubmit(mode, login, email, passwordInput) {
+  const password = passwordInput.value;
+  passwordInput.value = '';
+  const identity = login.includes('@') ? {email: login} : {username: login};
+  if (mode === 'signup') {
+    const result = await gateway({action: 'signup', username: login, email, password, parentAccepted: 'yes', portal: true, role: signupRole});
+    renderAuth('login'); toast(result.message || t('checkEmail'));
+  } else if (mode === 'recover') {
+    const result = await gateway({action: 'recover', ...identity});
+    renderAuth('login'); toast(result.message || t('resetSent'));
+  } else if (mode === 'reset') {
+    await request('/auth/v1/user', {password}, {method: 'PUT'});
+    signedOut(); toast(t('passwordUpdated'));
+  } else {
+    const result = await gateway({action: 'login', ...identity, password});
+    setSession(result.session);
+    await enterPortal();
+  }
+}
+async function enterPortal() {
+  try { if (await loadState()) { if (!location.hash) history.replaceState(null, '', '#/home'); render(); } }
+  catch (error) { signedOut(); throw error; }
+}
+const base64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+async function googleSignIn() {
+  const verifier = base64(crypto.getRandomValues(new Uint8Array(32)));
+  sessionStorage.setItem('starfall.pkce', verifier);
+  const challenge = base64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+  location.href = api + '/auth/v1/authorize?' + new URLSearchParams({provider: 'google', redirect_to: location.origin + location.pathname, code_challenge: challenge, code_challenge_method: 's256'});
+}
+async function signOut() { try { await request('/auth/v1/logout', {}); } catch { /* Signed out locally either way. */ } finally { signedOut(); } }
+function signedOut() {
+  portalVersion++; renderVersion++;
+  session = state = undefined; invalidate();
+  try { sessionStorage.removeItem('starfall.refresh'); } catch { /* Nothing stored. */ }
+  for (const dialog of document.querySelectorAll('dialog')) dialog.remove();
+  history.replaceState(null, '', location.pathname);
+  renderAuth('login');
+}
+function chooseRole(required = false) {
+  if (document.querySelector('dialog.role-dialog')) return;
+  let choice = state.role || 'teacher';
+  const cards = h('div', {class: 'choice-cards'});
+  const draw = () => cards.replaceChildren(...[['teacher', 'users', t('roleTeacher'), t('roleTeacherHint')], ['parent', 'user', t('roleParent'), t('roleParentHint')], ['both', 'layers', t('roleBoth'), t('roleBothHint')]]
+    .map(([value, iconName, label, hint]) => h('button', {type: 'button', class: 'choice', 'aria-pressed': String(choice === value), on: {click: () => { choice = value; draw(); }}}, icon(iconName), h('strong', {text: label}), h('small', {text: hint}))));
+  draw();
+  const {dialog} = modal({title: t('roleQuestion'), subtitle: t('roleQuestionHint'), body: cards, dismissable: !required,
+    actions: [{label: t('continue'), kind: 'primary', run: async () => { await rpc('set_portal_role', {choice}); state.role = choice; store.set('starfall.view', choice === 'parent' ? 'parent' : 'teacher'); chooseView(); render(); }}]});
+  dialog.classList.add('role-dialog');
+}
+
+// ---------- Teacher home ----------
+function pageTeacherHome() {
+  const classes = ownedClasses();
+  const head = hero(t('helloName', {name: state.username}), t('teacherHomeLead'));
+  if (!classes.length) return [head, emptyState(t('noClassesTitle'), t('noClassesText'), h('button', {type: 'button', class: 'btn primary', on: {click: openCreateClass}}, icon('plus'), t('createFirstClass')))];
+  return [head, h('div', {class: 'toolbar'}, h('h2', {text: t('allClasses')}), periodControl()), later(async () => {
+    const data = await Promise.all(classes.map(c => getOverview(c.id).then(o => ({c, o}))));
+    const students = data.flatMap(({c, o}) => o.students.map(s => ({...s, room: c})));
+    const unique = new Map(students.map(s => [s.id, s]));
+    const active = [...unique.values()].filter(s => s.last_seen && daysSince(s.last_seen) < 7).length;
+    const first = students.reduce((n, s) => n + s.first, 0), correct = students.reduce((n, s) => n + s.first_correct, 0);
+    const flagged = students.map(s => ({s, reasons: attentionReasons(s)})).filter(x => x.reasons.length);
+    const feed = data.flatMap(({c, o}) => o.feed.map(f => ({...f, room: c, name: o.students.find(s => s.id === f.learner)?.nickname}))).sort((a, b) => new Date(b.seen) - new Date(a.seen)).slice(0, 8);
+    return [
+      h('div', {class: 'kpis'},
+        kpi(t('kpiStudents'), num(unique.size), {iconName: 'users', sub: t('inClasses', {n: classes.length})}),
+        kpi(t('kpiActiveWeek'), active + ' / ' + unique.size, {iconName: 'pulse', sub: t('playedLast7')}),
+        kpi(t('kpiFirstTry'), fmtPct(pct(correct, first)), {iconName: 'target', toneName: tone(pct(correct, first)), sub: t('firstTrySub')}),
+        kpi(t('kpiAttention'), num(new Set(flagged.map(x => x.s.id)).size), {iconName: 'alert', toneName: flagged.length ? 'warn' : 'good', sub: t('attentionSub')})),
+      h('div', {class: 'section-title'}, h('h2', {text: t('yourClasses')})),
+      h('div', {class: 'class-cards'}, data.map(({c, o}) => classCard(c, o)),
+        h('button', {type: 'button', class: 'card class-card', style: 'place-content:center;justify-items:center;border-style:dashed;color:var(--muted)', on: {click: openCreateClass}}, icon('plus'), h('strong', {text: t('newClass')}))),
+      h('div', {class: 'cols', style: 'margin-top:16px'},
+        card(t('needsAttention'), t('needsAttentionLead'), attentionList(flagged.slice(0, 8), true)),
+        card(t('recentActivity'), null, feedList(feed, true)))];
+  })];
+}
+function classCard(c, o) {
+  const first = o.students.reduce((n, s) => n + s.first, 0), correct = o.students.reduce((n, s) => n + s.first_correct, 0);
+  const active = o.students.filter(s => s.last_seen && daysSince(s.last_seen) < 7).length;
+  const flagged = o.students.filter(s => attentionReasons(s).length).length;
+  return h('a', {class: 'card class-card', href: '#/class/' + c.id},
+    h('div', {class: 'row between'}, h('h3', {text: c.name}), flagged ? badge(t('nNeedAttention', {n: flagged}), 'warn', 'alert') : badge(t('allGood'), 'good', 'check')),
+    meter(pct(correct, first), t('kpiFirstTry')),
+    h('div', {class: 'stats'}, h('div', null, h('b', {text: o.students.length}), h('small', {text: t('students')})),
+      h('div', null, h('b', {text: active}), h('small', {text: t('activeWeekShort')})),
+      h('div', null, h('b', {text: durationShort(o.students.reduce((n, s) => n + Number(s.seconds), 0))}), h('small', {text: t('playTime')}))));
+}
+function attentionList(items, showClass) {
+  if (!items.length) return h('div', {class: 'empty small'}, icon('check'), t('nobodyNeedsAttention'));
+  return h('div', {class: 'list'}, items.map(({s, reasons}) => h('div', {class: 'list-row'},
+    avatar(s.nickname), h('div', {class: 'grow'}, h('strong', {text: s.nickname}), showClass && s.room ? h('small', {class: 'muted', text: ' · ' + s.room.name}) : null,
+      h('div', {class: 'chips', style: 'margin-top:4px'}, reasons.map(r => badge(r.text, r.kind)))),
+    h('a', {class: 'btn ghost sm', href: '#/student/' + s.id, text: t('viewReport')}))));
+}
+function feedList(items, showClass) {
+  if (!items.length) return h('div', {class: 'empty small', text: t('noActivityYet')});
+  return h('div', {class: 'feed'}, items.map(f => h('div', {class: 'feed-item'},
+    h('span', {class: 'dot' + (f.kind === 'activity' ? ' gold' : '')}, icon(f.kind === 'activity' ? 'book' : 'pulse')),
+    h('div', null, h('p', {text: f.kind === 'activity'
+      ? t('feedActivity', {name: f.name || '?', title: f.detail, score: f.value, total: f.total})
+      : t('feedSession', {name: f.name || '?', mode: modeName(f.detail), time: duration(f.value)})}),
+      h('small', {text: relTime(f.seen) + (showClass && f.room ? ' · ' + f.room.name : '')})))));
+}
+const modeName = mode => t({expedition: 'modeAdventure', endless: 'modeEndless', topic: 'modeTopic', activity: 'modeActivity'}[mode] || 'modeAdventure');
+
+// ---------- Class pages ----------
+function pageClass(id, tab) {
+  const c = findClass(id);
+  if (!c || !c.owner) return notFound();
+  const actions = [periodControl(),
+    h('button', {type: 'button', class: 'btn secondary', on: {click: () => openFocusModal({room: id})}}, icon('target'), t('assignFocus')),
+    h('button', {type: 'button', class: 'btn primary', on: {click: () => openActivityModal({room: id})}}, icon('plus'), t('newActivity'))];
+  const base = '#/class/' + id;
+  return [...pageHead({title: c.name, subtitle: t('classSubtitle', {n: c.size}), actions}),
+    tabs(base, [['overview', t('tabOverview'), 'chart'], ['students', t('tabStudents'), 'users'], ['work', t('tabWork'), 'book'], ['groups', t('tabGroups'), 'layers'], ['settings', t('tabClassSettings'), 'sliders']], tab),
+    later(async () => {
+      const o = await getOverview(id);
+      if (tab === 'students') return classStudents(c, o);
+      if (tab === 'work') return classWork(c, o);
+      if (tab === 'groups') return classGroups(c, o);
+      if (tab === 'settings') return classSettings(c, o);
+      return classOverview(c, o);
+    })];
+}
+function classOverview(c, o) {
+  if (!o.students.length) return inviteCard(c);
+  const s = o.students, first = s.reduce((n, x) => n + x.first, 0), correct = s.reduce((n, x) => n + x.first_correct, 0);
+  const flagged = s.map(x => ({s: x, reasons: attentionReasons(x)})).filter(x => x.reasons.length);
+  const names = Object.fromEntries(s.map(x => [x.id, x.nickname]));
+  return [
+    h('div', {class: 'kpis'},
+      kpi(t('kpiActiveWeek'), s.filter(x => x.last_seen && daysSince(x.last_seen) < 7).length + ' / ' + s.length, {iconName: 'pulse', sub: t('playedLast7')}),
+      kpi(t('kpiFirstTry'), fmtPct(pct(correct, first)), {iconName: 'target', toneName: tone(pct(correct, first)), sub: t('firstTrySub')}),
+      kpi(t('kpiAnswered'), num(s.reduce((n, x) => n + x.answers, 0)), {iconName: 'check', sub: t('inPeriod', {n: period})}),
+      kpi(t('kpiPlayTime'), duration(s.reduce((n, x) => n + Number(x.seconds), 0)), {iconName: 'clock', sub: t('totalForClass')}),
+      kpi(t('kpiHelp'), num(s.reduce((n, x) => n + x.help, 0)), {iconName: 'help', sub: t('helpSub')})),
+    h('div', {class: 'cols'},
+      card(t('needsAttention'), t('needsAttentionLead'), attentionList(flagged.slice(0, 8))),
+      card(t('nextStep'), t('nextStepLead'), classRecoView(c, o, names))),
+    h('div', {class: 'cols', style: 'margin-top:16px'},
+      card(t('byOperation'), t('byOperationLead'), operationsView(o.operations)),
+      card(t('recentActivity'), null, feedList(o.feed.slice(0, 8).map(f => ({...f, name: names[f.learner]}))))),
+    h('div', {style: 'margin-top:16px'}, card(t('topicMap'), t('topicMapLead'), heatmap(o)))];
+}
+function inviteCard(c) {
+  return emptyState(t('noStudentsTitle'), t('noStudentsTextBoth'), h('div', {class: 'stack', style: 'width:min(460px,100%)'},
+    h('button', {type: 'button', class: 'btn primary', on: {click: () => openCreateStudents(c.id)}}, icon('userPlus'), t('createAccounts')),
+    h('p', {class: 'small', text: t('orShareCode')}), codeBox(c.id)));
+}
+function codeBox(code) {
+  return h('div', {class: 'code-box'}, h('code', {text: code}), h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => copyText(code, t('codeCopied'))}}, icon('copy'), t('copy')));
+}
+function classRecoView(c, o, names) {
+  const recos = classRecommendations(o);
+  if (!recos.length) {
+    const ready = readyToLevelUp(o.skills.reduce((acc, s) => { const k = s.topic + ':' + s.difficulty; const e = acc.find(x => x.key === k) || acc[acc.push({key: k, topic: s.topic, difficulty: s.difficulty, first: 0, first_correct: 0}) - 1]; e.first += s.first; e.first_correct += s.first_correct; return acc; }, []));
+    if (ready) return h('div', {class: 'reco'}, h('h4', null, icon('sparkle'), t('classReady')), h('p', {text: t('classReadyText', {skill: topicName(ready.topic), from: levelName(ready.difficulty), to: levelName(ready.difficulty + 1)})}),
+      h('div', {class: 'row'}, h('button', {type: 'button', class: 'btn primary sm', on: {click: () => openActivityModal({room: c.id, topic: ready.topic, difficulty: ready.difficulty + 1})}}, icon('book'), t('makeQuestionSet'))));
+    return h('div', {class: 'empty small', text: o.skills.length ? t('noRecoGood') : t('noRecoYet')});
+  }
+  return recos.map(r => h('div', {class: 'reco'},
+    h('h4', null, icon('sparkle'), skillName(r.topic, r.difficulty)),
+    h('p', {text: t('recoClassText', {n: r.struggling.length, p: r.accuracy})}),
+    h('div', {class: 'chips'}, r.struggling.map(id => badge(names[id] || '?'))),
+    h('div', {class: 'row'},
+      h('button', {type: 'button', class: 'btn primary sm', on: {click: () => openFocusModal({room: c.id, members: r.struggling, topic: r.topic, difficulty: r.difficulty})}}, icon('target'), t('assignFocus')),
+      h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: c.id, members: r.struggling, topic: r.topic, difficulty: r.difficulty})}}, icon('book'), t('makeQuestionSet')),
+      h('button', {type: 'button', class: 'btn ghost sm', on: {click: () => openGroupModal({room: c.id, members: r.struggling, name: t('groupNameSuggestion', {skill: topicName(r.topic)})})}}, icon('layers'), t('saveAsGroup')))));
+}
+function operationsView(rows, plain = false) {
+  const totals = {};
+  for (const r of rows) { const e = totals[r.op] ||= {first: 0, correct: 0}; e.first += Number(r.first ?? r.questions); e.correct += Number(r.first_correct); }
+  const list = ['+', '-', '*', '/'].filter(op => totals[op]?.first);
+  if (!list.length) return h('div', {class: 'empty small', text: t('noAnswersYet')});
+  return h('div', {class: 'op-list'}, list.map(op => {
+    const value = pct(totals[op].correct, totals[op].first);
+    return h('div', {class: 'op'}, h('span', {class: 'sym', text: OPS[op]}), h('div', null,
+      h('div', {class: 'top'}, h('strong', {text: t('op' + {'+': 'Add', '-': 'Sub', '*': 'Mul', '/': 'Div'}[op])}), h('span', {text: t('correctOf', {c: totals[op].correct, n: totals[op].first})})),
+      meter(value)));
+  }));
+}
+function heatmap(o) {
+  const topics = [...new Set(o.skills.filter(s => s.first > 0).map(s => s.topic))].sort((a, b) => a - b);
+  if (!topics.length) return h('div', {class: 'empty small', text: t('noAnswersYet')});
+  const cellData = new Map();
+  for (const s of o.skills) { const k = s.learner + ':' + s.topic; const e = cellData.get(k) || {first: 0, correct: 0}; e.first += s.first; e.correct += s.first_correct; cellData.set(k, e); }
+  const grid = h('div', {class: 'heat', style: `grid-template-columns:minmax(110px,170px) repeat(${topics.length},minmax(58px,1fr))`});
+  grid.append(h('span'), ...topics.map(topic => h('span', {class: 'h-col', text: topicName(topic), title: topicName(topic)})));
+  for (const s of o.students) {
+    grid.append(h('a', {class: 'h-name', href: '#/student/' + s.id, text: s.nickname}));
+    for (const topic of topics) {
+      const e = cellData.get(s.id + ':' + topic), value = e?.first ? pct(e.correct, e.first) : null;
+      grid.append(h('span', {class: 'cell ' + tone(value), title: s.nickname + ' · ' + topicName(topic) + (e?.first ? ': ' + e.correct + '/' + e.first : ''), text: value == null ? '' : value}));
+    }
+  }
+  return [grid, h('div', {class: 'legend'}, [['bad', '< 50%'], ['warn', '50–69%'], ['ok', '70–84%'], ['good', '85%+'], ['none', t('noData')]].map(([k, label]) => h('span', null, h('i', {class: 'cell ' + k, style: 'height:12px;min-width:12px;width:12px'}), label)))];
+}
+function classStudents(c, o) {
+  if (!o.students.length) return inviteCard(c);
+  const focusBy = Object.fromEntries((o.focus || []).filter(f => f.status === 'active' || f.status === 'paused').map(f => [f.learner, f]));
+  let sortKey = store.get('starfall.sort') || 'nickname', sortDir = sortKey === 'nickname' ? 1 : -1, query = '';
+  const selected = new Set();
+  const columns = [['nickname', t('colStudent')], ['last_seen', t('colLastPlayed')], ['accuracy', t('colFirstTry')], ['answers', t('colAnswered'), 'num'],
+    ['independent', t('colIndependent'), 'num'], ['seconds', t('colTime'), 'num'], ['help', t('colHelp'), 'num'], ['trend', t('colTrend')], ['status', t('colStatus')]];
+  const value = (s, k) => k === 'accuracy' ? (pct(s.first_correct, s.first) ?? -1) : k === 'trend' ? (trend(s) ?? -999) : k === 'last_seen' ? (s.last_seen ? new Date(s.last_seen).getTime() : 0)
+    : k === 'status' ? attentionReasons(s).length : k === 'nickname' ? s.nickname.toLocaleLowerCase(locale()) : Number(s[k]);
+  const tableBox = h('div', {class: 'table-wrap'}), bar = h('div', {class: 'selection-bar', hidden: true});
+  const search = h('input', {type: 'search', placeholder: t('searchStudents'), 'aria-label': t('searchStudents'), style: 'max-width:280px'});
+  search.addEventListener('input', () => { query = search.value.trim().toLocaleLowerCase(locale()); draw(); });
+  const drawBar = () => {
+    bar.hidden = !selected.size;
+    const ids = [...selected];
+    bar.replaceChildren(h('strong', {text: t('nSelected', {n: selected.size})}),
+      h('button', {type: 'button', class: 'btn gold sm', on: {click: () => openFocusModal({room: c.id, members: ids})}}, icon('target'), t('assignFocus')),
+      h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: c.id, members: ids})}}, icon('book'), t('sendQuestionSet')),
+      h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openGroupModal({room: c.id, members: ids})}}, icon('layers'), t('makeGroup')),
+      h('button', {type: 'button', class: 'btn ghost sm', style: 'color:#fff', on: {click: () => { selected.clear(); draw(); }}}, t('clear')));
+  };
+  const draw = () => {
+    const rows = o.students.filter(s => !query || s.nickname.toLocaleLowerCase(locale()).includes(query))
+      .sort((a, b) => { const x = value(a, sortKey), y = value(b, sortKey); return (x > y ? 1 : x < y ? -1 : 0) * sortDir; });
+    const all = h('input', {type: 'checkbox', 'aria-label': t('selectAll')});
+    all.checked = rows.length > 0 && rows.every(s => selected.has(s.id));
+    all.addEventListener('change', () => { for (const s of rows) all.checked ? selected.add(s.id) : selected.delete(s.id); draw(); });
+    const head = h('tr', null, h('th', null, all), columns.map(([k, label, cls]) => h('th', {class: cls || null, 'aria-sort': sortKey === k ? (sortDir > 0 ? 'ascending' : 'descending') : null},
+      h('button', {type: 'button', on: {click: () => { sortDir = sortKey === k ? -sortDir : (k === 'nickname' ? 1 : -1); sortKey = k; store.set('starfall.sort', k); draw(); }}}, label, sortKey === k ? (sortDir > 0 ? ' ↑' : ' ↓') : ''))));
+    const body = h('tbody', null, rows.map(s => {
+      const box = h('input', {type: 'checkbox', 'aria-label': t('selectStudent', {name: s.nickname})});
+      box.checked = selected.has(s.id);
+      box.addEventListener('click', e => e.stopPropagation());
+      box.addEventListener('change', () => { box.checked ? selected.add(s.id) : selected.delete(s.id); drawBar(); all.checked = rows.every(x => selected.has(x.id)); });
+      const reasons = attentionReasons(s), focus = focusBy[s.id];
+      return h('tr', {class: 'clickable', on: {click: () => go('#/student/' + s.id)}},
+        h('td', null, box),
+        h('td', null, h('div', {class: 'who'}, avatar(s.nickname), h('div', null, h('strong', {text: s.nickname}),
+          focus ? badge(t('focusOn', {skill: topicName(focus.topic)}), focus.status === 'paused' ? '' : 'gold', 'target') : null,
+          accountBadge(findLearner(s.id))))),
+        h('td', {text: relTime(s.last_seen)}),
+        h('td', {style: 'min-width:130px'}, meter(pct(s.first_correct, s.first))),
+        h('td', {class: 'num', text: num(s.answers)}), h('td', {class: 'num', text: num(s.independent)}),
+        h('td', {class: 'num', text: duration(s.seconds)}), h('td', {class: 'num', text: num(s.help)}),
+        h('td', null, trendBadge(s)),
+        h('td', {class: 'status-cell'}, reasons.length ? h('div', {class: 'chips'}, reasons.slice(0, 2).map(r => badge(r.text, r.kind))) : badge(t('onTrack'), 'good', 'check')));
+    }));
+    tableBox.replaceChildren(h('table', null, h('caption', {class: 'sr-only', text: t('tabStudents')}), h('thead', null, head), body));
+    drawBar();
+  };
+  draw();
+  const managed = membersOf(c.id).map(findLearner).filter(isManaged);
+  return [h('div', {class: 'toolbar'}, search, h('div', {class: 'row'},
+      managed.length ? h('button', {type: 'button', class: 'btn secondary', on: {click: () => showLoginCards(managed.map(l => ({nickname: l.nickname, username: l.login, claim_code: l.claim_code})), c.name, {passwords: false})}}, icon('print'), t('parentSlips')) : null,
+      h('button', {type: 'button', class: 'btn primary', on: {click: () => openCreateStudents(c.id)}}, icon('userPlus'), t('createAccounts')))),
+    h('p', {class: 'small', style: 'margin:-6px 0 12px', text: t('studentsTableHint')}), tableBox, bar];
+}
+// Teacher-managed accounts: no game sign-in yet, or still waiting for a parent.
+function accountBadge(l) {
+  if (!isManaged(l)) return null;
+  return l.login ? badge(t('schoolAccount'), '', 'key') : badge(t('noLoginYet'), 'warn', 'key');
+}
+
+function classWork(c, o) {
+  const names = Object.fromEntries(o.students.map(s => [s.id, s.nickname]));
+  const targetText = learners => learners?.length ? t('nStudents', {n: learners.length}) : t('wholeClass');
+  const mine = f => f.creator === state.username;
+  const focusRows = (o.focus || []).filter(f => names[f.learner]);
+  const statusBadge = f => badge(t('focusStatus_' + f.status), {active: 'gold', paused: '', complete: 'good', stopped: '', expired: ''}[f.status]);
+  const focusCard = card(t('quietFocus'), t('quietFocusLead'), focusRows.length ? h('div', {class: 'list'}, focusRows.map(f => h('div', {class: 'list-row'},
+    avatar(names[f.learner]), h('div', {class: 'grow'}, h('strong', {text: names[f.learner]}), h('div', {class: 'small muted', text: skillName(f.topic, f.difficulty) + ' · ' + t('frequencyIs', {x: intensityName(f.intensity)}) + ' · ' + t('until', {date: dateText(f.ends_on)})}),
+      h('div', {class: 'meter', style: 'margin-top:6px;max-width:320px'}, h('div', {class: 'bar ok'}, h('i', {style: `width:${Math.min(100, pct(f.done, f.target))}%`})), h('b', {text: f.done + '/' + f.target}))),
+    h('div', {class: 'stack', style: 'gap:6px;justify-items:end'}, statusBadge(f), f.done ? h('small', {class: 'muted', text: t('correctPct', {p: pct(f.correct, f.done)})}) : null,
+      (f.status === 'active' || f.status === 'paused') && mine(f) ? h('button', {type: 'button', class: 'btn danger sm', on: {click: e => busy(e.currentTarget, async () => {
+        if (!await confirmDialog(t('stopFocusConfirm', {name: names[f.learner]}), {confirmLabel: t('stopFocus')})) return;
+        await rpc('stop_focus', {plan: f.id}); await refreshAll(t('focusStopped'));
+      })}}, t('stopFocus')) : null)))) : h('div', {class: 'empty small', text: t('noFocusYet')}),
+    h('button', {type: 'button', class: 'btn gold sm', on: {click: () => openFocusModal({room: c.id})}}, icon('target'), t('assignFocus')));
+
+  const live = o.activities.filter(a => !a.archived), archived = o.activities.filter(a => a.archived);
+  const activityCard = a => {
+    const targets = a.learners?.length ? a.learners : o.students.map(s => s.id);
+    const done = a.results.filter(r => r.answered >= a.total && targets.includes(r.learner));
+    const avg = done.length ? Math.round(done.reduce((n, r) => n + r.correct, 0) / done.length * 10) / 10 : null;
+    const results = h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('colStudent')}), h('th', {text: t('colBestScore')}), h('th', {class: 'num', text: t('colTries')}), h('th', {text: t('colLastPlayed')}))),
+      h('tbody', null, targets.map(id => { const r = a.results.find(x => x.learner === id); return h('tr', null, h('td', {text: names[id] || '?'}),
+        h('td', null, r ? badge(r.correct + ' / ' + a.total, tone(pct(r.correct, a.total))) : h('span', {class: 'faint', text: t('notStarted')})),
+        h('td', {class: 'num', text: r ? r.runs : '—'}), h('td', {text: r ? relTime(r.last_seen) : '—'})); })));
+    return h('section', {class: 'card'}, h('div', {class: 'card-head'}, h('div', null, h('h3', {text: a.title}),
+      h('p', {text: t('activityMeta', {n: a.total, who: targetText(a.learners), date: dateText(a.created_at)})})),
+      a.archived ? badge(t('archived')) : h('button', {type: 'button', class: 'btn ghost sm', on: {click: e => busy(e.currentTarget, async () => {
+        if (!await confirmDialog(t('archiveConfirm'), {confirmLabel: t('archive')})) return;
+        await rpc('archive_activity', {activity: a.id}); await refreshAll(t('activityArchived'));
+      })}}, t('archive'))),
+      h('div', {class: 'row', style: 'gap:18px'}, h('div', {class: 'grow'}, h('div', {class: 'meter'}, h('div', {class: 'bar good'}, h('i', {style: `width:${pct(done.length, targets.length) || 0}%`})), h('b', {text: done.length + '/' + targets.length}))),
+        h('small', {class: 'muted', text: avg == null ? t('noFinishersYet') : t('avgScore', {score: avg, total: a.total})})),
+      h('details', {class: 'fold'}, h('summary', {text: t('resultsAndQuestions')}), results,
+        h('div', {class: 'chips', style: 'margin-top:10px'}, a.questions.map((q, i) => badge((i + 1) + '. ' + q.left + ' ' + OPS[q.op] + ' ' + q.right)))));
+  };
+  const assignmentsCard = card(t('topicAssignments'), t('topicAssignmentsLead'), o.assignments.length ? h('div', {class: 'list'}, o.assignments.map(a => {
+    const targets = a.learners?.length ? a.learners : o.students.map(s => s.id);
+    const finished = targets.filter(id => (a.progress.find(p => p.learner === id)?.done || 0) >= a.target).length;
+    const overdue = a.due_on < isoDay(new Date());
+    return h('div', {class: 'list-row', style: 'align-items:flex-start'}, h('div', {class: 'grow'},
+      h('strong', {text: skillName(a.topic, a.difficulty)}), h('div', {class: 'small muted', text: t('assignmentMeta', {n: a.target, who: targetText(a.learners), date: dateText(a.due_on)})}),
+      h('div', {class: 'meter', style: 'margin-top:6px;max-width:320px'}, h('div', {class: 'bar good'}, h('i', {style: `width:${pct(finished, targets.length) || 0}%`})), h('b', {text: finished + '/' + targets.length})),
+      h('details', {class: 'fold'}, h('summary', {text: t('perStudent')}), h('div', {class: 'list'}, targets.map(id => { const p = a.progress.find(x => x.learner === id); return h('div', {class: 'list-row'},
+        h('span', {class: 'grow', text: names[id] || '?'}), h('span', {class: 'small muted', text: (p?.done || 0) + ' / ' + a.target}), p?.done ? badge(fmtPct(pct(p.correct, p.done)), tone(pct(p.correct, p.done))) : null); })))),
+      h('div', {class: 'stack', style: 'gap:6px;justify-items:end'}, overdue ? badge(t('dueDone'), '') : badge(t('dueOn', {date: dateText(a.due_on)}), 'info'),
+        h('button', {type: 'button', class: 'btn ghost sm', on: {click: e => busy(e.currentTarget, async () => {
+          if (!await confirmDialog(t('removeAssignmentConfirm'), {confirmLabel: t('remove')})) return;
+          await rpc('remove_assignment', {assignment: a.id}); await refreshAll(t('assignmentRemoved'));
+        })}}, t('remove'))));
+  })) : h('div', {class: 'empty small', text: t('noAssignmentsYet')}), h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openAssignModal({room: c.id})}}, icon('plus'), t('assignTopic')));
+  return [
+    h('div', {class: 'row', style: 'margin-bottom:16px'},
+      h('button', {type: 'button', class: 'btn primary', on: {click: () => openActivityModal({room: c.id})}}, icon('book'), t('newActivity')),
+      h('button', {type: 'button', class: 'btn gold', on: {click: () => openFocusModal({room: c.id})}}, icon('target'), t('assignFocus')),
+      h('button', {type: 'button', class: 'btn secondary', on: {click: () => openAssignModal({room: c.id})}}, icon('plus'), t('assignTopic'))),
+    focusCard,
+    h('div', {class: 'section-title'}, h('h2', {text: t('questionSets')}), h('span', {class: 'small muted', text: t('questionSetsLead')})),
+    live.length ? h('div', {class: 'grid2'}, live.map(activityCard)) : h('div', {class: 'empty small', text: t('noActivitiesYet')}),
+    archived.length ? h('details', {class: 'fold', style: 'margin-top:14px'}, h('summary', {text: t('archivedSets', {n: archived.length})}), h('div', {class: 'grid2', style: 'margin-top:12px'}, archived.map(activityCard))) : null,
+    h('div', {style: 'margin-top:16px'}, assignmentsCard)];
+}
+function classSettings(c, o) {
+  const board = h('div');
+  const topic = topicSelect(0), level = levelSelect(0);
+  const show = h('button', {type: 'button', class: 'btn secondary', text: t('viewScores')});
+  show.addEventListener('click', () => busy(show, async () => {
+    const result = await rpc('class_board', {room: c.id, topic: Number(topic.value), difficulty: Number(level.value)});
+    board.replaceChildren(result.rows.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: '#'}), h('th', {text: t('colStudent')}), h('th', {class: 'num', text: t('points')}))),
+      h('tbody', null, result.rows.map((r, i) => h('tr', null, h('td', {text: i + 1}), h('td', {text: r.nickname}), h('td', {class: 'num', text: r.points}))))) : h('div', {class: 'empty small', text: t('noScoresYet')}));
+  }));
+  return h('div', {class: 'cols'},
+    h('div', {class: 'stack'},
+      card(t('classCode'), t('classCodeLead'), codeBox(c.id)),
+      card(t('roster'), t('rosterLead'), o.students.length ? h('div', {class: 'list'}, o.students.map(s => h('div', {class: 'list-row'}, avatar(s.nickname), h('div', {class: 'grow'}, h('strong', {text: s.nickname}), h('div', {class: 'small muted', text: t('joined', {date: dateText(s.joined_at)})})),
+        accountBadge(findLearner(s.id)),
+        s.focus_allowed ? badge(t('focusAllowed'), 'ok', 'target') : badge(t('focusNotAllowed'), ''),
+        isManaged(findLearner(s.id)) ? h('button', {type: 'button', class: 'btn danger sm', on: {click: e => busy(e.currentTarget, () => deleteManaged(findLearner(s.id), c))}}, t('deleteAccount'))
+          : h('button', {type: 'button', class: 'btn danger sm', on: {click: e => busy(e.currentTarget, async () => {
+          if (!await confirmDialog(t('removeStudentConfirm', {name: s.nickname, room: c.name}), {confirmLabel: t('remove')})) return;
+          await rpc('remove_class_member', {room: c.id, learner: s.id}); await refreshAll(t('membershipRemoved'));
+        })}}, t('remove'))))) : h('div', {class: 'empty small', text: t('noStudentsText')}))),
+    card(t('classBoard'), t('classBoardLead'), h('div', {class: 'stack'}, h('div', {class: 'grid2'}, field(t('topic'), topic), field(t('difficulty'), level)), h('div', null, show), board)));
+}
+
+// ---------- Student page ----------
+function pageStudent(id, tab) {
+  const l = findLearner(id);
+  if (!l) return notFound();
+  const room = teacherClassOf(id), focus = activeFocus(id);
+  const classes = classesOf(id);
+  const back = view === 'teacher' && room ? ['#/class/' + room.id + '/students', room.name] : ['#/home', view === 'teacher' ? t('navOverview') : t('navMyChildren')];
+  const focusable = canFocus(l);
+  const actions = [periodControl(),
+    h('button', {type: 'button', class: 'btn gold', disabled: !focusable, title: focusable ? null : t('needsParentPermission'), on: {click: () => openFocusModal({room: room?.id, members: [id]})}}, icon('target'), t('assignFocus')),
+    room ? h('button', {type: 'button', class: 'btn secondary', on: {click: () => openActivityModal({room: room.id, members: [id]})}}, icon('book'), t('sendQuestionSet')) : null];
+  const items = [['progress', t('tabProgress'), 'chart']], managed = isManaged(l);
+  if (managed) items.push(['account', t('tabAccount'), 'key']);
+  else if (l.owner) items.push(['access', t('tabAccess'), 'key'], ['classes', t('tabChildClasses'), 'users']);
+  return [...pageHead({back, title: l.nickname, lead: avatar(l.nickname, 'lg'),
+    subtitle: [classes.map(c => c.name).join(', ') || (l.owner ? t('noClassYet') : ''), focus ? t('focusOn', {skill: skillName(focus.topic, focus.difficulty)}) : ''].filter(Boolean).join(' · '), actions}),
+    items.length > 1 ? tabs('#/student/' + id, items, tab) : null,
+    tab === 'account' && managed ? managedAccount(l) : tab === 'access' && l.owner && !managed ? childAccess(l) : tab === 'classes' && l.owner && !managed ? childClasses(l)
+      : later(() => getReport(id).then(r => studentProgress(l, r, room)))];
+}
+function studentProgress(l, r, room) {
+  const hasPlay = r.answers || r.session_count || r.help || r.examples;
+  const focusList = r.focus || [];
+  const top = [];
+  if (!hasPlay) top.push(emptyState(t('noPlayTitle'), t('noPlayText')));
+  else top.push(h('div', {class: 'kpis four'},
+    kpi(t('kpiCorrect'), r.correct + ' / ' + r.answers, {iconName: 'check', toneName: tone(pct(r.correct, r.answers)), sub: fmtPct(pct(r.correct, r.answers))}),
+    kpi(t('kpiIndependent'), num(r.independent), {iconName: 'star', sub: t('independentSub')}),
+    kpi(t('kpiMistakes'), num(r.mistakes), {iconName: 'x'}),
+    kpi(t('kpiHelp'), num(r.help), {iconName: 'help', sub: t('examplesSub', {n: r.examples})}),
+    kpi(t('kpiPlayTime'), duration(r.seconds), {iconName: 'clock', sub: t('nSessions', {n: r.session_count})}),
+    kpi(t('kpiSpeed'), r.median_seconds == null ? '—' : t('unitSec', {n: Math.round(r.median_seconds)}), {iconName: 'pulse', sub: t('speedSub')}),
+    kpi(t('kpiInput'), r.choices + ' · ' + r.keypad, {iconName: 'sliders', sub: t('inputSub')}),
+    kpi(t('kpiLastPlayed'), relTime(r.last_seen), {iconName: 'clock'})));
+  const reco = learnerRecommendation(r);
+  const recoView = reco ? h('div', {class: 'reco'}, h('h4', null, icon('sparkle'), skillName(reco.topic, reco.difficulty)),
+    h('p', {text: reco.kind === 'weak' ? t('recoLearnerWeak', {p: reco.accuracy, n: reco.questions}) : reco.kind === 'repeat' ? t('recoLearnerRepeat') : t('recoLearnerReady', {from: levelName(reco.from)})}),
+    h('div', {class: 'row'},
+      canFocus(l) ? h('button', {type: 'button', class: 'btn primary sm', on: {click: () => openFocusModal({room: room?.id, members: [l.id], topic: reco.topic, difficulty: reco.difficulty})}}, icon('target'), t('assignFocus')) : badge(t('needsParentPermission'), '', 'info'),
+      room ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: room.id, members: [l.id], topic: reco.topic, difficulty: reco.difficulty, facts: r.repeated.map(x => x.fact)})}}, icon('book'), t('makeFromMistakes')) : null))
+    : h('div', {class: 'empty small', text: hasPlay ? t('noRecoGood') : t('noRecoYet')});
+  if (!hasPlay) return [top, card(t('nextStep'), null, recoView), focusHistory(focusList)];
+  return [top,
+    h('div', {class: 'cols'}, card(t('nextStep'), t('nextStepLearnerLead'), recoView), card(t('dailyActivity'), t('dailyActivityLead'), dayChart(r.daily))),
+    h('div', {class: 'cols', style: 'margin-top:16px'}, card(t('byOperation'), t('byOperationLead'), operationsView(r.operations)), card(t('byLevel'), t('byLevelLead'), levelsView(r.levels))),
+    h('div', {class: 'cols', style: 'margin-top:16px'},
+      card(t('byTopic'), t('firstTrySub'), r.topics.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('topic')}), h('th', {text: t('colFirstTry')}), h('th', {class: 'num', text: t('kpiMistakes')}))),
+        h('tbody', null, r.topics.map(x => h('tr', null, h('td', {text: topicName(x.topic)}), h('td', {style: 'min-width:160px'}, meter(pct(x.first_correct, x.questions), x.first_correct + '/' + x.questions)), h('td', {class: 'num', text: x.mistakes}))))) : h('div', {class: 'empty small', text: t('noAnswersYet')})),
+      card(t('repeatedMistakes'), t('repeatedMistakesLead'), r.repeated.length ? h('div', {class: 'list'}, r.repeated.map(x => h('div', {class: 'list-row'}, h('strong', {class: 'grow', text: displayFact(x.fact)}), badge(t('nTimes', {n: x.mistakes}), 'bad')))) : h('div', {class: 'empty small', text: t('noRepeatedMistakes')}))),
+    focusHistory(focusList),
+    h('div', {class: 'cols', style: 'margin-top:16px'},
+      card(t('recentSessions'), null, r.sessions.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('mode')}), h('th', {class: 'num', text: t('colTime')}), h('th', {text: t('when')}))),
+        h('tbody', null, r.sessions.map(s => h('tr', null, h('td', {text: modeName(s.mode)}), h('td', {class: 'num', text: duration(s.seconds)}), h('td', {text: dateTimeText(s.last_seen)}))))) : h('div', {class: 'empty small', text: t('noSessions')})),
+      card(t('activityRuns'), null, r.runs.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('activity')}), h('th', {text: t('score')}), h('th', {text: t('when')}))),
+        h('tbody', null, r.runs.map(x => h('tr', null, h('td', {text: x.title}), h('td', null, badge(x.correct + ' / ' + x.total, tone(pct(x.correct, x.total))), x.answered < x.total ? h('small', {class: 'muted', text: ' ' + t('unfinished')}) : null), h('td', {text: dateTimeText(x.last_seen)}))))) : h('div', {class: 'empty small', text: t('noRuns')}))),
+    h('p', {class: 'small', style: 'margin-top:16px', text: t('reportFootnote', {s: r.supported, e: r.examples})})];
+}
+function focusHistory(list) {
+  if (!list.length) return null;
+  return h('div', {style: 'margin-top:16px'}, card(t('focusHistory'), t('focusHistoryLead'), h('div', {class: 'list'}, list.map(f => h('div', {class: 'list-row'},
+    h('span', {class: 'dot'}, icon('target')), h('div', {class: 'grow'}, h('strong', {text: skillName(f.topic, f.difficulty)}),
+      h('div', {class: 'small muted', text: t('focusMeta', {by: f.creator, intensity: t('frequencyIs', {x: intensityName(f.intensity)}), date: dateText(f.created_at)})})),
+    h('span', {class: 'small', text: f.done + '/' + f.target + (f.done ? ' · ' + t('correctPct', {p: pct(f.correct, f.done)}) : '')}),
+    badge(t('focusStatus_' + f.status), {active: 'gold', complete: 'good'}[f.status] || ''),
+    (f.status === 'active' || f.status === 'paused') && (f.creator === state.username || findLearner(f.learner)?.owner) ? h('button', {type: 'button', class: 'btn danger sm', on: {click: e => busy(e.currentTarget, async () => {
+      if (!await confirmDialog(t('stopFocusConfirm', {name: findLearner(f.learner)?.nickname || ''}), {confirmLabel: t('stopFocus')})) return;
+      await rpc('stop_focus', {plan: f.id}); await refreshAll(t('focusStopped'));
+    })}}, t('stopFocus')) : null)))));
+}
+function dayChart(days) {
+  if (!days.length) return h('div', {class: 'empty small', text: t('noAnswersYet')});
+  const map = new Map(days.map(d => [d.day, d]));
+  const list = [];
+  for (let i = period - 1; i >= 0; i--) { const day = addDays(-i); list.push({day, ...(map.get(day) || {answers: 0, correct: 0})}); }
+  const max = Math.max(1, ...list.map(d => d.answers));
+  return [h('div', {class: 'days', role: 'img', 'aria-label': t('dailyActivity')}, list.map(d => h('div', {class: 'd', title: dateText(d.day) + ': ' + t('correctOf', {c: d.correct, n: d.answers})},
+    h('i', {style: `height:${(d.answers - d.correct) / max * 100}%`}), h('i', {class: 'c', style: `height:${d.correct / max * 100}%;border-radius:${d.answers > d.correct ? 0 : '4px 4px 0 0'}`})))),
+    h('div', {class: 'days-axis'}, h('span', {text: dateText(list[0].day)}), h('span', {text: dateText(list.at(-1).day)})),
+    h('div', {class: 'legend'}, h('span', null, h('i', {style: 'background:var(--good)'}), t('legendCorrect')), h('span', null, h('i', {style: 'background:var(--bad-bar)'}), t('legendOther')))];
+}
+function levelsView(levels) {
+  if (!levels.length) return h('div', {class: 'empty small', text: t('noAnswersYet')});
+  return h('div', {class: 'op-list'}, levels.map(x => h('div', {class: 'op'}, h('span', {class: 'sym', style: 'font-size:1rem', text: '★'.repeat(x.difficulty + 1)}),
+    h('div', null, h('div', {class: 'top'}, h('strong', {text: levelName(x.difficulty)}), h('span', {text: t('correctOf', {c: x.first_correct, n: x.questions})})), meter(pct(x.first_correct, x.questions))))));
+}
+
+// ---------- Parent pages ----------
+function pageParentHome() {
+  const learners = myLearners();
+  const head = hero(t('helloName', {name: state.username}), t('parentHomeLead'));
+  if (!learners.length) return [head, emptyState(t('noChildrenTitle'), t('noChildrenText'), h('div', {class: 'row', style: 'justify-content:center'},
+    h('button', {type: 'button', class: 'btn primary', on: {click: () => openAddChild()}}, icon('plus'), t('addChild')),
+    h('button', {type: 'button', class: 'btn secondary', on: {click: () => openAddChild('code')}}, icon('key'), t('haveParentCode'))))];
+  return [head, h('div', {class: 'toolbar'}, h('h2', {text: t('navMyChildren')}), periodControl()),
+    h('div', {class: 'class-cards'}, learners.map(l => {
+      const focus = activeFocus(l.id);
+      return h('a', {class: 'card class-card', href: '#/student/' + l.id},
+        h('div', {class: 'who'}, avatar(l.nickname, 'lg'), h('div', null, h('h3', {text: l.nickname}), h('small', {text: classesOf(l.id).map(c => c.name).join(', ') || t('noClassYet')}))),
+        later(() => getReport(l.id).then(r => [meter(pct(r.correct, r.answers)),
+          h('div', {class: 'stats'}, h('div', null, h('b', {text: num(r.answers)}), h('small', {text: t('answers')})),
+            h('div', null, h('b', {text: durationShort(r.seconds)}), h('small', {text: t('playTime')}))),
+          h('small', {class: 'muted', text: t('lastPlayedAt', {x: r.last_seen ? relTime(r.last_seen) : t('neverPlayed')})})])),
+        h('div', {class: 'chips'}, l.login ? badge(t('hasLogin'), 'ok', 'key') : badge(t('noLoginYet'), 'warn', 'key'), focus ? badge(t('focusOn', {skill: topicName(focus.topic)}), 'gold', 'target') : null));
+    }), h('button', {type: 'button', class: 'card class-card', style: 'place-content:center;justify-items:center;border-style:dashed;color:var(--muted)', on: {click: openAddChild}}, icon('plus'), h('strong', {text: t('addChild')}))),
+    h('div', {class: 'cols', style: 'margin-top:16px'}, joinClassCard(), card(t('howItWorks'), null, h('div', {class: 'list'}, [t('how1'), t('how2'), t('how3')].map((text, i) => h('div', {class: 'list-row'}, badge(String(i + 1), 'info'), h('p', {class: 'grow', style: 'color:var(--ink)', text}))))))];
+}
+function joinClassCard(learner) {
+  const learners = myLearners();
+  const who = select(learners.map(l => [l.id, l.nickname]), learner?.id);
+  const code = h('input', {maxlength: 36, placeholder: t('pasteCode'), required: true, autocomplete: 'off'});
+  const submit = h('button', {type: 'submit', class: 'btn primary', disabled: !learners.length, text: t('joinClass')});
+  const form = h('form', {class: 'form'}, learner ? null : field(t('child'), who), field(t('classCode'), code), h('div', null, submit));
+  form.addEventListener('submit', e => { e.preventDefault(); busy(submit, async () => {
+    const value = code.value.trim();
+    if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value)) throw Error(t('fullCodeNeeded'));
+    await rpc('join_class', {learner: learner?.id || who.value, code: value});
+    code.value = ''; await refreshAll(t('joinedClass'));
+  }); });
+  return card(t('joinClassTitle'), t('joinClassLead'), form);
+}
+function childAccess(l) {
+  const username = h('input', {autocomplete: 'off', pattern: '[A-Za-z0-9_]{3,24}', maxlength: 24, required: !l.login});
+  const password = h('input', {type: 'password', autocomplete: 'new-password', minlength: 12, maxlength: 128, required: true});
+  const save = h('button', {type: 'submit', class: 'btn primary', text: l.login ? t('resetStudentPassword') : t('createStudentLogin')});
+  const loginForm = h('form', {class: 'form'}, h('p', {text: l.login ? t('studentLoginExists', {u: l.login}) : t('studentLoginNew')}),
+    l.login ? null : field(t('studentUsername'), username, t('usernameRule')), field(l.login ? t('newPassword') : t('password'), password, t('passwordRule')), h('div', null, save));
+  loginForm.addEventListener('submit', e => { e.preventDefault(); busy(save, async () => {
+    const value = password.value; password.value = '';
+    const result = await gateway({action: 'student_login', learner: l.id, username: username.value.trim(), password: value}, true);
+    await refreshAll(result.message + ' · ' + t('usernameIs', {u: result.username}));
+  }); });
+  const email = h('input', {type: 'email', required: true}), kind = select([['teacher', t('roleTeacher')], ['parent', t('roleParent')]], 'teacher');
+  const share = h('button', {type: 'submit', class: 'btn secondary', text: t('shareProgress')});
+  const shareForm = h('form', {class: 'form'}, h('div', {class: 'grid2'}, field(t('theirEmail'), email), field(t('theyAre'), kind)), h('div', null, share));
+  shareForm.addEventListener('submit', e => { e.preventDefault(); busy(share, async () => { await rpc('link_adult', {learner: l.id, email: email.value.trim(), kind: kind.value}); await refreshAll(t('progressShared')); }); });
+  const accesses = state.accesses.filter(a => a.learner === l.id);
+  return h('div', {class: 'cols'},
+    h('div', {class: 'stack'},
+      card(t('studentSignIn'), t('studentSignInLead'), loginForm),
+      card(t('shareTitle'), t('shareLead'), h('div', {class: 'stack'}, shareForm, accesses.length ? h('div', {class: 'list'}, accesses.map(a => h('div', {class: 'list-row'}, avatar(a.username), h('div', {class: 'grow'}, h('strong', {text: a.username}), h('div', {class: 'small muted', text: a.kind === 'teacher' ? t('roleTeacher') : t('roleParent')})),
+        h('button', {type: 'button', class: 'btn danger sm', on: {click: e => busy(e.currentTarget, async () => {
+          if (!await confirmDialog(t('removeAccessConfirm', {name: a.username}), {confirmLabel: t('remove')})) return;
+          await rpc('revoke_adult', {learner: l.id, adult: a.adult}); await refreshAll(t('accessRemoved'));
+        })}}, t('removeAccess'))))) : h('p', {class: 'small', text: t('noSharesYet')})))),
+    h('div', {class: 'stack'},
+      card(t('privacyTitle'), null, h('div', {class: 'stack'},
+        h('div', {class: 'toggle-row'}, h('div', null, h('strong', {text: t('focusPermission')}), h('p', {text: t('focusPermissionLead')})),
+          toggle(l.focus_allowed, async value => { await rpc('set_focus_allowed', {learner: l.id, enabled: value}); await refreshAll(value ? t('focusAllowedSaved') : t('focusBlockedSaved')); }, t('focusPermission'))),
+        h('div', {class: 'toggle-row'}, h('div', null, h('strong', {text: t('comparisons')}), h('p', {text: t('comparisonsLead')})),
+          toggle(l.comparisons, async value => { await rpc('set_comparisons', {learner: l.id, enabled: value}); await refreshAll(t('saved')); }, t('comparisons'))))),
+      h('div', {class: 'note gold'}, icon('target'), h('div', null, h('strong', {text: t('quietFocus') + ': '}), t('focusParentExplain')))));
+}
+function childClasses(l) {
+  const classes = classesOf(l.id);
+  return h('div', {class: 'cols'},
+    h('div', {class: 'stack'}, classes.length ? classes.map(c => classForChild(l, c)) : emptyState(t('noClassYet'), t('joinClassLead'))),
+    joinClassCard(l));
+}
+function classForChild(l, c) {
+  const topic = topicSelect(0), level = levelSelect(0), board = h('div'), challengeBox = h('div');
+  const show = h('button', {type: 'button', class: 'btn secondary sm', text: t('viewScores')});
+  show.addEventListener('click', () => busy(show, async () => {
+    const result = await rpc('class_board', {room: c.id, topic: Number(topic.value), difficulty: Number(level.value)});
+    board.replaceChildren(result.rows.length ? h('table', {class: 'table-plain'}, h('tbody', null, result.rows.map((r, i) => h('tr', null, h('td', {text: i + 1}), h('td', {text: r.nickname}), h('td', {class: 'num', text: r.points}))))) : h('div', {class: 'empty small', text: t('noScoresYet')}));
+  }));
+  const tryChallenge = h('button', {type: 'button', class: 'btn secondary sm', text: t('tryChallenge')});
+  tryChallenge.addEventListener('click', () => busy(tryChallenge, async () => {
+    const challenge = await rpc('new_challenge', {learner: l.id, topic: Number(topic.value), difficulty: Number(level.value)});
+    const answer = h('input', {type: 'number', min: 0, max: 9999, step: 1, inputmode: 'numeric', required: true, style: 'max-width:140px'});
+    const check = h('button', {type: 'submit', class: 'btn primary sm', text: t('checkAnswer')});
+    const form = h('form', {class: 'row'}, h('strong', {text: challenge.prompt}), answer, check);
+    form.addEventListener('submit', e => { e.preventDefault(); busy(check, async () => {
+      const result = await rpc('answer_challenge', {challenge: challenge.id, value: Number(answer.value), helped: false});
+      challengeBox.replaceChildren(badge(result.correct ? t('correctAnswer') : t('answerWas', {n: result.answer}), result.correct ? 'good' : 'warn'));
+    }); });
+    challengeBox.replaceChildren(form); answer.focus();
+  }));
+  return card(c.name, t('teacherIs', {name: c.teacher}), h('div', {class: 'stack'},
+    h('details', {class: 'fold'}, h('summary', {text: t('classBoard')}), h('p', {class: 'small', text: t('classBoardLead')}),
+      h('div', {class: 'grid2', style: 'margin:10px 0'}, field(t('topic'), topic), field(t('difficulty'), level)), h('div', {class: 'row'}, show, tryChallenge), board, challengeBox)),
+    h('button', {type: 'button', class: 'btn danger sm', on: {click: e => busy(e.currentTarget, async () => {
+      if (!await confirmDialog(t('leaveClassConfirm', {name: l.nickname, room: c.name}), {confirmLabel: t('leaveClass')})) return;
+      await rpc('leave_class', {room: c.id, learner: l.id}); await refreshAll(t('membershipRemoved'));
+    })}}, icon('door'), t('leaveClass')));
+}
+
+// ---------- Settings ----------
+function pageSettings() {
+  return [...pageHead({title: t('navSettings'), subtitle: t('settingsLead')}),
+    h('div', {class: 'cols'}, h('div', {class: 'stack'},
+      card(t('yourRole'), t('yourRoleLead'), h('div', {class: 'stack'}, h('p', {style: 'color:var(--ink)'}, t('currentRole') + ': ', h('strong', {text: roleLabel(state.role)})),
+        h('div', null, h('button', {type: 'button', class: 'btn secondary', on: {click: () => chooseRole(false)}}, icon('edit'), t('changeRole'))))),
+      card(t('appearance'), null, h('div', {class: 'stack'},
+        field(t('language'), segmented([['tr', 'Türkçe'], ['en', 'English']], lang, value => { setLang(value); render(); })),
+        field(t('theme'), segmented([['light', t('themeLight')], ['dark', t('themeDark')], ['system', t('themeSystem')]], themeChoice, value => { setTheme(value); render(); }))))),
+    card(t('account'), null, h('div', {class: 'stack'}, h('div', {class: 'who'}, avatar(state.username, 'lg'), h('div', null, h('strong', {text: state.username}), h('small', {text: roleLabel(state.role)}))),
+      h('p', {class: 'small', text: t('accountLead')}),
+      h('div', {class: 'row'}, h('button', {type: 'button', class: 'btn secondary', on: {click: e => busy(e.currentTarget, () => refreshAll(t('refreshed')))}}, icon('refresh'), t('refresh')),
+        h('button', {type: 'button', class: 'btn danger', on: {click: e => busy(e.currentTarget, signOut)}}, icon('logout'), t('signOut'))))))];
+}
+function notFound() { return emptyState(t('notFoundTitle'), t('notFoundText'), h('a', {class: 'btn primary', href: '#/home', text: t('backHome')})); }
+
+// ---------- Dialogs: classes and learners ----------
+function openCreateClass() {
+  const name = h('input', {maxlength: 60, placeholder: t('classNamePlaceholder'), required: true});
+  modal({title: t('newClass'), subtitle: t('newClassLead'), body: field(t('className'), name), actions: [{label: t('cancel')}, {label: t('createClass'), kind: 'primary', run: async () => {
+    if (!name.value.trim()) throw Error(t('nameRequired'));
+    const room = await rpc('create_class', {name: name.value.trim()});
+    if (state.role === 'parent') { await rpc('set_portal_role', {choice: 'both'}); }
+    invalidate(); await loadState(); view = 'teacher'; store.set('starfall.view', 'teacher');
+    go('#/class/' + room + '/settings'); toast(t('classCreated'));
+  }}]});
+  name.focus();
+}
+function openAddChild(start = 'new') {
+  let mode = start === 'code' ? 'code' : 'new';
+  const name = h('input', {maxlength: 20, required: true});
+  const code = h('input', {maxlength: 16, placeholder: 'ABCDE-FGHJK', autocomplete: 'off', spellcheck: 'false', class: 'mono code-input'});
+  const pane = h('div');
+  const show = () => { pane.replaceChildren(mode === 'new' ? field(t('nickname'), name, t('addChildLead')) : field(t('parentCode'), code, t('parentCodeHint'))); (mode === 'new' ? name : code).focus(); };
+  modal({title: t('addChild'), body: [segmented([['new', t('newChildProfile')], ['code', t('haveParentCode')]], mode, value => { mode = value; show(); }, t('addChild')), pane],
+    actions: [{label: t('cancel')}, {label: t('addChild'), kind: 'primary', run: async () => {
+      let learner;
+      if (mode === 'new') {
+        if (!name.value.trim()) throw Error(t('nameRequired'));
+        learner = await rpc('add_learner', {nickname: name.value.trim()});
+      } else {
+        if (code.value.replace(/[^A-Za-z0-9]/g, '').length !== 10) throw Error(t('parentCodeHint'));
+        learner = await rpc('claim_learner', {code: code.value});
+      }
+      if (state.role === 'teacher') await rpc('set_portal_role', {choice: 'both'});
+      invalidate(); await loadState(); view = 'parent'; store.set('starfall.view', 'parent');
+      go('#/student/' + learner + '/access'); toast(mode === 'new' ? t('childAdded') : t('childClaimed', {name: findLearner(learner)?.nickname || ''}));
+    }}]});
+  show();
+}
+function openGroupModal({room, group, members, name}) {
+  const learners = membersOf(room).map(findLearner).filter(Boolean);
+  const label = h('input', {maxlength: 40, required: true, value: group?.name || name || ''});
+  const picker = studentPicker(learners, group?.learners || members || []);
+  modal({title: group ? t('editGroup') : t('newGroup'), body: [field(t('groupName'), label), h('div', {class: 'field'}, h('span', {text: t('students')}), picker.el),
+    h('div', {class: 'note'}, icon('info'), h('span', {text: t('oneGroupNote')}))],
+    actions: [{label: t('cancel')}, {label: t('saveGroup'), kind: 'primary', run: async () => {
+      if (!label.value.trim()) { label.focus(); throw Error(t('nameRequired')); }
+      const ids = picker.value();
+      await rpc('save_group', {room, grp: group?.id || null, label: label.value.trim(), members: ids});
+      await refreshAll(t('groupSaved'));
+    }}]});
+}
+
+// ---------- Dialogs: work ----------
+function openActivityModal({room, members, topic = 0, difficulty = 0, facts = []}) {
+  const classes = ownedClasses();
+  if (!classes.length) return toast(t('createClassFirst'), true);
+  room ||= classes[0].id;
+  const classPick = select(classes.map(c => [c.id, c.name]), room);
+  const title = h('input', {maxlength: 60, required: true, placeholder: t('activityPlaceholder'), value: facts.length ? t('practiceTitle', {skill: topicName(topic)}) : ''});
+  const targetBox = h('div');
+  let target = targetPicker(room, members);
+  targetBox.append(target.el);
+  classPick.addEventListener('change', () => { target = targetPicker(classPick.value, null); targetBox.replaceChildren(target.el); });
+  const rows = h('div', {class: 'q-rows'});
+  const addButton = h('button', {type: 'button', class: 'btn secondary sm'}, icon('plus'), t('addQuestion'));
+  const number = () => { [...rows.children].forEach((row, i) => { row.firstChild.textContent = i + 1; row.lastChild.disabled = rows.children.length <= 1; }); addButton.disabled = rows.children.length >= 20; };
+  const addRow = (q = {left: '', op: '+', right: ''}) => {
+    if (rows.children.length >= 20) return;
+    const left = h('input', {type: 'number', min: 0, max: 999, step: 1, inputmode: 'numeric', required: true, value: String(q.left), 'aria-label': t('firstNumber')});
+    const right = h('input', {type: 'number', min: 0, max: 999, step: 1, inputmode: 'numeric', required: true, value: String(q.right), 'aria-label': t('secondNumber')});
+    const op = select(Object.entries(OPS).map(([v, s]) => [v, s]), q.op, {'aria-label': t('operation')});
+    const clear = () => { right.removeAttribute('aria-invalid'); right.title = ''; };
+    left.addEventListener('input', clear); right.addEventListener('input', clear); op.addEventListener('change', clear);
+    const row = h('div', {class: 'q-row'}, h('span'), left, op, right, h('button', {type: 'button', class: 'btn ghost sm icon', 'aria-label': t('removeQuestion'), on: {click: () => { row.remove(); number(); }}}, icon('x')));
+    rows.append(row); number();
+  };
+  addButton.addEventListener('click', () => { addRow(); rows.lastChild.children[1].focus(); });
+  const fillTopic = topicSelect(topic), fillLevel = levelSelect(difficulty), fillCount = h('input', {type: 'number', min: 1, max: 20, value: '10', style: 'max-width:90px'});
+  const fill = () => { rows.replaceChildren(); for (const q of generateQuestions(Number(fillTopic.value), Number(fillLevel.value), Math.min(20, Math.max(1, Number(fillCount.value) || 10)), facts)) addRow(q); if (!title.value.trim()) title.value = t('practiceTitle', {skill: topicName(Number(fillTopic.value))}); };
+  if (members?.length || facts.length || topic || difficulty) fill(); else addRow();
+  modal({title: t('newActivity'), subtitle: t('activityLead'), wide: true, body: [
+    h('div', {class: 'grid2'}, field(t('class'), classPick), field(t('activityName'), title)), targetBox,
+    h('div', {class: 'note'}, icon('sparkle'), h('div', {class: 'stack', style: 'gap:8px;flex:1'}, h('strong', {text: t('autoFill')}), h('div', {class: 'row'}, fillTopic, fillLevel, fillCount,
+      h('button', {type: 'button', class: 'btn secondary sm', on: {click: fill}}, icon('refresh'), t('fillQuestions'))), facts.length ? h('small', {text: t('includesMistakes')}) : null)),
+    h('div', {class: 'field'}, h('span', {text: t('questionsUpTo20')}), rows), h('div', null, addButton),
+    h('p', {class: 'small', text: t('activityFootnote')})],
+  actions: [{label: t('cancel')}, {label: t('publish'), kind: 'primary', icon: 'send', run: async () => {
+    if (!title.value.trim()) { title.focus(); throw Error(t('nameRequired')); }
+    const questions = [];
+    for (const row of rows.children) {
+      const [, left, op, right] = row.children;
+      const q = {left: Number(left.value), op: op.value, right: Number(right.value)};
+      const problem = left.value === '' || right.value === '' ? t('qWholeNumbers') : questionProblem(q);
+      if (problem) { right.setAttribute('aria-invalid', 'true'); right.title = problem; right.focus(); throw Error(t('questionN', {n: questions.length + 1}) + ': ' + problem); }
+      questions.push(q);
+    }
+    await rpc('publish_activity', {room: classPick.value, title: title.value.trim(), questions, members: target.value()});
+    await refreshAll(t('activityPublished'));
+  }}]});
+}
+function openAssignModal({room, members}) {
+  const topic = topicSelect(0), level = levelSelect(0);
+  const amount = h('input', {type: 'number', min: 1, max: 100, value: '10', required: true});
+  const due = h('input', {type: 'date', min: addDays(0), value: addDays(7), required: true});
+  const target = targetPicker(room, members);
+  modal({title: t('assignTopic'), subtitle: t('assignTopicLead'), body: [h('div', {class: 'grid2'}, field(t('topic'), topic), field(t('difficulty'), level), field(t('numberOfQuestions'), amount), field(t('dueDate'), due)), target.el,
+    h('div', {class: 'note'}, icon('info'), h('span', {text: t('assignmentGameNote')}))],
+  actions: [{label: t('cancel')}, {label: t('assign'), kind: 'primary', run: async () => {
+    await rpc('assign_practice', {room, skill: Number(topic.value), level: Number(level.value), amount: Number(amount.value), due: due.value, members: target.value()});
+    await refreshAll(t('assignmentSaved'));
+  }}]});
+}
+function openFocusModal({room, members, topic = 0, difficulty = 0}) {
+  const pool = room ? membersOf(room).map(findLearner).filter(Boolean) : (members?.length ? members.map(findLearner).filter(Boolean) : myLearners());
+  if (!pool.length) return toast(t('noStudentsForFocus'), true);
+  const picker = studentPicker(pool, members || [], {disabled: l => canFocus(l) ? null : t('noParentPermission')});
+  const skill = topicSelect(topic), level = levelSelect(difficulty);
+  let strength = 2;
+  const strengthHint = h('span', {class: 'hint', text: t('intensityHint2')});
+  const strengthSeg = segmented([[1, t('intensityLight')], [2, t('intensityMedium')], [3, t('intensityStrong')]], 2, value => { strength = value; strengthHint.textContent = t('intensityHint' + value); }, t('intensity'));
+  const amount = h('input', {type: 'number', min: 5, max: 200, value: '20', required: true});
+  const until = h('input', {type: 'date', min: addDays(0), max: addDays(90), value: addDays(14), required: true});
+  const blocked = pool.filter(l => !canFocus(l)).length;
+  modal({title: t('assignFocus'), subtitle: t('focusModalLead'), wide: true, body: [
+    h('div', {class: 'note gold'}, icon('target'), h('span', {text: t('focusExplain')})),
+    h('div', {class: 'field'}, h('span', {text: t('students')}), picker.el, blocked ? h('span', {class: 'hint', text: t('focusBlockedHint', {n: blocked})}) : null),
+    h('div', {class: 'grid2'}, field(t('topic'), skill), field(t('difficulty'), level)),
+    h('div', {class: 'field'}, h('span', {text: t('intensity')}), strengthSeg, strengthHint),
+    h('div', {class: 'grid2'}, field(t('focusTarget'), amount, t('focusTargetHint')), field(t('endDate'), until, t('endDateHint')))],
+  actions: [{label: t('cancel')}, {label: t('startFocus'), kind: 'gold', icon: 'target', run: async () => {
+    const ids = picker.value(); if (!ids.length) throw Error(t('chooseStudents'));
+    await rpc('assign_focus', {members: ids, skill: Number(skill.value), level: Number(level.value), strength, amount: Number(amount.value), until: until.value});
+    await refreshAll(t('focusStarted', {n: ids.length}));
+  }}]});
+}
+
+// ---------- Start-up ----------
+async function initialize() {
+  setLang(lang); applyTheme();
+  const code = new URL(location.href).searchParams.get('code');
+  const hash = location.hash.startsWith('#/') ? new URLSearchParams() : new URLSearchParams(location.hash.slice(1));
+  if (location.search || hash.toString()) history.replaceState(null, '', location.pathname + (location.hash.startsWith('#/') ? location.hash : ''));
+  let recovery = false;
+  try {
+    if (hash.get('error')) throw Error(t('errLinkExpired'));
+    if (code) {
+      const verifier = sessionStorage.getItem('starfall.pkce');
+      sessionStorage.removeItem('starfall.pkce');
+      if (!verifier) throw Error(t('errRestartGoogle'));
+      setSession(await request('/auth/v1/token?grant_type=pkce', {auth_code: code, code_verifier: verifier}, {authenticated: false}));
+    } else if (hash.get('access_token')) {
+      setSession({access_token: hash.get('access_token'), refresh_token: hash.get('refresh_token'), expires_in: hash.get('expires_in')});
+      recovery = hash.get('type') === 'recovery';
+    } else {
+      const saved = sessionStorage.getItem('starfall.refresh');
+      if (saved) setSession(await request('/auth/v1/token?grant_type=refresh_token', {refresh_token: saved}, {authenticated: false}));
+    }
+  } catch (error) { session = undefined; try { sessionStorage.removeItem('starfall.refresh'); } catch { /* Nothing stored. */ } toast(error.message, true); }
+  try {
+    const settings = await request('/auth/v1/settings', undefined, {method: 'GET', authenticated: false});
+    googleAvailable = Boolean(settings.external?.google);
+  } catch { /* Password sign-in remains available. */ }
+  if (recovery) return renderAuth('reset');
+  if (session) { try { await enterPortal(); return; } catch (error) { toast(error.message, true); } }
+  renderAuth('login');
+}
+void initialize();

@@ -22,8 +22,11 @@ if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) {
 }
 
 const read = (file, encoding) => readFile(new URL(file,import.meta.url),encoding);
+// Scripts share one scope and run in this order; views.js starts the portal.
+const scripts = ['i18n.js','portal.js','insights.js','accounts.js','views.js'];
 const [template, css, script, bot, font, fontLicense] = await Promise.all([
-  read('../dashboard/index.template.html','utf8'),read('../dashboard/portal.css','utf8'),read('../dashboard/portal.js','utf8'),
+  read('../dashboard/index.template.html','utf8'),read('../dashboard/portal.css','utf8'),
+  Promise.all(scripts.map(file => read('../dashboard/'+file,'utf8'))).then(parts => parts.join(';\n')),
   read('../../Assets/Resources/Art/BotGuide.png'),read('../../Assets/Resources/Fonts/NunitoRegular.ttf'),
   read('../../Assets/Resources/Fonts/OFL.txt','utf8')
 ]);
@@ -33,6 +36,7 @@ const values = {
   DASHBOARD_JS:script, DASHBOARD_CSS:'/*\n'+fontLicense+'\n*/\n'+css.replace('__NUNITO_FONT__','data:font/ttf;base64,'+font.toString('base64')),
   BOT_ART:'data:image/png;base64,'+bot.toString('base64')
 };
+// Insert assets first so text inside the scripts is never treated as a placeholder.
 const html=template.replace(/__(API_URL|PUBLIC_KEY|DASHBOARD_JS|DASHBOARD_CSS|BOT_ART)__/g, (_, name) => values[name]);
 await mkdir(new URL('../dashboard/dist/',import.meta.url),{recursive:true});
 await writeFile(new URL('../dashboard/dist/index.html',import.meta.url),html);

@@ -1,5 +1,16 @@
 # Starfall+ changelog
 
+## Unreleased — Teacher dashboard and quiet focus, 4 December 2026
+
+- Rebuild the portal as a finished teacher and parent dashboard in Turkish and English with light, dark and space-themed styling. No earlier portal feature was removed.
+- Add a role choice at signup (Teacher, Parent or Both). Existing accounts get a role from their classes and learners. The role can be changed in Settings and never locks any feature.
+- Teachers get a class overview: students needing attention, suggested next steps, results by operation (+ − × ÷), a topic map, a recent-activity feed and a sortable student table. Question sets and topic work can go to the whole class, a saved group or chosen students.
+- Add quiet focus. Adventure and lesson-mission questions lean towards a chosen topic at a light, medium or strong share until a question target or end date is reached. A teacher can only set it when the parent has switched on a per-child permission, which is off by default. Parents can always set and stop focus for their own children. Topic practice the child picks and teacher activities are unchanged.
+- Suggestions use only first-try answers given without help. A worked example is never counted as independent work.
+- Teachers can create student accounts by pasting a list of names or adding one student. Usernames and passwords are generated and can be printed as sign-in cards or copied as a list. Each account has a parent code; a parent who enters it takes over the account and the progress stays. Until then, the teacher can reset the password, rename the student, make a new parent code, manage the quiet focus permission or delete the account. The teacher's own account cannot play as these students.
+- The groups tab is now a board. Students are dragged between groups or moved with the menu on each card. Each student is in at most one group, and groups can start empty.
+- Requires migrations `20261204103000_teacher_dashboard.sql` and then `20261205090000_class_accounts.sql`, after the classroom migration, plus the updated `accounts` edge function. So far this has been checked locally with database tests, a fixture portal and Unity editor checks. Hosted deployment and on-device play are still to be verified.
+
 ## 0.1.1 — Android playtest, 18 November 2026
 
 - Add a normal saved-game APK build for ARMv7 and ARM64 phones, landscape orientation, minimum Android 8.0 and the OpenGL ES renderer.

@@ -196,3 +196,254 @@ test('real Postgres: student logins, class activities, replay and private report
  await actor(student,'anon');
  await assert.rejects(call('student_activities',learner));
 });
+
+test('real Postgres: teacher dashboard roles, groups, targeted work, overview and quiet focus', async t => {
+ const db = await setup();
+ t.after(() => db.close());
+ const [parent,teacher,other,student,parent2] = [1,2,3,4,5].map(n => '00000000-0000-0000-0000-00000000010'+n);
+ const insertUser = (id,handle,app = {}, metadata = {}) => db.query(
+   'insert into auth.users values($1,$2,now(),$3,$4)',
+   [id,handle+'@example.test',JSON.stringify({username:handle,portal_account:true,...metadata}),JSON.stringify(app)]);
+ const actor = async (id,role='authenticated') => {
+   await db.exec('reset role');
+   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);
+   await db.exec('set role '+role);
+ };
+ const call = async (name,...args) => (await db.query(
+   'select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') result',args)).rows[0].result;
+ await insertUser(parent,'parent_one',{}, {portal_role:'parent'});
+ await insertUser(teacher,'teacher_one',{}, {portal_role:'teacher'});
+ await insertUser(other,'other_teacher',{}, {portal_role:'nonsense'});
+ await insertUser(parent2,'parent_two',{}, {portal_role:'both'});
+
+ // Roles: signup choice is stored, invalid choices are left for the portal to ask, and adults can change it.
+ await actor(teacher); assert.equal((await call('portal_state')).role,'teacher');
+ await actor(other); assert.equal((await call('portal_state')).role,null);
+ await assert.rejects(call('set_portal_role','admin'));
+ await call('set_portal_role','both'); assert.equal((await call('portal_state')).role,'both');
+
+ await actor(parent);
+ const fox = await call('add_learner','Moon fox');
+ const owl = await call('add_learner','Star owl');
+ await actor(parent2);
+ const cat = await call('add_learner','Comet cat');
+ await db.exec('reset role');
+ await insertUser(student,'moon_fox',{starfall_learner:fox});
+ await actor(teacher);
+ const room = await call('create_class','Rocket class');
+ await actor(parent); await call('join_class',fox,room); await call('join_class',owl,room);
+ await actor(parent2); await call('join_class',cat,room);
+
+ // Groups and targeted activities.
+ await actor(teacher);
+ await assert.rejects(call('save_group',room,null,'Outsiders',[parent]));
+ const group = await call('save_group',room,null,'Subtraction help',[fox,owl]);
+ assert.equal(await call('save_group',room,group,'Subtraction crew',[fox]),group);
+ const pool = JSON.stringify([{left:9,op:'-',right:4},{left:3,op:'+',right:4}]);
+ const forFox = await call('publish_activity',room,'Fox only',pool,[fox]);
+ await call('publish_activity',room,'Everyone',pool);
+ await actor(other); await assert.rejects(call('save_group',room,null,'Imposter',[fox]));
+ await assert.rejects(call('class_overview',room,30));
+ await actor(student);
+ assert.deepEqual((await call('student_activities',fox)).activities.map(a=>a.title).sort(),['Everyone','Fox only']);
+ await actor(parent2);
+ const parentView = await call('portal_state');
+ assert.deepEqual(parentView.activities.map(a=>a.title),['Everyone']);
+ assert.equal(parentView.groups.length,0);
+ assert.equal('learners' in parentView.activities[0],false);
+
+ // Assignments can target chosen students and be removed by the class owner.
+ await actor(teacher);
+ const today = (await db.query('select current_date::text d')).rows[0].d;
+ await assert.rejects(call('assign_practice',room,1,1,10,'2000-01-01',null));
+ const assignment = await call('assign_practice',room,1,1,10,today,[fox]);
+ await actor(parent2); await assert.rejects(call('remove_assignment',assignment));
+
+ // Focus practice needs the parent's permission before a teacher can assign it.
+ await actor(teacher);
+ await assert.rejects(call('assign_focus',[fox],1,1,2,10,today));
+ await actor(parent2); await assert.rejects(call('set_focus_allowed',fox,true));
+ await actor(parent); await call('set_focus_allowed',fox,true);
+ await actor(teacher);
+ await assert.rejects(call('assign_focus',[fox],1,1,9,10,today));
+ await assert.rejects(call('assign_focus',[fox],1,1,2,10,'2000-01-01'));
+ assert.equal(await call('assign_focus',[fox],1,1,2,10,today),1);
+ await actor(student);
+ const focus = await call('student_focus',fox);
+ assert.equal(focus.topic,1); assert.equal(focus.difficulty,1); assert.equal(focus.intensity,2); assert.equal(focus.remaining,10);
+ await actor(parent); assert.equal((await call('student_focus',owl)).id,'');
+
+ // The game tags quiet focus answers; reports count them without revealing anything to the learner.
+ await actor(student);
+ const record = (n,event) => call('record_device_attempt',String(n).padStart(32,'f'),fox,JSON.stringify(event));
+ const base = {Topic:1,Difficulty:1,Kind:'answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:8,Fact:'1:9-4',Focus:focus.id};
+ for (let i=0;i<4;i++) await record(i,base);
+ await record(4,{...base,Correct:false});
+ await record(5,{...base,Fact:'0:3+4',Topic:0,Focus:''});
+ await record(6,{...base,Kind:'session',Session:'d'.repeat(32),Mode:'expedition',Seconds:120});
+ const run = {Topic:1,Difficulty:0,Kind:'activity_answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:5,
+   Activity:forFox,Session:'e'.repeat(32),Value:5};
+ await record(7,{...run,Stage:0}); await record(8,{...run,Stage:1,Value:7});
+ assert.equal((await call('student_focus',fox)).remaining,5);
+ await actor(teacher);
+ const overview = await call('class_overview',room,30);
+ assert.deepEqual(overview.students.map(s=>s.nickname),['Comet cat','Moon fox','Star owl']);
+ const foxRow = overview.students.find(s=>s.id===fox);
+ assert.equal(foxRow.first,8); assert.equal(foxRow.first_correct,7); assert.equal(foxRow.sessions,1); assert.equal(foxRow.focus_allowed,true);
+ assert.equal(overview.operations.find(o=>o.learner===fox && o.op==='-').first,6);
+ assert.equal(overview.skills.find(s=>s.learner===fox && s.topic===1 && s.difficulty===1).first_correct,4);
+ const foxActivity = overview.activities.find(a=>a.id===forFox);
+ assert.deepEqual(foxActivity.learners,[fox]); assert.equal(foxActivity.results[0].correct,2);
+ assert.equal(overview.assignments[0].progress[0].done,5);
+ assert.equal(overview.focus[0].done,5); assert.equal(overview.focus[0].status,'active');
+ assert.deepEqual(overview.groups[0],{id:group,name:'Subtraction crew',learners:[fox]});
+ assert.ok(overview.feed.some(f=>f.kind==='activity' && f.value===2 && f.total===2));
+ const report = await call('learning_report',fox,30);
+ assert.equal(report.operations.find(o=>o.op==='-').questions,6);
+ assert.equal(report.focus[0].done,5);
+ assert.equal(report.daily.length,1);
+
+ // A parent who withdraws permission stops plans set by teachers, and can still set their own.
+ await actor(parent); await call('set_focus_allowed',fox,false);
+ await actor(student); assert.equal((await call('student_focus',fox)).id,'');
+ await actor(teacher); await assert.rejects(call('assign_focus',[fox],1,1,2,10,today));
+ await actor(parent);
+ assert.equal(await call('assign_focus',[owl],3,0,1,5,today),1);
+ const own = (await call('portal_state')).focus.find(f=>f.learner===owl);
+ assert.equal(own.status,'active');
+ await actor(teacher); await assert.rejects(call('stop_focus',own.id));
+ await actor(parent); await call('stop_focus',own.id);
+ assert.equal((await call('portal_state')).focus.find(f=>f.id===own.id).status,'stopped');
+ await actor(student,'anon'); await assert.rejects(call('student_focus',fox));
+ await assert.rejects(db.query('select private.focus_rows($1)',[[fox]]));
+});
+
+test('real Postgres: existing adults receive a portal role from their classes and learners', async t => {
+ const db = new PGlite();
+ t.after(() => db.close());
+ await db.exec(`create role anon; create role authenticated; create role service_role bypassrls; create schema auth;
+ create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb,raw_app_meta_data jsonb);
+ create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+ grant usage on schema public,auth to anon,authenticated,service_role; grant execute on function auth.uid() to public;`);
+ const files = (await readdir(migrationDir)).filter(x => x.endsWith('.sql')).sort();
+ const dashboard = '20261204103000_teacher_dashboard.sql';
+ for (const file of files.filter(f => f < dashboard)) await applyMigration(db, file);
+ const ids = ['00000000-0000-0000-0000-000000000201','00000000-0000-0000-0000-000000000202','00000000-0000-0000-0000-000000000203'];
+ for (const [i,id] of ids.entries()) await db.query('insert into auth.users values($1,$2,now(),$3,null)',[id,'adult'+i+'@example.test',JSON.stringify({username:'adult_'+i})]);
+ const actor = async id => { await db.exec('reset role'); await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]); await db.exec('set role authenticated'); };
+ await actor(ids[1]); const room = (await db.query("select public.create_class('Old class') r")).rows[0].r;
+ await actor(ids[2]); await db.query("select public.create_class('Teacher parent') r");
+ const own = (await db.query('select public.account_state() s')).rows[0].s.learners[0].id;
+ await db.query('select public.join_class($1,$2)',[own,room]);
+ await db.exec('reset role');
+ await applyMigration(db, dashboard);
+ const roles = (await db.query('select id,portal_role from public.accounts order by id')).rows.map(r=>r.portal_role);
+ assert.deepEqual(roles,['parent','teacher','both']);
+});
+
+test('real Postgres: teacher-created student accounts, parent codes and one-group board moves', async t => {
+ const db = await setup();
+ t.after(() => db.close());
+ const [teacher,other,parent,login] = [1,2,3,4].map(n => '00000000-0000-0000-0000-00000000020'+n);
+ const insertUser = (id,handle,app = {}) => db.query('insert into auth.users values($1,$2,now(),$3,$4)',
+   [id,handle+'@example.test',JSON.stringify({username:handle,portal_account:true}),JSON.stringify(app)]);
+ const actor = async (id,role='authenticated') => {
+   await db.exec('reset role');
+   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);
+   await db.exec('set role '+role);
+ };
+ const call = async (name,...args) => (await db.query(
+   'select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') result',args)).rows[0].result;
+ await insertUser(teacher,'class_teacher'); await insertUser(other,'other_teacher'); await insertUser(parent,'some_parent');
+
+ // The teacher creates accounts in bulk; each joins the class with its own parent code.
+ await actor(teacher);
+ const room = await call('create_class','Comet class');
+ await assert.rejects(call('create_class_students',room,['']));
+ await assert.rejects(call('create_class_students',room,Array(61).fill('Kid')));
+ const made = await call('create_class_students',room,['Ada','Bora','Can']);
+ assert.equal(made.length,3);
+ assert.ok(made.every(s => /^[A-HJ-NP-Z2-9]{10}$/.test(s.claim_code)));
+ assert.equal(new Set(made.map(s => s.claim_code)).size,3);
+ const [ada,bora,can] = made.map(s => s.id);
+ let mine = await call('portal_state');
+ assert.ok(mine.members.filter(m => m.class_id===room).length===3);
+ assert.deepEqual(mine.learners.map(l => [l.nickname,l.owner,l.managed]),[['Ada',true,true],['Bora',true,true],['Can',true,true]]);
+ assert.equal(mine.learners[0].claim_code,made[0].claim_code);
+ // The teacher's own account never plays as a managed student.
+ assert.deepEqual((await call('account_state')).learners,[]);
+ const answer = {Topic:1,Difficulty:0,Kind:'answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:9};
+ await assert.rejects(call('record_device_attempt','t'.repeat(32),ada,JSON.stringify(answer)));
+ await actor(other); await assert.rejects(call('create_class_students',room,['Imposter']));
+
+ // The gateway creates the student login; the student plays and the teacher manages the login.
+ await db.exec('reset role'); await insertUser(login,'ada_star',{starfall_learner:ada});
+ await actor(login);
+ assert.deepEqual((await call('account_state')).learners.map(l => l.id),[ada]);
+ await call('record_device_attempt','s'.repeat(32),ada,JSON.stringify(answer));
+ await db.exec('reset role; set role service_role');
+ assert.equal((await call('student_provision',teacher,ada)).username,'ada_star');
+
+ // Quiet focus by the managing teacher counts as the permission a parent later sees.
+ await actor(teacher);
+ assert.equal(await call('assign_focus',[ada],1,0,2,20,new Date(Date.now()+7*864e5).toISOString().slice(0,10)),1);
+ assert.equal((await call('portal_state')).learners.find(l => l.id===ada).focus_allowed,true);
+
+ // One group per student: saving or moving takes the student out of every other group.
+ const red = await call('save_group',room,null,'Red',[ada,bora]);
+ const blue = await call('save_group',room,null,'Blue',[bora]);
+ const empty = await call('save_group',room,null,'Empty',[]);
+ const groups = async () => Object.fromEntries((await call('portal_state')).groups.map(g => [g.name,[...g.learners].sort()]));
+ assert.deepEqual(await groups(),{Red:[ada],Blue:[bora],Empty:[]});
+ await call('move_to_group',room,ada,blue);
+ assert.deepEqual(await groups(),{Red:[],Blue:[ada,bora].sort(),Empty:[]});
+ await call('move_to_group',room,ada,blue);
+ assert.deepEqual((await groups()).Blue,[ada,bora].sort());
+ await call('move_to_group',room,ada,null);
+ assert.deepEqual(await groups(),{Red:[],Blue:[bora],Empty:[]});
+ await assert.rejects(call('move_to_group',room,parent,blue));
+ await assert.rejects(call('move_to_group',room,ada,'00000000-0000-0000-0000-000000000999'));
+ await call('move_to_group',room,can,empty);
+ await actor(other); await assert.rejects(call('move_to_group',room,bora,red));
+
+ // A parent takes over with the code, typed loosely; the teacher keeps class access.
+ await actor(teacher); await assert.rejects(call('claim_learner',made[0].claim_code));
+ await actor(parent);
+ await assert.rejects(call('claim_learner','short'));
+ await assert.rejects(call('claim_learner','ABCDEFGHJK'));
+ const loose = made[0].claim_code.toLowerCase().replace(/(.{5})/,'$1-');
+ assert.equal(await call('claim_learner',loose),ada);
+ await assert.rejects(call('claim_learner',made[0].claim_code));
+ const parentView = await call('portal_state');
+ const claimed = parentView.learners.find(l => l.id===ada);
+ assert.deepEqual([claimed.owner,claimed.managed,claimed.claim_code,claimed.focus_allowed,claimed.login],[true,false,null,true,'ada_star']);
+ assert.equal((await call('account_state')).learners.some(l => l.id===ada),true);
+ await db.exec('reset role; set role service_role');
+ assert.equal((await call('student_provision',parent,ada)).username,'ada_star');
+ await assert.rejects(call('student_provision',teacher,ada));
+ await actor(teacher);
+ mine = await call('portal_state');
+ assert.deepEqual(['owner','managed','claim_code'].map(k => mine.learners.find(l => l.id===ada)[k]),[false,false,null]);
+ assert.ok((await call('class_overview',room,30)).students.some(s => s.id===ada));
+
+ // A new parent code replaces the old one; only the managing teacher can make it.
+ const fresh = await call('renew_claim_code',bora);
+ assert.notEqual(fresh,made[1].claim_code);
+ await assert.rejects(call('renew_claim_code',ada));
+ await actor(parent);
+ await assert.rejects(call('renew_claim_code',bora));
+ await assert.rejects(call('claim_learner',made[1].claim_code));
+
+ // The gateway deletes managed accounts only, for their teacher, and clears them from groups.
+ await actor(teacher); await assert.rejects(call('student_remove',teacher,can));
+ await db.exec('reset role; set role service_role');
+ await assert.rejects(call('student_remove',teacher,ada));
+ await assert.rejects(call('student_remove',other,can));
+ assert.equal(await call('student_remove',teacher,can),null);
+ await actor(teacher);
+ assert.deepEqual((await groups()).Empty,[]);
+ assert.equal((await call('portal_state')).learners.some(l => l.id===can),false);
+ await db.exec('reset role; set role anon');
+ await assert.rejects(call('create_class_students',room,['Anon']));
+ await assert.rejects(call('claim_learner',fresh));
+});
