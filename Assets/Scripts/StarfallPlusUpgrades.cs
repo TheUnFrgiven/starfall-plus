@@ -162,10 +162,11 @@ public sealed partial class StarfallPlusGame
 
     private void DrawEngineeringBay()
     {
-        Fill(0, 0, 1280, 800, Hex("edf4ff")); UiRound(new Rect(0, 0, 1280, 98), UiPaper, 0);
-        if (MenuButton("Back", new Rect(24, 20, 126, 58), Cyan)) buildPanelOpen = false;
-        UiText("Build & upgrade", new Rect(176, 13, 500, 40), 32, true);
-        UiText("Solve a maths puzzle to build or upgrade.", new Rect(178, 57, 520, 30), 20, false, UiMuted);
+        Fill(0, 0, 1280, 800, Hex("eaf0f4"));
+        if (MenuButton("Back", new Rect(24, 20, 126, 58), Ember)) buildPanelOpen = false;
+        Fill(174, 24, 5, 48, Ember);
+        UiText("Build & upgrade", new Rect(194, 13, 500, 40), 32, true);
+        UiText("Solve a maths puzzle to build or upgrade.", new Rect(196, 57, 520, 30), 20, false, UiMuted);
         DrawClearMaterial(MaterialKind.Alloy, alloy, new Rect(720, 18, 240, 60));
         DrawClearMaterial(MaterialKind.Crystal, crystal, new Rect(976, 18, 280, 60));
         UiText(IsLessonExpedition ? StarfallCurriculum.Names[expeditionLesson] + " · Day " + night + " of " + LessonNightCount : "Infinite",

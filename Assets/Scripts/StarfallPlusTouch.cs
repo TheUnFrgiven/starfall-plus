@@ -11,7 +11,7 @@ public sealed partial class StarfallPlusGame
     private Vector2 InterfacePoint(Vector2 screen)
     {
         Rect safe = Screen.safeArea;
-        float scale = Mathf.Min(safe.width / DesignWidth, safe.height / DesignHeight);
+        float scale = SafeCanvasScale;
         Vector2 margin = new Vector2(safe.x + (safe.width - DesignWidth * scale) / 2, Screen.height - safe.yMax + (safe.height - DesignHeight * scale) / 2);
         return (new Vector2(screen.x, Screen.height - screen.y) - margin) / scale;
     }

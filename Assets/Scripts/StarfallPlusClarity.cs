@@ -2,20 +2,21 @@ using UnityEngine;
 
 public sealed partial class StarfallPlusGame
 {
-    private static readonly Color UiInk = Hex("233b5c"), UiMuted = Hex("536780"), UiBlue = Hex("236bb2");
-    private static readonly Color UiPaper = Hex("fffdf8"), UiLine = Hex("cfdaea");
+    private static readonly Color UiInk = Hex("20364a"), UiMuted = Hex("586b7a"), UiBlue = Hex("286b99");
+    private static readonly Color UiPaper = Hex("f3f6f7"), UiLine = Hex("c5d0d7");
     private static readonly Rect MenuAction = new Rect(24, 18, 116, 60);
     private static readonly Rect BuildAction = new Rect(690, 702, 248, 72);
     private static readonly Rect LaunchAction = new Rect(956, 702, 300, 72);
     private static readonly Rect BoostAction = new Rect(1024, 572, 108, 80);
     private static readonly Rect NovaAction = new Rect(1148, 552, 108, 100);
     private bool navigatorOpen;
+    private float SafeCanvasScale => Mathf.Min(Screen.safeArea.width / DesignWidth, Screen.safeArea.height / DesignHeight);
     private Vector2 WorldOrigin
     {
         get
         {
             Rect safe = Screen.safeArea;
-            float scale = Mathf.Min(safe.width / DesignWidth, safe.height / DesignHeight);
+            float scale = SafeCanvasScale;
             return new Vector2(Mathf.Round((640 - worldCamera.x * WorldZoom) * scale) / scale,
                 Mathf.Round((400 - worldCamera.y * WorldZoom) * scale) / scale);
         }
@@ -26,7 +27,7 @@ public sealed partial class StarfallPlusGame
         get
         {
             Rect safe = Screen.safeArea;
-            float scale = Mathf.Min(safe.width / DesignWidth, safe.height / DesignHeight);
+            float scale = SafeCanvasScale;
             float x = safe.x + (safe.width - DesignWidth * scale) * .5f;
             float y = Screen.height - safe.yMax + (safe.height - DesignHeight * scale) * .5f;
             return new Rect((-x / scale - WorldOrigin.x) / WorldZoom, (-y / scale - WorldOrigin.y) / WorldZoom,
