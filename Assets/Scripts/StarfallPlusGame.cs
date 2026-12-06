@@ -87,7 +87,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private static readonly Color PanelLight = Hex("26364e");
     private static readonly Color Cream = Hex("f4e8c9");
     private static readonly Color Cyan = Hex("68e4f0");
-    private static readonly Color Gold = Hex("ffca63");
+    private static readonly Color Gold = Hex("ff9348");
     private static readonly Color Ember = Hex("ff744c");
     private static readonly Color Mint = Hex("8de0a8");
 
@@ -519,7 +519,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     {
         ConsumeBotPointer();
         Rect safe = Screen.safeArea;
-        float scale = Mathf.Min(safe.width / DesignWidth, safe.height / DesignHeight);
+        float scale = SafeCanvasScale;
         float offsetX = safe.x + (safe.width - DesignWidth * scale) * .5f;
         float offsetY = Screen.height - safe.yMax + (safe.height - DesignHeight * scale) * .5f;
         Matrix4x4 previous = GUI.matrix;
@@ -659,8 +659,13 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
 
     private void DrawHud()
     {
-        UiRound(new Rect(0, 0, 1280, 98), UiPaper, 0);
-        Fill(0, 96, 1280, 2, UiLine);
+        // Floating bridge controls replace the full-width top strip.
+        UiRound(new Rect(156, 10, 176, 84), Hex("e1e8ed"), 14);
+        UiRound(new Rect(158, 8, 172, 82), UiPaper, 12);
+        UiRound(new Rect(336, 10, 392, 84), Hex("e1e8ed"), 14);
+        UiRound(new Rect(338, 8, 388, 82), UiPaper, 12);
+        Fill(158, 24, 4, 44, Ember);
+        Fill(338, 24, 4, 44, Ember);
         if (MenuButton("Home", MenuAction, Cyan)) OpenAcademyMenu(HubPage.Home);
         UiText((phase == Phase.Night || phase == Phase.Warning ? "Night " : "Day ") + night, new Rect(162, 13, 150, 36), 29, true);
         UiText(IsLessonExpedition ? "Mission · " + night + "/" + LessonNightCount : "Pilot level " + astronautLevel, new Rect(164, 53, 160, 28), 19, false, UiMuted);
@@ -669,7 +674,6 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         DrawClearMaterial(MaterialKind.Crystal, crystal, new Rect(993, 18, 263, 60));
         if (FieldControlsAvailable)
         {
-            UiRound(new Rect(0, 682, 1280, 118), UiPaper, 0); Fill(0, 682, 1280, 2, UiLine);
             bool day = phase == Phase.Day;
             if (day)
             {
@@ -678,9 +682,11 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
             }
             else
             {
-                UiCard(new Rect(690, 702, 566, 72), Mint);
-                UiText("Your blaster fires automatically", new Rect(714, 710, 520, 32), 23, true);
-                UiText(IsLessonExpedition ? "Move and use Blast when it is ready." : "Move, collect energy and use Blast when it is ready.", new Rect(714, 746, 520, 24), 18, false, UiMuted);
+                UiRound(new Rect(688, 704, 568, 70), Hex("dfe8ee"), 14);
+                UiRound(new Rect(690, 702, 564, 68), UiPaper, 12);
+                Fill(690, 716, 4, 38, Ember);
+                UiText("Your blaster fires automatically", new Rect(712, 708, 520, 30), 23, true);
+                UiText(IsLessonExpedition ? "Move and use Blast when it is ready." : "Move, collect energy and use Blast when it is ready.", new Rect(712, 740, 520, 24), 18, false, UiMuted);
             }
         }
         if (noticeTimer > 0 && !string.IsNullOrEmpty(notice) && !buildPanelOpen && phase != Phase.Quiz)

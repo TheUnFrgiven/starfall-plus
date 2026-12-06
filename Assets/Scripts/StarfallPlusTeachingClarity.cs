@@ -4,11 +4,11 @@ public sealed partial class StarfallPlusGame
 {
     private void TeachingBackdrop(string title, string subtitle)
     {
-        Fill(0, 0, 1280, 800, Hex("edf4ff"));
-        UiRound(new Rect(0, 0, 1280, 98), UiPaper, 0);
-        if (MenuButton("Back", new Rect(24, 20, 126, 58), Cyan)) LeaveTeaching();
-        UiText(title, new Rect(176, 13, 834, 40), 30, true);
-        UiText(subtitle, new Rect(178, 57, 834, 28), 20, false, UiMuted);
+        Fill(0, 0, 1280, 800, Hex("eaf0f4"));
+        if (MenuButton("Back", new Rect(24, 20, 126, 58), Ember)) LeaveTeaching();
+        Fill(174, 24, 5, 48, Ember);
+        UiText(title, new Rect(194, 13, 930, 40), 30, true);
+        UiText(subtitle, new Rect(196, 57, 930, 28), 20, false, UiMuted);
     }
 
     private void LeaveTeaching()
