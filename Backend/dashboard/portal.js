@@ -342,8 +342,17 @@ function toast(message, error = false) {
   const item = h('div', {class: 'toast' + (error ? ' error' : ''), role: error ? 'alert' : 'status'},
     icon(error ? 'alert' : 'check'), h('span', {text: message}),
     h('button', {type: 'button', 'aria-label': t('close'), on: {click: () => item.remove()}}, icon('x')));
-  $('toasts').append(item);
+  const box = $('toasts');
+  box.append(item);
+  // Messages live inside the open dialog, if any, so they stay visible and clickable above it.
+  placeToasts([...document.querySelectorAll('dialog[open]')].pop() || document.body);
   setTimeout(() => item.remove(), error ? 8000 : 4500);
+}
+function placeToasts(host) {
+  const box = $('toasts');
+  if (box.parentNode !== host) host.append(box);
+  // A popover reopened last sits on top of everything, including a modal dialog.
+  if (box.showPopover) { box.popover = 'manual'; if (box.matches(':popover-open')) box.hidePopover(); box.showPopover(); }
 }
 // Runs an action with a busy button and reports errors as a toast.
 async function busy(button, action) {
@@ -359,7 +368,7 @@ function modal({title, subtitle, body, actions = [], wide = false, dismissable =
   const dialog = h('dialog', {class: 'modal', 'aria-labelledby': 'modal-title'});
   if (wide) dialog.style.width = 'min(780px, calc(100vw - 24px))';
   const close = () => { dialog.close(); };
-  dialog.addEventListener('close', () => { dialog.remove(); onClose?.(); });
+  dialog.addEventListener('close', () => { if (dialog.contains($('toasts'))) placeToasts(document.body); dialog.remove(); onClose?.(); });
   if (!dismissable) dialog.addEventListener('cancel', e => e.preventDefault());
   const foot = h('div', {class: 'modal-foot'});
   for (const action of actions) {

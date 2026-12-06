@@ -169,7 +169,7 @@ dialog.modal{border:0;padding:0;border-radius:20px;background:var(--surface);col
 dialog.modal::backdrop{background:rgba(8,14,30,.55);backdrop-filter:blur(2px)}
 .modal-inner{display:flex;flex-direction:column;max-height:calc(100vh - 32px)}.modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 22px 10px}
 .modal-head p{margin-top:4px;font-size:.9rem}.modal-body{padding:8px 22px 18px;overflow-y:auto;display:grid;gap:14px}.modal-foot{display:flex;justify-content:flex-end;gap:10px;padding:14px 22px;border-top:1px solid var(--line);flex-wrap:wrap}
-#toasts{position:fixed;right:18px;bottom:18px;display:grid;gap:8px;z-index:100;max-width:min(420px,calc(100vw - 36px))}
+#toasts{position:fixed;inset:auto 18px 18px auto;margin:0;padding:0;border:0;background:none;overflow:visible;display:grid;gap:8px;z-index:100;max-width:min(420px,calc(100vw - 36px));pointer-events:none}.toast{pointer-events:auto}
 .toast{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--space);color:#fff;box-shadow:var(--shadow-lg);font-size:.92rem;animation:pop .2s ease-out}
 .toast.error{background:var(--bad)}.toast button{margin-left:auto;border:0;background:transparent;color:inherit;opacity:.8;padding:0 2px}
 @keyframes pop{from{transform:translateY(8px);opacity:0}}

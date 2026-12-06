@@ -573,3 +573,50 @@ test('real Postgres: date-range reports, wrong-answer evidence and parent invita
  await assert.rejects(call('mistake_log',ada,null,null));
  await assert.rejects(call('class_report',room,today.toISOString(),tomorrow.toISOString(),'UTC'));
 });
+
+test('real Postgres: a student login is linked when Auth adds app_metadata after the insert', async t => {
+ const db = await setup();
+ t.after(() => db.close());
+ const [teacher,late,sneaky,early] = [1,2,3,4].map(n => '00000000-0000-0000-0000-00000000070'+n);
+ const actor = async (id) => { await db.exec('reset role'); await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]); await db.exec('set role authenticated'); };
+ const call = async (name,...args) => (await db.query('select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') result',args)).rows[0].result;
+ const count = async (sql,params) => { await db.exec('reset role'); return (await db.query(sql,params)).rows[0].n; };
+ await db.query('insert into auth.users values($1,$2,now(),$3,$4)',[teacher,'t@example.test',JSON.stringify({username:'late_teacher',portal_account:true}),'{}']);
+ await actor(teacher);
+ const room = await call('create_class','Late class');
+ const [kid,other] = (await call('create_class_students',room,['Kid','Other'])).map(s => s.id);
+ // Hosted Auth inserts the user with only provider metadata, then writes starfall_learner.
+ await db.exec('reset role');
+ await db.query('insert into auth.users values($1,$2,now(),$3,$4)',[late,'late@students.starfall.invalid',JSON.stringify({username:'kid_late'}),JSON.stringify({provider:'email'})]);
+ assert.equal(await count('select count(*)::int n from public.learners where owner_id=$1',[late]),1);
+ // A marker in user_metadata, which the user can edit, never links a login.
+ await db.query('insert into auth.users values($1,$2,now(),$3,$4)',[sneaky,'s@example.test',JSON.stringify({username:'sneaky',starfall_learner:other}),'{}']);
+ await db.query("update auth.users set raw_user_meta_data=raw_user_meta_data||'{\"x\":1}' where id=$1",[sneaky]);
+ await db.query(`update auth.users set raw_app_meta_data=raw_app_meta_data||jsonb_build_object('starfall_learner',$2::text) where id=$1`,[late,kid]);
+ await actor(late);
+ const state = await call('account_state');
+ assert.equal(state.student,true);
+ assert.deepEqual(state.learners.map(l => l.id),[kid]);
+ assert.equal((await call('student_activities',kid)).activities.length,0);
+ assert.equal(await count('select count(*)::int n from public.learners where owner_id=$1',[late]),0);
+ assert.equal(await count('select count(*)::int n from private.student_logins where learner_id=$1',[other]),0);
+ await actor(sneaky);
+ assert.equal((await call('account_state')).student,false);
+ // A second login for the same learner, or a second marker on the same account, changes nothing.
+ await db.exec('reset role');
+ await db.query('insert into auth.users values($1,$2,now(),$3,$4)',[early,'e@students.starfall.invalid',JSON.stringify({username:'kid_twice'}),'{}']);
+ await db.query(`update auth.users set raw_app_meta_data=jsonb_build_object('starfall_learner',$2::text) where id=$1`,[early,kid]);
+ await db.query(`update auth.users set raw_app_meta_data=jsonb_build_object('starfall_learner',$2::text) where id=$1`,[late,other]);
+ assert.equal(await count('select count(*)::int n from private.student_logins where learner_id=$1',[kid]),1);
+ assert.equal(await count('select count(*)::int n from private.student_logins where account_id=$1',[late]),1);
+ assert.equal(await count('select count(*)::int n from private.student_logins where account_id=$1',[early]),0);
+ // An ordinary account with recorded play keeps its own profile if a marker ever appears.
+ const used = '00000000-0000-0000-0000-000000000705';
+ await db.query('insert into auth.users values($1,$2,now(),$3,$4)',[used,'u@example.test',JSON.stringify({username:'used_one'}),'{}']);
+ await actor(used);
+ const own = (await call('account_state')).learners[0].id;
+ await call('record_device_attempt','u'.repeat(32),own,JSON.stringify({Topic:0,Difficulty:0,Kind:'answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:5}));
+ await db.exec('reset role');
+ await db.query(`update auth.users set raw_app_meta_data=jsonb_build_object('starfall_learner',$2::text) where id=$1`,[used,other]);
+ assert.equal(await count('select count(*)::int n from public.learners where id=$1',[own]),1);
+});

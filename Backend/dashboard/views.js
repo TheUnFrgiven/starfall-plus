@@ -964,6 +964,8 @@ function openActivityModal({room, members, topic = 0, difficulty = 0, facts = []
     const clear = () => { right.removeAttribute('aria-invalid'); right.title = ''; };
     left.addEventListener('input', clear); right.addEventListener('input', clear); op.addEventListener('change', clear);
     const row = h('div', {class: 'q-row'}, h('span'), left, op, right, h('button', {type: 'button', class: 'btn ghost sm icon', 'aria-label': t('removeQuestion'), on: {click: () => { row.remove(); number(); }}}, icon('x')));
+    // The operation select is wrapped by the themed dropdown, so keep direct references instead of reading row.children.
+    row.fields = {left, op, right};
     rows.append(row); number();
   };
   addButton.addEventListener('click', () => { addRow(); rows.lastChild.children[1].focus(); });
@@ -980,7 +982,7 @@ function openActivityModal({room, members, topic = 0, difficulty = 0, facts = []
     if (!title.value.trim()) { title.focus(); throw Error(t('nameRequired')); }
     const questions = [];
     for (const row of rows.children) {
-      const [, left, op, right] = row.children;
+      const {left, op, right} = row.fields;
       const q = {left: Number(left.value), op: op.value, right: Number(right.value)};
       const problem = left.value === '' || right.value === '' ? t('qWholeNumbers') : questionProblem(q);
       if (problem) { right.setAttribute('aria-invalid', 'true'); right.title = problem; right.focus(); throw Error(t('questionN', {n: questions.length + 1}) + ': ' + problem); }
