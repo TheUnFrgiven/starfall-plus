@@ -4,15 +4,21 @@ Unity stays C#. Supabase provides PostgreSQL, authentication and a small TypeScr
 
 ## Current deployment
 
-The Starfall+ Supabase project in the Math Game organization was used. Its public/private schemas were empty before setup. Both SQL migrations were applied through its SQL Editor. The `accounts` Edge Function is deployed, with its own credential validation and a server-side rate limit; sensitive account changes validate the current authenticated user and reauthenticate for email/password changes.
+On 6 December 2026 the owner moved hosting to new accounts. The previous project in the Math Game organization and the `starfall-plus-dashboard` Vercel site belong to the old accounts and are no longer the target. Their accounts were not copied.
 
-Dashboard: https://starfall-plus-dashboard.vercel.app/
+- **Supabase:** project **Starfall+** in the **StarFall** organization (eu-central-1, Postgres 17). All six migrations through `20261206090000_reports_and_invites.sql` are recorded in its migration history, so later changes can use `supabase db push`. The `accounts` Edge Function matches this repository. Its redirect URL and allowed origins are set. Auth: email signup on, email confirmation required, site URL and allow list `https://starfall-plus.vercel.app/` and `starfallplus://auth`.
+- **Dashboard:** https://starfall-plus.vercel.app/ — the Vercel project `starfall-plus` is linked to this GitHub repository with production branch `main`. **Every push to `main` deploys the portal to production.** Build variables point it at the new Supabase project.
+- **Checked on 7 December 2026:** the live portal loads on desktop and phone; a wrong sign-in returns a clean error through the gateway; the gateway accepts the portal origin. No real account has used the new project yet.
 
-Live database verification: 11 game tables; RLS enabled on all; anonymous learner/statistics reads rejected; email lookup denied to player accounts and permitted only to the server gateway. The account endpoint, dashboard origin and callback configuration have also been checked. The unrelated older LVL database was not changed. The connector still points to that older account, so this project's setup was completed through the browser.
+**Still required:**
+- Custom SMTP. The new project uses Supabase's built-in mailer, which sends only to organization members and about two emails an hour, so real adults cannot confirm signups. The owner enters the SMTP credentials directly in Supabase.
+- A real signup, confirmation, class and student flow on the new project.
+- Resend for parent invitations (see below).
+- Google OAuth.
 
-**Still required for complete provider verification:** Google OAuth client configuration and native callback registration on exported mobile/desktop targets. Gmail custom SMTP is now configured: the owner entered and saved the app password directly in Supabase. Confirm-email remains enabled. The owner completed a real signup and delivered confirmation link; the authenticated parent dashboard was observed. Google sign-in remains unconfigured and unverified. The parental setup checkbox is an adult attestation; it is not an age/identity verification system or a substitute for a consent policy.
+The parental setup checkbox is an adult attestation. It is not an age or identity check, and it does not replace a consent policy.
 
-The database was bootstrapped through Dashboard SQL, not `db push`. Reconcile the two applied migration versions with Supabase migration history before the first CLI deployment; do not blindly rerun the initial CREATE statements on this live project.
+On Windows, run the Supabase CLI from `Backend` with `npx supabase …`. If `node_modules/.bin/supabase.cmd` points to Deno, run `npm rebuild supabase --ignore-scripts`.
 
 ## Account model
 
@@ -27,6 +33,8 @@ The classroom portal update adds separate student sign-ins and authored class ac
 The game also offers **Infinite** and five-question topic sessions and three-night topic missions. The fixed class activity is a separate staged number-pad activity, with no mid-run worked solutions or upgrade rewards.
 
 ### Update the hosted classroom backend
+
+These steps were written for the old project. The new project already has every migration and the current function. Keep them only as a reference for a database that was set up by hand.
 
 1. Open **Starfall+** in the **Math Game** Supabase organization and verify the project is active. Match its API hostname against the existing hosted portal before running migrations.
 2. Compare the deployed schema and migration history. The versions `20261117145349` and `20261117152919` were originally run in the SQL Editor. If their SQL is already present and their history entries are missing, mark those two versions as applied. The corrected legacy `public.allow_auth(text)` function uses the `auth_windows_pkey` constraint for its upsert.

@@ -1,6 +1,6 @@
 # Starfall+ project status
 
-Updated 6 December 2026. This is the current status record; dated reports in `history/` are historical evidence, not current deployment claims.
+Updated 7 December 2026. This is the current status record; dated reports in `history/` are historical evidence, not current deployment claims.
 
 ## Included
 
@@ -77,7 +77,8 @@ On 2 December 2026, the live Supabase Auth settings returned HTTP 200 again and 
 ## Teacher dashboard rollout
 
 - **Repository:** On 6 December 2026, `main` and `eren` both hold the teacher dashboard, quiet focus, class accounts, date ranges, wrong-answer evidence with likely-reason hints and parent invite emails, merged with the map visuals and scalable HUD commit. After the merge, the Unity baseline, learning/upgrade (21,000 questions and quiet focus) and Android checks passed in the Windows editor. The 10 PostgreSQL tests, the Deno gateway check, the portal build and GitHub's portal checks also passed.
-- **Hosted:** Not rolled out. The hosted Supabase project still runs the version before the classroom migration. The four migrations (`20261202083950` classroom, `20261204103000`, `20261205090000`, `20261206090000`), the updated `accounts` function and a new Vercel dashboard deploy are pending. The owner chose to wait. Vercel is not linked to GitHub, so pushing `main` does not change the live portal.
+- **Hosted (new accounts, 6–7 December 2026):** The owner moved hosting to a new Supabase organization (StarFall) and a new Vercel team. The new Supabase project has all six migrations and the current `accounts` function. The Vercel project `starfall-plus` builds `main` automatically and serves https://starfall-plus.vercel.app/ against it. The live portal loads on desktop and phone. A wrong sign-in is rejected cleanly through the gateway, and the gateway accepts the portal origin. The new project has no accounts yet. The local Unity online configuration now points to it.
+- **Blocking real users:** Custom SMTP is not set on the new project. Supabase's built-in mailer only reaches organization members, at about two emails an hour, so real adults cannot confirm a signup. A real signup → class → student → report flow on the new project remains to be verified.
 - **Parent emails:** Resend is not configured. The owner postponed it. A verified sending domain is needed to reach real parents. Until then, parent codes on paper still work.
 
 ## Windows desktop build
