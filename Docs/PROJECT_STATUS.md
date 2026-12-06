@@ -1,6 +1,12 @@
 # Starfall+ project status
 
-Updated 7 December 2026. This is the current status record; dated reports in `history/` are historical evidence, not current deployment claims.
+Updated 7 December 2026. The group account migration section below is current; older rollout notes on this page and dated reports in `history/` describe their own checkpoints.
+
+## Group account migration
+
+The StarFall group Supabase project `cajtxzmsprqrkspysdxk` has every repository migration through `20261207090000_link_student_logins.sql`, 16 RLS-protected game tables and the current `accounts` Edge Function. Gateway preflight from the new portal returns 204 with its origin; anonymous learner and portal reads return 401. Auth's site URL and redirect allow list point to the new portal and native callback. Supabase's security, performance and health checks show no warning or critical issue. This is a fresh database; old personal-account records were not moved.
+
+The StarFall Vercel project serves the current portal at https://starfall-plus.vercel.app/ and is connected to `TheUnFrgiven/starfall-plus`: every push to `main` is a production deploy. Custom SMTP through Gmail was set on 7 December 2026; a real adult signup received its confirmation email and signed in. The first real class run found two bugs, now fixed: teacher-made student logins were not linked on hosted Auth, and question sets could not be published from the portal. The rest of the real class, student and report flow is being verified. The owner's local Unity client configuration targets the new project. Prior hosted and device results below belong to the older personal deployment or earlier builds.
 
 ## Included
 
@@ -8,14 +14,14 @@ Unity/C# pixel-art game; direct movement, auto shooting, expanding night swarms;
 
 Fourteen maths topics, correct Make ten/Make twenty/Make zero targets, numerical examples, difficulty selection, animated worked examples followed by a new similar problem, independent/supported evidence, accuracy/help/time/recall statistics. No Quick practice or separate astronaut-tools category remains.
 
-Supabase account/learner/classroom/assignment/attempt/challenge storage and authorization; adult-managed username/email/password accounts and learner nicknames; private parent/teacher dashboard and opt-in class comparisons. Real signup, confirmation-email delivery and the authenticated parent dashboard were verified after the owner replaced the Gmail app password. No credentials or learner records are included in this repository.
+Supabase account/learner/classroom/assignment/attempt/challenge storage and authorization; adult-managed username/email/password accounts and learner nicknames; private parent/teacher dashboard and opt-in class comparisons. Real signup, confirmation-email delivery and the authenticated parent dashboard were verified on the older personal deployment. No credentials or learner records are included in this repository.
 
 ## Still open
 
-1. Configure Google OAuth and test native callback flows. Android now registers the allow-listed callback in its exported manifest; this does not establish a working Google sign-in flow.
-2. Verify the classroom update with real hosted accounts, including adult confirmation, student sign-in, teacher access and removal, activity publication and replay, and reports from regular saved builds. Preview intentionally does not upload gameplay events.
+1. Verify password recovery email on the new project, and enable email signup in each machine's ignored Unity client configuration where it is still off.
+2. Verify the classroom update on the new group deployment with real hosted accounts, including adult confirmation, student sign-in, teacher access and removal, activity publication and replay, and reports from regular saved builds. Preview intentionally does not upload gameplay events.
 3. Verify password recovery, account credential edits and nickname edits end to end.
-4. Deploy the committed clearer gateway email-error mapping. The previous browser deployment attempt failed; the original working account service remains deployed.
+4. Verify the clearer gateway email-error mapping with a real failed delivery after SMTP setup. The newer function is deployed on the group backend; the older personal deployment has not been changed.
 5. Verify the learner-specific attempt queue with device interruption and reconnect in the hosted setup. Full cross-device ship and cosmetic restore remains open.
 6. Decide whether to tie maths to actual resource budgets. Test sustained Infinite balance after the switch to individual Tower upgrades.
 7. Test the Android APK on real phones: touch, keyboard, layout, accounts, lifecycle and performance. Install/export iOS separately; iOS is still pending.
@@ -77,8 +83,7 @@ On 2 December 2026, the live Supabase Auth settings returned HTTP 200 again and 
 ## Teacher dashboard rollout
 
 - **Repository:** On 6 December 2026, `main` and `eren` both hold the teacher dashboard, quiet focus, class accounts, date ranges, wrong-answer evidence with likely-reason hints and parent invite emails, merged with the map visuals and scalable HUD commit. After the merge, the Unity baseline, learning/upgrade (21,000 questions and quiet focus) and Android checks passed in the Windows editor. The 10 PostgreSQL tests, the Deno gateway check, the portal build and GitHub's portal checks also passed.
-- **Hosted (new accounts, 6–7 December 2026):** The owner moved hosting to a new Supabase organization (StarFall) and a new Vercel team. The new Supabase project has all six migrations and the current `accounts` function. The Vercel project `starfall-plus` builds `main` automatically and serves https://starfall-plus.vercel.app/ against it. The live portal loads on desktop and phone. A wrong sign-in is rejected cleanly through the gateway, and the gateway accepts the portal origin. The new project has no accounts yet. The local Unity online configuration now points to it.
-- **Email:** On 7 December 2026 the owner set custom SMTP through Gmail on the new project (30 auth emails an hour). A real signup, confirmation, class, student and report flow on the new project remains to be verified.
+- **Hosted:** see *Group account migration* above.
 - **Parent emails:** Resend is not configured. The owner postponed it. A verified sending domain is needed to reach real parents. Until then, parent codes on paper still work.
 
 ## Windows desktop build

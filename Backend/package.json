@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
+    "test:hosted": "node scripts/smoke-hosted.mjs",
     "build:dashboard": "node scripts/build-dashboard.mjs",
     "preview:dashboard": "node scripts/serve-dashboard.mjs"
   },

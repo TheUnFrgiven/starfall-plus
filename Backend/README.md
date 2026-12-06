@@ -2,28 +2,22 @@
 
 Unity stays C#. Supabase provides PostgreSQL, authentication and a small TypeScript account gateway. The adult dashboard is static HTML/JavaScript, hosted separately from the database.
 
-## Current deployment
+## Current group deployment (7 December 2026)
 
-On 6 December 2026 the owner moved hosting to new accounts. The previous project in the Math Game organization and the `starfall-plus-dashboard` Vercel site belong to the old accounts and are no longer the target. Their accounts were not copied.
+On 6 December 2026 hosting moved to new group accounts. The older personal Supabase project and the `starfall-plus-dashboard` Vercel site stay separate and are no longer the target; their records were not copied, and prior signup and SMTP results further down refer to that older setup.
 
-- **Supabase:** project **Starfall+** in the **StarFall** organization (eu-central-1, Postgres 17). All six migrations through `20261206090000_reports_and_invites.sql` are recorded in its migration history, so later changes can use `supabase db push`. The `accounts` Edge Function matches this repository. Its redirect URL and allowed origins are set. Auth: email signup on, email confirmation required, site URL and allow list `https://starfall-plus.vercel.app/` and `starfallplus://auth`.
-- **Dashboard:** https://starfall-plus.vercel.app/ — the Vercel project `starfall-plus` is linked to this GitHub repository with production branch `main`. **Every push to `main` deploys the portal to production.** Build variables point it at the new Supabase project.
-- **Checked on 7 December 2026:** the live portal loads on desktop and phone; a wrong sign-in returns a clean error through the gateway; the gateway accepts the portal origin. No real account has used the new project yet.
+- **Supabase:** project `cajtxzmsprqrkspysdxk` (**Starfall+**, StarFall organization, eu-central-1, Postgres 17) at `https://cajtxzmsprqrkspysdxk.supabase.co`. Every checked-in migration is applied with its source version, through `20261207090000_link_student_logins.sql`, so later changes use `supabase db push`. The fresh database has 16 game tables with RLS enabled. The `accounts` Edge Function matches this repository and has `ALLOWED_ORIGINS` and `ACCOUNT_REDIRECT_URL` set for the new portal. Supabase security, performance and health checks reported no warning or critical issue.
+- **Auth:** email signup on and confirmation required; site URL and allow list `https://starfall-plus.vercel.app/` and `starfallplus://auth`. Custom SMTP through Gmail (an app password the owner entered in Supabase) was set on 7 December 2026, raising the auth email limit to 30 an hour. Supabase warns that a personal mailbox may land in spam; a transactional sender on the owner's domain (for example Resend) is the long-term choice.
+- **Dashboard:** https://starfall-plus.vercel.app/ — the Vercel project `starfall-plus` is linked to `TheUnFrgiven/starfall-plus` with production branch `main`, using the root `vercel.json` and the two public build variables saved in Vercel. **Every push to `main` deploys the portal to production.**
+- **Checked:** anonymous portal and learner reads return 401; the gateway preflight returns 204 with the portal origin; the live portal loads on desktop and phone. On 7 December 2026 a real adult signup received its confirmation email and signed in. The first real class run found that hosted Auth writes `app_metadata` after inserting a user, so teacher-made student logins were not linked; `20261207090000_link_student_logins.sql` fixes and repairs this.
 
-Custom SMTP through Gmail (an app password the owner entered in Supabase) was set on 7 December 2026, raising the auth email limit to 30 an hour. Supabase warns that a personal mailbox may land in spam; a transactional sender on the owner's domain (for example Resend) is the long-term choice.
-
-**Still required:**
-- A real signup, confirmation, class and student flow on the new project.
-- Resend for parent invitations (see below).
-- Google OAuth.
-
-The parental setup checkbox is an adult attestation. It is not an age or identity check, and it does not replace a consent policy.
+**Still required:** finishing the real class, student and report flow on the new project; Resend for parent invitations (see below); Google OAuth. The parental setup checkbox is an adult attestation, not an age or identity check, and it does not replace a consent policy.
 
 On Windows, run the Supabase CLI from `Backend` with `npx supabase …`. If `node_modules/.bin/supabase.cmd` points to Deno, run `npm rebuild supabase --ignore-scripts`.
 
 ## Account model
 
-The classroom portal update adds separate student sign-ins and authored class activities. It is implemented in this checkout. The hosted deployment described above is the previous version.
+The classroom portal update adds separate student sign-ins and authored class activities. It is implemented in this checkout and deployed to the fresh group backend; a real signed-in flow is still pending.
 
 1. An adult creates and confirms their own account in the Learning Portal. An adult can both manage student profiles and run classes.
 2. The teacher creates a class and gives its code to parents. A parent uses **Student access** to add a nickname, make a student sign-in and reset its password as needed. Students sign in to Unity with that username and password. A student login uses an internal Auth address, so the parent does not provide a child email.
@@ -79,6 +73,12 @@ npx deno@2.5.6 check --config deno.json supabase/functions/accounts/index.ts
 ```
 
 The tests execute real PostgreSQL via PGlite with a minimal Supabase Auth role fixture. They verify the classroom migration on a populated legacy database and check row isolation, parent-approved teacher access, access removal, student and adult separation, ordered question sets, activity grades and replay, private boards, challenge ownership, duplicate event handling, learning reports and rate limits. Hosted Auth, confirmation emails and provider setup require separate verification.
+
+## Check a new hosted deployment
+
+After deploying the migrations and account gateway, use an existing confirmed **adult test account** to run `npm run test:hosted -- --create-fixtures` from `Backend` (Node.js 22+). Supply `STARFALL_SUPABASE_URL`, `STARFALL_PUBLISHABLE_KEY`, `STARFALL_DASHBOARD_URL`, `STARFALL_TEST_EMAIL` and `STARFALL_TEST_PASSWORD` through the process environment or an ignored local environment file. Do not put credentials in command arguments, checked-in files or reports. `npm run test:hosted -- --help` lists the setup.
+
+The check verifies the portal's CORS origin, adult and student sign-in, anonymous and student access restrictions, a managed student, an assigned two-question activity, server grading, replay, duplicate-upload handling and the teacher's report. Each run leaves a uniquely named `SMOKE` class, student login and activity for inspection; it does not delete existing data or send email. Student credentials stay in memory and can be reset from the portal if needed. This is hosted API verification; separately verify the actual dashboard UI, confirmation-email delivery and a regular saved Unity build connected to the same project.
 
 ## Run the teacher portal locally
 
