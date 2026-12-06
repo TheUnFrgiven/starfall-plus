@@ -2,21 +2,19 @@
 
 Unity stays C#. Supabase provides PostgreSQL, authentication and a small TypeScript account gateway. The adult dashboard is static HTML/JavaScript, hosted separately from the database.
 
-## Current deployment
+## Current group deployment (7 December 2026)
 
-The Starfall+ Supabase project in the Math Game organization was used. Its public/private schemas were empty before setup. Both SQL migrations were applied through its SQL Editor. The `accounts` Edge Function is deployed, with its own credential validation and a server-side rate limit; sensitive account changes validate the current authenticated user and reauthenticate for email/password changes.
+The new StarFall Supabase organization has project `cajtxzmsprqrkspysdxk` at `https://cajtxzmsprqrkspysdxk.supabase.co`. All six checked-in migrations are applied with their source version numbers. The `accounts` Edge Function is active and has `ALLOWED_ORIGINS` and `ACCOUNT_REDIRECT_URL` set for the new portal. The fresh database has 16 game tables with RLS enabled and no learner records. Anonymous portal and learner reads return 401; the account gateway preflight returns 204 with the portal origin. Supabase security, performance and health checks report no warning or critical issues.
 
-Dashboard: https://starfall-plus-dashboard.vercel.app/
+The new StarFall Vercel project serves the portal at https://starfall-plus.vercel.app/ with the new project's public URL and publishable key. Supabase Auth's site URL is this portal, and its allow list contains the portal and `starfallplus://auth`. Email signup and confirmation are enabled, but custom SMTP is not configured in the new project. Adult signup, confirmation delivery and the full hosted class flow have not been verified there. The Vercel project is not yet linked to GitHub. Its repository build uses the root `vercel.json` and requires the two public build variables already saved in Vercel.
 
-Live database verification: 11 game tables; RLS enabled on all; anonymous learner/statistics reads rejected; email lookup denied to player accounts and permitted only to the server gateway. The account endpoint, dashboard origin and callback configuration have also been checked. The unrelated older LVL database was not changed. The connector still points to that older account, so this project's setup was completed through the browser.
+The ignored local `Assets/Resources/StarfallOnline.json` points Unity at the new project with `emailReady: false`. No Unity editor is installed on this Windows machine, so no regular connected game build has been produced or tested. The older personal Supabase and Vercel deployments remain separate; prior signup and SMTP results below refer to that older setup.
 
-**Still required for complete provider verification:** Google OAuth client configuration and native callback registration on exported mobile/desktop targets. Gmail custom SMTP is now configured: the owner entered and saved the app password directly in Supabase. Confirm-email remains enabled. The owner completed a real signup and delivered confirmation link; the authenticated parent dashboard was observed. Google sign-in remains unconfigured and unverified. The parental setup checkbox is an adult attestation; it is not an age/identity verification system or a substitute for a consent policy.
-
-The database was bootstrapped through Dashboard SQL, not `db push`. Reconcile the two applied migration versions with Supabase migration history before the first CLI deployment; do not blindly rerun the initial CREATE statements on this live project.
+Google OAuth and parent invitation email (Resend) are optional and unconfigured on the new project. The parental setup checkbox is an adult attestation, not an age or identity verification system.
 
 ## Account model
 
-The classroom portal update adds separate student sign-ins and authored class activities. It is implemented in this checkout. The hosted deployment described above is the previous version.
+The classroom portal update adds separate student sign-ins and authored class activities. It is implemented in this checkout and deployed to the fresh group backend; a real signed-in flow is still pending.
 
 1. An adult creates and confirms their own account in the Learning Portal. An adult can both manage student profiles and run classes.
 2. The teacher creates a class and gives its code to parents. A parent uses **Student access** to add a nickname, make a student sign-in and reset its password as needed. Students sign in to Unity with that username and password. A student login uses an internal Auth address, so the parent does not provide a child email.
@@ -70,6 +68,12 @@ npx deno@2.5.6 check --config deno.json supabase/functions/accounts/index.ts
 ```
 
 The tests execute real PostgreSQL via PGlite with a minimal Supabase Auth role fixture. They verify the classroom migration on a populated legacy database and check row isolation, parent-approved teacher access, access removal, student and adult separation, ordered question sets, activity grades and replay, private boards, challenge ownership, duplicate event handling, learning reports and rate limits. Hosted Auth, confirmation emails and provider setup require separate verification.
+
+## Check a new hosted deployment
+
+After deploying the migrations and account gateway, use an existing confirmed **adult test account** to run `npm run test:hosted -- --create-fixtures` from `Backend` (Node.js 22+). Supply `STARFALL_SUPABASE_URL`, `STARFALL_PUBLISHABLE_KEY`, `STARFALL_DASHBOARD_URL`, `STARFALL_TEST_EMAIL` and `STARFALL_TEST_PASSWORD` through the process environment or an ignored local environment file. Do not put credentials in command arguments, checked-in files or reports. `npm run test:hosted -- --help` lists the setup.
+
+The check verifies the portal's CORS origin, adult and student sign-in, anonymous and student access restrictions, a managed student, an assigned two-question activity, server grading, replay, duplicate-upload handling and the teacher's report. Each run leaves a uniquely named `SMOKE` class, student login and activity for inspection; it does not delete existing data or send email. Student credentials stay in memory and can be reset from the portal if needed. This is hosted API verification; separately verify the actual dashboard UI, confirmation-email delivery and a regular saved Unity build connected to the same project.
 
 ## Run the teacher portal locally
 
