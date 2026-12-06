@@ -6,7 +6,7 @@ Updated 7 December 2026. The migration section below is current; older rollout n
 
 The StarFall group Supabase project `cajtxzmsprqrkspysdxk` has all six repository migrations, 16 RLS-protected game tables and the active `accounts` Edge Function. Gateway preflight from the new portal returns 204 with its origin; anonymous learner and portal reads return 401. Auth's site URL and redirect allow list point to the new portal and native callback. Supabase's security, performance and health checks show no warning or critical issue. This is a fresh, empty database; old personal-account records were not moved.
 
-The StarFall Vercel project serves the current portal at https://starfall-plus.vercel.app/ with the new project's public configuration. GitHub auto-deployment is not connected yet. Custom SMTP is off in the new Supabase project; confirmation email delivery and real adult/student/classroom flows are not verified there. The ignored Unity client configuration targets the new project and keeps email signup unavailable until delivery is configured. The Windows Unity editor is absent, so no new connected desktop or mobile build has been tested. Prior hosted and device results below belong to the older personal deployment or earlier builds.
+The StarFall Vercel project serves the current portal at https://starfall-plus.vercel.app/ with the new project's public configuration. It is connected to `TheUnFrgiven/starfall-plus`; a production build from connected `main` succeeded. Custom SMTP is off in the new Supabase project; confirmation email delivery and real adult/student/classroom flows are not verified there. The ignored Unity client configuration targets the new project and keeps email signup unavailable until delivery is configured. The Windows Unity editor is absent, so no new connected desktop or mobile build has been tested. Prior hosted and device results below belong to the older personal deployment or earlier builds.
 
 ## Included
 
@@ -21,7 +21,7 @@ Supabase account/learner/classroom/assignment/attempt/challenge storage and auth
 1. Configure and verify custom SMTP on the new Supabase project, then enable email signup in the ignored Unity client configuration. Verify adult confirmation and recovery email delivery.
 2. Verify the classroom update on the new group deployment with real hosted accounts, including adult confirmation, student sign-in, teacher access and removal, activity publication and replay, and reports from regular saved builds. Preview intentionally does not upload gameplay events.
 3. Verify password recovery, account credential edits and nickname edits end to end.
-4. Link the group Vercel project to the intended GitHub repository/account for automatic builds. The clearer gateway email-error mapping is deployed on the new backend; the older personal deployment has not been changed.
+4. Verify the clearer gateway email-error mapping with a real failed delivery after SMTP setup. The newer function is deployed on the group backend; the older personal deployment has not been changed.
 5. Verify the learner-specific attempt queue with device interruption and reconnect in the hosted setup. Full cross-device ship and cosmetic restore remains open.
 6. Decide whether to tie maths to actual resource budgets. Test sustained Infinite balance after the switch to individual Tower upgrades.
 7. Test the Android APK on real phones: touch, keyboard, layout, accounts, lifecycle and performance. Install/export iOS separately; iOS is still pending.
