@@ -1,6 +1,6 @@
 # Starfall+ project status
 
-Updated 2 December 2026. This is the current status record; dated reports in `history/` are historical evidence, not current deployment claims.
+Updated 6 December 2026. This is the current status record; dated reports in `history/` are historical evidence, not current deployment claims.
 
 ## Included
 
@@ -73,3 +73,15 @@ The classroom update is implemented locally. The portal has separate views for p
 - **Hosted:** The classroom migration, updated gateway, dashboard and matching connected builds have not been released. The hosted confirmation, student Auth provisioning and production data flow remain to be verified.
 
 On 2 December 2026, the live Supabase Auth settings returned HTTP 200 again and the account gateway preflight returned HTTP 204. The legacy dashboard RPC still required authentication as expected. The classroom portal RPC returned HTTP 404, confirming the classroom schema was not available on the live backend. The Vercel production portal was still serving its legacy static deployment.
+
+## Teacher dashboard rollout
+
+- **Repository:** On 6 December 2026, `main` and `eren` both hold the teacher dashboard, quiet focus, class accounts, date ranges, wrong-answer evidence with likely-reason hints and parent invite emails, merged with the map visuals and scalable HUD commit. After the merge, the Unity baseline, learning/upgrade (21,000 questions and quiet focus) and Android checks passed in the Windows editor. The 10 PostgreSQL tests, the Deno gateway check, the portal build and GitHub's portal checks also passed.
+- **Hosted:** Not rolled out. The hosted Supabase project still runs the version before the classroom migration. The four migrations (`20261202083950` classroom, `20261204103000`, `20261205090000`, `20261206090000`), the updated `accounts` function and a new Vercel dashboard deploy are pending. The owner chose to wait. Vercel is not linked to GitHub, so pushing `main` does not change the live portal.
+- **Parent emails:** Resend is not configured. The owner postponed it. A verified sending domain is needed to reach real parents. Until then, parent codes on paper still work.
+
+## Windows desktop build
+
+- **Windows 11 x64:** Unity 6000.6.7f1 built the normal player locally at `Build/Windows/StarfallPlus.exe`. The first build supported local play. The current build includes the ignored public client configuration with email registration enabled. It opened a responsive Starfall+ window and initialized Direct3D 12 and input. Desktop form interaction and gameplay remain pending.
+- **Unity fixtures:** The product identity, scene, save-migration and 21,000-question learning checks passed in the Windows editor.
+- **Hosted and mobile:** Live Auth reported that email registration was enabled. The account gateway returned HTTP 400 for an incomplete signup request. Completing a new signup and confirmation from this Windows player remains pending. Mobile verification and the classroom rollout remain at the states recorded above.

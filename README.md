@@ -34,10 +34,13 @@ The normal build saves progress and can upload signed-in learning events. Previe
 # Substitute your Unity executable path if needed.
 Unity -batchmode -nographics -quit -projectPath . -executeMethod StarfallPlusBuild.BuildMac -logFile build-mac.log
 Unity -batchmode -nographics -quit -projectPath . -executeMethod StarfallPlusBuild.BuildPreview -logFile build-preview.log
+Unity -batchmode -nographics -quit -buildTarget Win64 -projectPath . -executeMethod StarfallPlusBuild.BuildWindows -logFile build-windows.log
 Unity -batchmode -nographics -quit -buildTarget Android -projectPath . -executeMethod StarfallPlusBuild.BuildAndroid -logFile build-android.log
 ```
 
-Outputs: `Build/StarfallPlus.app` and `Build/StarfallPlusPreview.app`. Display names are **Starfall+** and **Starfall+ Preview**. The normal desktop app identifier is `com.starfallplus.game`; Preview uses `com.starfallplus.preview`.
+macOS outputs are `Build/StarfallPlus.app` and `Build/StarfallPlusPreview.app`. Display names are **Starfall+** and **Starfall+ Preview**. The normal desktop app identifier is `com.starfallplus.game`; Preview uses `com.starfallplus.preview`.
+
+On 64-bit Windows, open `Build/Windows/StarfallPlus.exe` to play. Keep the executable and the rest of the generated `Build/Windows` folder together. The game saves local progress and supports guest play without the online configuration.
 
 Android requires this editor's Android Build Support, SDK/NDK Tools and OpenJDK. Its normal saved-game output is `Build/Android/StarfallPlus-android-0.1.1.apk`, an installable universal ARMv7/ARM64 APK with package `com.starfallplus.game`. Send it through WhatsApp as a document/file. See the phone-testing guide for requirements and device checks; the desktop Preview is separate.
 

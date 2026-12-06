@@ -11,12 +11,17 @@ internal static class StarfallPlusBuild
 {
     public static void BuildMac()
     {
-        Build(false);
+        BuildDesktop(BuildTarget.StandaloneOSX, "Build/StarfallPlus.app");
     }
 
     public static void BuildPreview()
     {
-        Build(true);
+        BuildDesktop(BuildTarget.StandaloneOSX, "Build/StarfallPlusPreview.app", preview: true);
+    }
+
+    public static void BuildWindows()
+    {
+        BuildDesktop(BuildTarget.StandaloneWindows64, "Build/Windows/StarfallPlus.exe");
     }
 
     internal static void ConfigureAndroidPlayer()
@@ -93,32 +98,52 @@ internal static class StarfallPlusBuild
         catch (Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
     }
 
-    private static void Build(bool preview)
+    private static void BuildDesktop(BuildTarget target, string output, bool preview = false)
     {
-        PixelArtTextureSettings.RefreshArtwork();
-        string output = preview ? "Build/StarfallPlusPreview.app" : "Build/StarfallPlus.app";
-        Directory.CreateDirectory("Build");
-        string originalIdentifier = PlayerSettings.GetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Standalone);
+        string originalProduct = PlayerSettings.productName;
+        string originalCompany = PlayerSettings.companyName;
+        string originalIdentifier = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Standalone);
         FullScreenMode originalScreenMode = PlayerSettings.fullScreenMode;
         bool originalBackground = PlayerSettings.runInBackground;
-        if (preview) { PlayerSettings.fullScreenMode = FullScreenMode.Windowed; PlayerSettings.runInBackground = true; }
-        PlayerSettings.productName = preview ? "Starfall+ Preview" : "Starfall+";
-        if (preview) PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Standalone, "com.starfallplus.preview");
-        PlayerSettings.companyName = "StarfallPlus";
-        var options = new BuildPlayerOptions
+        int exitCode = 1;
+        try
         {
-            scenes = new[] { "Assets/Scenes/StarfallPlus.unity" },
-            locationPathName = output,
-            target = BuildTarget.StandaloneOSX,
-            options = BuildOptions.None
-        };
-        BuildReport report = BuildPipeline.BuildPlayer(options);
-        PlayerSettings.productName = "Starfall+";
-        PlayerSettings.fullScreenMode = originalScreenMode;
-        PlayerSettings.runInBackground = originalBackground;
-        PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Standalone, originalIdentifier);
-        Debug.Log("StarfallPlus build result: " + report.summary.result + " (" + report.summary.totalSize + " bytes)");
-        EditorApplication.Exit(report.summary.result == BuildResult.Succeeded ? 0 : 1);
+            if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, target))
+                throw new InvalidOperationException("Install Unity Build Support for " + target + ".");
+
+            PixelArtTextureSettings.RefreshArtwork();
+            Directory.CreateDirectory(Path.GetDirectoryName(output));
+            if (preview)
+            {
+                PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+                PlayerSettings.runInBackground = true;
+                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.starfallplus.preview");
+            }
+            PlayerSettings.productName = preview ? "Starfall+ Preview" : "Starfall+";
+            PlayerSettings.companyName = "StarfallPlus";
+            BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { "Assets/Scenes/StarfallPlus.unity" },
+                locationPathName = output,
+                target = target,
+                options = BuildOptions.None
+            });
+            Debug.Log("Starfall+ " + target + " build: " + report.summary.result + " (" + report.summary.totalSize + " bytes)");
+            exitCode = report.summary.result == BuildResult.Succeeded ? 0 : 1;
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e);
+        }
+        finally
+        {
+            PlayerSettings.productName = originalProduct;
+            PlayerSettings.companyName = originalCompany;
+            PlayerSettings.fullScreenMode = originalScreenMode;
+            PlayerSettings.runInBackground = originalBackground;
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, originalIdentifier);
+        }
+        EditorApplication.Exit(exitCode);
     }
 }
 #endif
