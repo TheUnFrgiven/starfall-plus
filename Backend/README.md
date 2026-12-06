@@ -10,8 +10,9 @@ On 6 December 2026 the owner moved hosting to new accounts. The previous project
 - **Dashboard:** https://starfall-plus.vercel.app/ — the Vercel project `starfall-plus` is linked to this GitHub repository with production branch `main`. **Every push to `main` deploys the portal to production.** Build variables point it at the new Supabase project.
 - **Checked on 7 December 2026:** the live portal loads on desktop and phone; a wrong sign-in returns a clean error through the gateway; the gateway accepts the portal origin. No real account has used the new project yet.
 
+Custom SMTP through Gmail (an app password the owner entered in Supabase) was set on 7 December 2026, raising the auth email limit to 30 an hour. Supabase warns that a personal mailbox may land in spam; a transactional sender on the owner's domain (for example Resend) is the long-term choice.
+
 **Still required:**
-- Custom SMTP. The new project uses Supabase's built-in mailer, which sends only to organization members and about two emails an hour, so real adults cannot confirm signups. The owner enters the SMTP credentials directly in Supabase.
 - A real signup, confirmation, class and student flow on the new project.
 - Resend for parent invitations (see below).
 - Google OAuth.
