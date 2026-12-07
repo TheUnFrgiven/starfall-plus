@@ -39,11 +39,10 @@ These steps were written for the old project. The new project already has every 
 
 ### Parent invitation emails
 
-Teachers can email a parent a link to take over a teacher-made account. Only the parent's address is collected. The `accounts` function sends these emails through Resend and needs three secrets:
+Teachers can email a parent a link to take over a teacher-made account. Only the parent's address is collected. The `accounts` function sends these emails in one of two ways, plus `PORTAL_URL`, the dashboard address the link opens:
 
-- `RESEND_API_KEY`: an API key from the owner's Resend account.
-- `INVITE_FROM`: a sender on a domain verified in Resend, for example `Starfall+ <davet@your-domain>`.
-- `PORTAL_URL`: the dashboard address the link opens.
+- **Gmail or another mailbox (free, no domain):** `SMTP_USER` (the full mailbox address) and `SMTP_PASS` (for Gmail, an app password). `SMTP_HOST` and `SMTP_PORT` default to `smtp.gmail.com` and `465` (implicit TLS). The sender is `Starfall+ <SMTP_USER>` unless `INVITE_FROM` gives another name; for Gmail its address must be that mailbox. A personal Gmail sends about 500 emails a day, and some may land in spam.
+- **Resend:** `RESEND_API_KEY` and `INVITE_FROM`, a sender on a domain verified in Resend, for example `Starfall+ <davet@your-domain>`. When both are set, Resend is used.
 
 Set them with `npx supabase secrets set` or in the project's Edge Function settings, and never commit them; `supabase/functions/.env.example` lists the names. Without them, the portal says parent emails are off and parent codes on paper keep working. The database allows 3 invitations per student and 200 per teacher a day. Resend's free plan has its own daily limit. Send a real invitation to a test address and follow it through signup before relying on it.
 

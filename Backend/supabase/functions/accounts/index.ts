@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 import { signupFailure } from "./account-errors.mjs";
 import { inviteEmail } from "./invite-email.mjs";
+import { sendSmtp } from "./smtp-mail.mjs";
 
 const url = Deno.env.get("SUPABASE_URL")!;
 const key = Object.values(JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}") as Record<string,string>)[0] ?? Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -11,6 +12,10 @@ const origins = new Set([new URL(url).origin, ...(Deno.env.get("ALLOWED_ORIGINS"
 const resendKey = Deno.env.get("RESEND_API_KEY") ?? "";
 const inviteFrom = Deno.env.get("INVITE_FROM") ?? "";
 const portalUrl = Deno.env.get("PORTAL_URL") ?? "";
+// Parent invitations go through Resend when its key is set, otherwise through a mailbox over SMTP (e.g. Gmail).
+const smtp = { host: Deno.env.get("SMTP_HOST") || "smtp.gmail.com", port: Number(Deno.env.get("SMTP_PORT") || 465),
+  user: Deno.env.get("SMTP_USER") ?? "", pass: Deno.env.get("SMTP_PASS") ?? "" };
+const inviteMail = resendKey && inviteFrom ? "resend" : smtp.user && smtp.pass ? "smtp" : "";
 const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
 
 Deno.serve(async (request) => {
@@ -100,7 +105,7 @@ Deno.serve(async (request) => {
       const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i,"") ?? "";
       const {data: caller, error: callerError} = await auth.auth.getUser(token);
       if (callerError || !caller.user) return reply(401,{error:"Sign in to the portal first"});
-      if (!resendKey || !inviteFrom || !portalUrl) return reply(503,{error:"Parent emails are not set up yet. Print or copy the parent codes instead."});
+      if (!inviteMail || !portalUrl) return reply(503,{error:"Parent emails are not set up yet. Print or copy the parent codes instead."});
       const items = Array.isArray(body.items) ? body.items : [];
       if (items.length < 1 || items.length > 60 || items.some((x: {learner?: unknown}) => !/^[\da-f-]{36}$/i.test(String(x?.learner ?? ""))))
         return reply(400,{error:"Send 1 to 60 invitations at a time"});
@@ -112,11 +117,19 @@ Deno.serve(async (request) => {
       const sent: string[] = [], failed: string[] = [];
       if (ready.length) {
         const emails = ready.map(r => { const mail = inviteEmail({nickname:r.nickname,teacher:r.teacher,room:r.room,code:r.code,portal:portalUrl,lang:body.lang});
-          return {from:inviteFrom,to:[r.email],subject:mail.subject,html:mail.html,text:mail.text}; });
-        try {
-          const response = await fetch("https://api.resend.com/emails/batch",{method:"POST",headers:{Authorization:`Bearer ${resendKey}`,"Content-Type":"application/json"},body:JSON.stringify(emails)});
-          (response.ok ? sent : failed).push(...ready.map(r => r.invite!));
-        } catch { failed.push(...ready.map(r => r.invite!)); }
+          return {to:r.email!,subject:mail.subject,html:mail.html,text:mail.text}; });
+        if (inviteMail === "resend") {
+          try {
+            const response = await fetch("https://api.resend.com/emails/batch",{method:"POST",headers:{Authorization:`Bearer ${resendKey}`,"Content-Type":"application/json"},
+              body:JSON.stringify(emails.map(m => ({from:inviteFrom,to:[m.to],subject:m.subject,html:m.html,text:m.text})))});
+            (response.ok ? sent : failed).push(...ready.map(r => r.invite!));
+          } catch { failed.push(...ready.map(r => r.invite!)); }
+        } else {
+          try {
+            const results = await sendSmtp({...smtp,from:inviteFrom || `Starfall+ <${smtp.user}>`,messages:emails,connect:(o: {hostname: string, port: number}) => Deno.connectTls(o)});
+            ready.forEach((r, i) => (results[i] ? sent : failed).push(r.invite!));
+          } catch { failed.push(...ready.map(r => r.invite!)); }
+        }
         await admin.rpc("parent_invites_mark",{adult:caller.user.id,sent,failed});
       }
       return reply(200,{results:rows.map(r => ({learner:r.learner,status:r.error ? r.error : sent.includes(r.invite!) ? "sent" : "failed"}))});
