@@ -109,7 +109,10 @@ function renderAuth(mode = authMode) {
     .map(([value, iconName, label, hint]) => h('button', {type: 'button', class: 'choice', 'aria-pressed': String(signupRole === value), on: {click: () => { signupRole = value; drawRoles(); }}}, icon(iconName), h('strong', {text: label}), h('small', {text: hint}))));
   drawRoles();
   const submit = h('button', {type: 'submit', class: 'btn primary', text: signup ? t('createAccount') : recover ? t('sendResetLink') : reset ? t('savePassword') : t('signIn')});
-  const invited = pendingClaim() && !reset ? h('div', {class: 'note gold'}, icon('mail'), h('span', {text: signup ? t('inviteBannerSignup') : t('inviteBannerLogin')})) : null;
+  // An invited parent may already have an account, so the banner offers the other way in right away.
+  const switchMode = signup || mode === 'login' ? h('button', {type: 'button', class: 'linklike', text: signup ? t('haveAccountSignIn') : t('noAccountCreate'),
+    on: {click: () => renderAuth(signup ? 'login' : 'signup')}}) : null;
+  const invited = pendingClaim() && !reset ? h('div', {class: 'note gold'}, icon('mail'), h('span', null, signup ? t('inviteBannerSignup') : t('inviteBannerLogin'), switchMode ? ' ' : null, switchMode)) : null;
   const form = h('form', {class: 'form', novalidate: false},
     reset ? null : field(signup ? t('username') : t('usernameOrEmail'), login, signup ? t('usernameRule') : null),
     signup ? field(t('adultEmail'), email) : null,
@@ -119,10 +122,12 @@ function renderAuth(mode = authMode) {
     submit);
   form.addEventListener('submit', e => { e.preventDefault(); busy(submit, () => authSubmit(mode, login.value.trim(), email.value.trim(), password)); });
   const links = h('div', {class: 'auth-links'},
-    reset ? null : h('button', {type: 'button', class: 'btn ghost', text: mode === 'login' ? t('createAccountLink') : t('backToSignIn'), on: {click: () => renderAuth(mode === 'login' ? 'signup' : 'login')}}),
+    reset ? null : h('button', {type: 'button', class: 'btn ghost', text: mode === 'login' ? t('createAccountLink') : signup ? t('haveAccountSignIn') : t('backToSignIn'), on: {click: () => renderAuth(mode === 'login' ? 'signup' : 'login')}}),
     mode === 'login' ? h('button', {type: 'button', class: 'btn ghost', text: t('forgotPassword'), on: {click: () => renderAuth('recover')}}) : null);
-  const google = mode === 'login' && googleAvailable ? [h('div', {class: 'divider', text: t('or')}),
-    h('button', {type: 'button', class: 'btn secondary', on: {click: e => busy(e.currentTarget, googleSignIn)}}, icon('globe'), t('continueGoogle'))] : null;
+  // Google both creates and signs in to an account, so it leads the signup page and follows the sign-in form.
+  const googleButton = () => h('button', {type: 'button', class: 'btn secondary', on: {click: e => busy(e.currentTarget, googleSignIn)}}, icon('globe'), t('continueGoogle'));
+  const googleFirst = signup && googleAvailable ? [googleButton(), h('div', {class: 'divider', text: t('orWithEmail')})] : null;
+  const google = mode === 'login' && googleAvailable ? [h('div', {class: 'divider', text: t('or')}), googleButton()] : null;
   $('root').replaceChildren(h('div', {class: 'auth'}, h('div', {class: 'auth-shell'},
     h('section', {class: 'auth-art stars'}, h('div', {class: 'brand'}, h('img', {class: 'pixel', src: botArt, alt: ''}), h('span', null, 'Starfall', h('span', {class: 'plus', text: '+'}), h('small', {text: t('portalName')}))),
       h('h1', {text: t('authHeadline')}), h('p', {text: t('authLead')}),
@@ -134,7 +139,7 @@ function renderAuth(mode = authMode) {
         h('button', {type: 'button', class: 'btn ghost sm icon', 'aria-label': t('theme'), on: {click: () => { setTheme(isDark() ? 'light' : 'dark'); renderAuth(); }}}, icon(isDark() ? 'sun' : 'moon'))),
       h('div', null, h('h2', {text: signup ? t('createYourAccount') : recover ? t('resetYourPassword') : reset ? t('chooseNewPassword') : t('welcomeBack')}),
         h('p', {text: signup ? t('signupLead') : recover ? t('recoverLead') : reset ? t('passwordRule') : t('loginLead')})),
-      invited, form, google, links,
+      invited, googleFirst, form, google, links,
       h('a', {class: 'auth-privacy', href: 'privacy.html' + (lang === 'en' ? '#en' : ''), text: t('privacyPolicy')})))));
   (reset ? password : login).focus();
 }

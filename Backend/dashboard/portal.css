@@ -145,7 +145,8 @@ tr.clickable{cursor:pointer}tr.clickable:hover td{background:var(--surface-2)}td
 .empty{padding:26px;text-align:center;border:1px dashed var(--line-strong);border-radius:14px;color:var(--muted);background:var(--surface-2);display:grid;gap:10px;justify-items:center}
 .empty img{width:72px;height:72px}.empty h3{color:var(--ink)}.empty.small{padding:16px;font-size:.92rem}
 .note{display:flex;gap:10px;padding:12px 14px;border-radius:12px;background:var(--primary-soft);color:var(--ink);font-size:.9rem;line-height:1.5}.note svg{color:var(--primary);margin-top:2px}
-.note.gold{background:var(--gold-soft)}.note.gold svg{color:var(--warn)}
+.note.gold{background:var(--gold-soft)}
+.linklike{all:unset;cursor:pointer;color:var(--primary);font-weight:700;text-decoration:underline;text-underline-offset:2px}.linklike:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:4px}.note.gold svg{color:var(--warn)}
 .skeleton{display:grid;gap:12px}.skeleton i{display:block;height:84px;border-radius:14px;background:linear-gradient(90deg,var(--surface-2),var(--line),var(--surface-2));background-size:200% 100%;animation:shine 1.3s infinite}
 @keyframes shine{to{background-position:-200% 0}}
 details.fold{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}details.fold summary{cursor:pointer;font-weight:700;color:var(--primary);font-size:.9rem}
