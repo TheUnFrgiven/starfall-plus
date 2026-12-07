@@ -52,6 +52,7 @@ For a new checkout, copy `Assets/Resources/StarfallOnline.example.txt` to the ig
 Unity -batchmode -nographics -quit -projectPath . -executeMethod StarfallPlusBaselineChecks.Run -logFile baseline-checks.log
 Unity -batchmode -nographics -quit -projectPath . -executeMethod StarfallPlusLearningUpgradeChecks.Run -logFile learning-checks.log
 Unity -batchmode -nographics -quit -projectPath . -executeMethod StarfallPlusAndroidChecks.Run -logFile android-checks.log
+Unity -batchmode -nographics -quit -projectPath . -executeMethod StarfallPlusDesktopAuthChecks.Run -logFile desktop-auth-checks.log
 cd Backend
 npm ci --ignore-scripts
 npm test

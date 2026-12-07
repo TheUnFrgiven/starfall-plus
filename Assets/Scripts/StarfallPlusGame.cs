@@ -188,6 +188,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private void OnDestroy()
     {
         Application.deepLinkActivated -= ReceiveAccountLink;
+        StopLoopbackRedirect();
         foreach (Texture2D variant in liveryTextures.Values) Destroy(variant);
         foreach (Texture2D portrait in menuPortraits.Values) Destroy(portrait);
         foreach (Texture2D icon in pixelIcons.Values) Destroy(icon);

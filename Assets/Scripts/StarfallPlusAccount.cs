@@ -51,6 +51,7 @@ public sealed partial class StarfallPlusGame
 
     private void UpdateCloudAccount()
     {
+        PollLoopbackRedirect();
         if (accountToken.Length > 0 && !SignedIn && !refreshingSession && !signingOut)
         {
             ClearAccountSession();
@@ -162,8 +163,22 @@ public sealed partial class StarfallPlusGame
         byte[] bytes = new byte[32]; using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(bytes);
         oauthVerifier = Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         string challenge; using (var sha = SHA256.Create()) challenge = Convert.ToBase64String(sha.ComputeHash(Encoding.ASCII.GetBytes(oauthVerifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        Application.OpenURL(online.url.TrimEnd('/') + "/auth/v1/authorize?provider=google&redirect_to=" + Uri.EscapeDataString(online.redirect) + "&code_challenge=" + challenge + "&code_challenge_method=s256&scope=openid%20email%20profile");
-        accountNote = "Finish the parent's Google sign-in in your browser.";
+        string redirect = online.redirect;
+        if (UsesLoopbackSignIn && (redirect = StartLoopbackRedirect()) == null)
+        {
+            oauthVerifier = "";
+            accountNote = "Google sign-in could not start on this computer. Use a username and password instead.";
+            return;
+        }
+        Application.OpenURL(online.url.TrimEnd('/') + "/auth/v1/authorize?provider=google&redirect_to=" + Uri.EscapeDataString(redirect) + "&code_challenge=" + challenge + "&code_challenge_method=s256&scope=openid%20email%20profile");
+        accountNote = "Finish the parent's Google sign-in in your browser, then come back here.";
+    }
+    private void ExchangeGoogleCode(string code)
+    {
+        if (oauthVerifier.Length == 0) return;
+        string verifier = oauthVerifier; oauthVerifier = "";
+        accountNote = "Connecting…";
+        StartCoroutine(OnlineRequest("/auth/v1/token?grant_type=pkce", Body("auth_code", code, "code_verifier", verifier), text => AcceptSession(JsonUtility.FromJson<StarfallSession>(text)), authenticated:false));
     }
     private void ReceiveAccountLink(string link)
     {
@@ -171,8 +186,7 @@ public sealed partial class StarfallPlusGame
         foreach (string part in actual.Query.TrimStart('?').Split('&'))
         {
             string[] pieces = part.Split(new[] { '=' }, 2); if (pieces.Length != 2 || pieces[0] != "code") continue;
-            string verifier = oauthVerifier; oauthVerifier = "";
-            StartCoroutine(OnlineRequest("/auth/v1/token?grant_type=pkce", Body("auth_code", Uri.UnescapeDataString(pieces[1]), "code_verifier", verifier), text => AcceptSession(JsonUtility.FromJson<StarfallSession>(text)), authenticated:false));
+            ExchangeGoogleCode(Uri.UnescapeDataString(pieces[1]));
         }
     }
     private void SaveNickname()
