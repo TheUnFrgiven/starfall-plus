@@ -166,6 +166,22 @@ test('real Postgres: student logins, class activities, replay and private report
  await record(7,{...answer,Kind:'help'});
  await record(8,{...answer,Kind:'answer',Independent:true,InputMode:'choices',At:'2020-01-01T10:00:00.0000000Z'});
  await record(9,{...answer,Kind:'answer',Independent:true,InputMode:'choices'});
+ // The server grades question-set answers: a right one is independent, a wrong one never is.
+ // 24 ÷ 6 = 4, so the earlier answers of 5 were wrong even though the client said Correct.
+ await record(10,{...answer,Session:'c'.repeat(32),Value:4,Correct:false,Independent:false});
+ await record(11,{...answer,Session:'d'.repeat(32),Value:5,Correct:true,Independent:true});
+ await db.exec('reset role');
+ const id = n => String(n).padStart(32,'0');
+ const stored = async n => (await db.query('select event from public.device_attempts where id=$1',[id(n)])).rows[0].event;
+ assert.deepEqual([(await stored(10)).Correct,(await stored(10)).Independent],[true,true]);
+ assert.deepEqual([(await stored(11)).Correct,(await stored(11)).Independent],[false,false]);
+ // Answers saved before the server set this are repaired by the migration (it can run again safely).
+ await db.query(`update public.device_attempts set event=event||'{"Independent":false}' where id=$1`,[id(10)]);
+ await db.query(`update public.device_attempts set event=event||'{"Independent":true}' where id=$1`,[id(11)]);
+ await applyMigration(db,'20261207100000_question_set_answers_independent.sql');
+ assert.equal((await stored(10)).Independent,true);
+ assert.equal((await stored(11)).Independent,false);
+ await db.query('delete from public.device_attempts where id = any($1)',[[id(10),id(11)]]);
  await actor(teacher);
  const report = await call('learning_report',learner,30);
  assert.equal(report.correct,1);

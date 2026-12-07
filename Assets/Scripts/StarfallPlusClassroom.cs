@@ -90,7 +90,8 @@ public sealed partial class StarfallPlusGame
         bool correct = value == item.Answer;
         QueueCloudAttempt(new StarfallAttempt {
             Kind = "activity_answer", Activity = currentActivity.id, Session = activityRunId, Stage = activityStage,
-            Mode = "activity", Topic = item.Topic, Fact = item.Equation, FirstTry = true, Correct = correct, Value = value,
+            // Question sets give one try with no hint or worked example, so every right answer is independent.
+            Mode = "activity", Topic = item.Topic, Fact = item.Equation, FirstTry = true, Correct = correct, Independent = correct, Value = value,
             InputMode = "keypad", Seconds = Mathf.Clamp(Time.unscaledTime - activityQuestionStarted, 0, 3600)
         });
         if (correct) activityCorrect++;
