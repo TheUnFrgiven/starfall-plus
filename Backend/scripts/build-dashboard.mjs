@@ -43,4 +43,6 @@ await mkdir(new URL('../dashboard/dist/',import.meta.url),{recursive:true});
 const outName = process.env.STARFALL_DASHBOARD_FILE?.trim() || 'index.html';
 if (!/^[a-z0-9-]+\.html$/.test(outName)) throw Error('STARFALL_DASHBOARD_FILE must be a plain .html file name.');
 await writeFile(new URL('../dashboard/dist/'+outName,import.meta.url),html);
+// The privacy policy is a plain page that Google's sign-in settings link to.
+await writeFile(new URL('../dashboard/dist/privacy.html',import.meta.url),await read('../dashboard/privacy.html'));
 console.log(local ? 'Dashboard built for local preview.' : 'Dashboard built in dashboard/dist.');

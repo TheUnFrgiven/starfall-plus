@@ -185,6 +185,7 @@ dialog.modal::backdrop{background:rgba(8,14,30,.55);backdrop-filter:blur(2px)}
 .auth-art .orbit img{width:132px;height:132px;z-index:1;filter:drop-shadow(0 8px 14px rgba(0,0,0,.4))}
 .auth-card{padding:38px 40px;display:flex;flex-direction:column;gap:18px}.auth-tools{display:flex;justify-content:flex-end;gap:6px}
 .auth-links{display:flex;gap:4px;flex-wrap:wrap;justify-content:space-between}
+.auth-privacy{align-self:center;font-size:.85rem;color:var(--muted)}
 .divider{display:flex;align-items:center;gap:10px;color:var(--faint);font-size:.82rem}.divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--line)}
 
 /* Teacher-created accounts */

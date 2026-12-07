@@ -35,7 +35,7 @@ const STRINGS = {
   adultEmail: ['Your email', 'E-posta adresiniz'], password: ['Password', 'Şifre'], newPassword: ['New password', 'Yeni şifre'], passwordRule: ['At least 12 characters.', 'En az 12 karakter.'],
   iAmA: ['I am a…', 'Ben bir…'], attest: ['I am a parent, guardian or teacher.', 'Veliyim, vasiyim veya öğretmenim.'],
   signIn: ['Sign in', 'Giriş yap'], createAccount: ['Create account', 'Hesap oluştur'], sendResetLink: ['Send reset link', 'Sıfırlama bağlantısı gönder'], savePassword: ['Save password', 'Şifreyi kaydet'],
-  createAccountLink: ['Create an account', 'Hesap oluştur'], backToSignIn: ['Back to sign in', 'Girişe dön'], forgotPassword: ['Forgot password?', 'Şifremi unuttum'], continueGoogle: ['Continue with Google', 'Google ile devam et'],
+  createAccountLink: ['Create an account', 'Hesap oluştur'], backToSignIn: ['Back to sign in', 'Girişe dön'], forgotPassword: ['Forgot password?', 'Şifremi unuttum'], continueGoogle: ['Continue with Google', 'Google ile devam et'], privacyPolicy: ['Privacy policy', 'Gizlilik politikası'],
   checkEmail: ['Check your email to confirm the account, then sign in.', 'Hesabı onaylamak için e-postanızı kontrol edin, sonra giriş yapın.'],
   resetSent: ['If this account exists, a recovery email has been sent.', 'Bu hesap varsa bir sıfırlama e-postası gönderildi.'],
   passwordUpdated: ['Password updated. Sign in with your new password.', 'Şifre güncellendi. Yeni şifrenizle giriş yapın.'],

@@ -219,6 +219,10 @@ createServer(async (req, res) => {
       res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'});
       return res.end(await readFile(new URL(`../dashboard/dist/fixture-${port}.html`, import.meta.url)));
     }
+    if (req.method === 'GET' && url.pathname === '/privacy.html') {
+      res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'});
+      return res.end(await readFile(new URL('../dashboard/privacy.html', import.meta.url)));
+    }
     if (url.pathname === '/auth/v1/settings') return json(res, 200, {external: {google: false}});
     if (url.pathname === '/favicon.ico') return json(res, 204);
     if (req.method === 'GET' && url.pathname === '/outbox') {

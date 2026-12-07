@@ -134,7 +134,8 @@ function renderAuth(mode = authMode) {
         h('button', {type: 'button', class: 'btn ghost sm icon', 'aria-label': t('theme'), on: {click: () => { setTheme(isDark() ? 'light' : 'dark'); renderAuth(); }}}, icon(isDark() ? 'sun' : 'moon'))),
       h('div', null, h('h2', {text: signup ? t('createYourAccount') : recover ? t('resetYourPassword') : reset ? t('chooseNewPassword') : t('welcomeBack')}),
         h('p', {text: signup ? t('signupLead') : recover ? t('recoverLead') : reset ? t('passwordRule') : t('loginLead')})),
-      invited, form, google, links))));
+      invited, form, google, links,
+      h('a', {class: 'auth-privacy', href: 'privacy.html' + (lang === 'en' ? '#en' : ''), text: t('privacyPolicy')})))));
   (reset ? password : login).focus();
 }
 async function authSubmit(mode, login, email, passwordInput) {
