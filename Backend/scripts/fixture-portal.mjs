@@ -237,9 +237,9 @@ createServer(async (req, res) => {
       if (body.action === 'login') {
         const handle = String(body.username || body.email || '').toLowerCase().replace(/@example\.test$/, '');
         const row = (await db.query('select id from public.accounts where username=$1', [handle])).rows[0];
-        return row ? json(res, 200, {session: token(row.id)}) : json(res, 400, {error: 'Check the username and password'});
+        return row ? json(res, 200, {session: token(row.id)}) : json(res, 400, {error: 'Could not sign in. Check the details and confirmation email.'});
       }
-      if (body.action === 'signup') { await adult(String(body.username).toLowerCase(), body.role); return json(res, 200, {message: 'Fixture account created. Sign in.'}); }
+      if (body.action === 'signup') { await adult(String(body.username).toLowerCase(), body.role); return json(res, 200, {session: null, message: "Check the parent's email to confirm the account, then sign in."}); }
       if (body.action === 'student_login' || body.action === 'remove_student' || body.action === 'invite_parents') {
         const actor = sessions.get(String(req.headers.authorization || '').replace(/^Bearer /, ''));
         if (!actor) return json(res, 401, {error: 'Sign in to the portal first'});

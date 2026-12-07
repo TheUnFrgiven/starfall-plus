@@ -247,7 +247,32 @@ async function request(path, body, {method = 'POST', authenticated = true} = {})
   return payload;
 }
 const rpc = (name, body = {}) => request('/rest/v1/rpc/' + name, body);
-const gateway = (body, authenticated = false) => request('/functions/v1/accounts', body, {authenticated});
+// The account gateway answers in English for the game too; the portal shows those messages in its own language.
+const GATEWAY_TEXT = {
+  "Could not sign in. Check the details and confirmation email.": 'gwSignInFailed', 'Username is unavailable': 'gwUsernameTaken',
+  'Use a parent email, a 3–24 character username and a password of at least 12 characters': 'gwSignupDetails',
+  'Please wait a minute and try again': 'gwWaitMinute', 'Please try again later': 'gwTryLater',
+  "We could not send the confirmation email. The game's email service needs attention. Please try again after it is fixed.": 'gwEmailFailed',
+  'Too many account or email requests. Please wait a few minutes before trying again.': 'gwTooMany',
+  'The account service is temporarily unavailable. Please try again later.': 'gwUnavailable',
+  'Account could not be created. Check the details or sign in instead.': 'gwSignupFailed',
+  'Could not create the login. Try a different username or password.': 'gwLoginCreateFailed',
+  'Use 3 to 24 letters, numbers or underscores for the username': 'gwUsernameRule', 'Use a password of 12 to 128 characters': 'gwPasswordRule',
+  'Could not reset the password. Choose a different password and try again.': 'gwResetFailed',
+  'Current password required. Google-only accounts can use password recovery.': 'gwCurrentPassword',
+  'Username saved. Email or password could not be changed; try again.': 'gwPartlySaved',
+  'The student was removed, but their game sign-in could not be deleted. Try again later.': 'gwStudentRemovedLoginLeft',
+  'Parent emails are not set up yet. Print or copy the parent codes instead.': 'gwInvitesOff',
+  'Only the adult who manages this profile can change its student login': 'gwNotManager',
+  'Student sign-in setup is unavailable. Try again later.': 'gwStudentSetupDown',
+  'Sign in first': 'errSignInAgain', 'Sign in to the portal first': 'errSignInAgain', 'Could not complete this request': 'errGeneric',
+  'Student password updated': 'gwStudentPasswordUpdated', 'Student login created': 'gwStudentLoginCreated', 'Student account deleted': 'gwStudentDeleted',
+  'Account updated. Confirm any email change in the confirmation emails.': 'gwAccountUpdated',
+  "Check the parent's email to confirm the account, then sign in.": 'checkEmail', 'If this account exists, a recovery email has been sent.': 'resetSent'};
+const gatewayText = message => GATEWAY_TEXT[message] ? t(GATEWAY_TEXT[message]) : message;
+const gateway = (body, authenticated = false) => request('/functions/v1/accounts', body, {authenticated}).then(
+  result => (typeof result?.message === 'string' ? {...result, message: gatewayText(result.message)} : result),
+  error => { const local = Error(gatewayText(error.message)); local.status = error.status; throw local; });
 function setSession(result) {
   session = {...result, refreshAt: Date.now() + Math.max(0, Number(result.expires_in || 3600) - 60) * 1000};
   try { sessionStorage.setItem('starfall.refresh', session.refresh_token || ''); } catch { /* Memory session only. */ }
