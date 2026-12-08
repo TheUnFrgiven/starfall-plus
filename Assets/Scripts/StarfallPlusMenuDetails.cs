@@ -23,7 +23,7 @@ public sealed partial class StarfallPlusGame
 
     private void DrawPolishedSettings()
     {
-        HubHeading("Settings", "Choose your nickname, sound and answer style.");
+        HubHeading("Settings", "Choose your nickname, controls, sound and answer style.");
         if (MenuButton("Account", new Rect(1000, 172, 200, 52), Cyan)) NavigateHub(HubPage.Account);
         UiCard(new Rect(334, 240, 866, 100), Cyan);
         UiText("Nickname", new Rect(358, 252, 190, 35), 25, true);
@@ -41,15 +41,22 @@ public sealed partial class StarfallPlusGame
         learningProfile.CadetName = GUI.TextField(name, learningProfile.CadetName, 20, input);
         GUI.skin.settings.selectionColor = oldSelection; GUI.skin.settings.cursorColor = oldCursor;
         if (finishName) { GUIUtility.keyboardControl = 0; GUI.FocusControl(""); menuNameEditing = false; SaveMenuPreferences(); }
-        UiCard(new Rect(334, 362, 424, 306), Cyan);
+        UiCard(new Rect(334, 362, 424, 330), Cyan);
         UiText("Play your way", new Rect(358, 375, 376, 34), 26, true);
-        UiText("Calmer motion", new Rect(358, 429, 232, 32), 23, true);
-        UiText("Quieter effects", new Rect(358, 467, 232, 32), 20, false, UiMuted);
-        if (MenuButton(reducedMotion ? "On" : "Off", new Rect(616, 435, 118, 58), Cyan, true, reducedMotion))
+        UiText("Calmer motion", new Rect(358, 421, 232, 32), 23, true);
+        UiText("Quieter effects", new Rect(358, 457, 232, 28), 19, false, UiMuted);
+        if (MenuButton(reducedMotion ? "On" : "Off", new Rect(616, 425, 118, 54), Cyan, true, reducedMotion))
         { reducedMotion = !reducedMotion; learningProfile.ReducedMotion = reducedMotion; SaveLearningProfile(); }
-        UiText("Your answers", new Rect(358, 539, 240, 32), 23, true);
-        UiText("Choose what helps you", new Rect(358, 581, 190, 57), 20, false, UiMuted);
-        if (MenuButton(learningProfile.TypedAnswers ? "Number pad" : "Choices", new Rect(562, 567, 172, 60), Cyan))
+        UiText("Blaster aim", new Rect(358, 496, 232, 32), 23, true);
+        UiText(pilotJournal.ManualAim
+            ? Application.isMobilePlatform ? "Right stick to aim and fire" : "Mouse to aim · hold click to fire"
+            : Application.isMobilePlatform ? "Auto-fire · right stick overrides" : "Automatically tracks enemies",
+            new Rect(358, 531, 242, 40), 18, false, UiMuted);
+        if (MenuButton(pilotJournal.ManualAim ? "Manual" : "Auto", new Rect(616, 497, 118, 54), Cyan, true, pilotJournal.ManualAim))
+        { pilotJournal.ManualAim = !pilotJournal.ManualAim; SavePilotJournal(); }
+        UiText("Your answers", new Rect(358, 574, 240, 32), 23, true);
+        UiText("Choose what helps you", new Rect(358, 610, 190, 40), 18, false, UiMuted);
+        if (MenuButton(learningProfile.TypedAnswers ? "Number pad" : "Choices", new Rect(562, 584, 172, 54), Cyan))
         { learningProfile.TypedAnswers = !learningProfile.TypedAnswers; SaveLearningProfile(); }
         UiCard(new Rect(778, 362, 422, 306), Gold);
         UiText("Music & sound", new Rect(802, 375, 374, 34), 26, true);

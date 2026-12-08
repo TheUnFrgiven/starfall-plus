@@ -4,6 +4,8 @@ using UnityEngine;
 public sealed partial class StarfallPlusGame
 {
     private readonly List<Meteor>[] swarmGrid = new List<Meteor>[64 * 48];
+    private readonly Vector2[] edgeEnemyDirections = new Vector2[12];
+    private readonly int[] edgeEnemyCounts = new int[12];
     private readonly float[] turretAngles = new float[4];
     private readonly int[] turretBarrels = new int[4];
     private Texture2D turretMountTexture, turretHeadTexture;
@@ -60,7 +62,8 @@ public sealed partial class StarfallPlusGame
         {
             float angle = opening ? i * 2.399963f : packAngle + UnityEngine.Random.Range(-.2f, .2f);
             float ring = UnityEngine.Random.Range(.83f, 1.06f) * (IsLessonExpedition ? .6f + (night - 1) * .12f : 1f);
-            Vector2 position = corePosition + new Vector2(Mathf.Cos(angle) * 2500 * ring, Mathf.Sin(angle) * 1560 * ring);
+            // Keep every wave beyond the full ship footprint, including its long bridge stubs.
+            Vector2 position = corePosition + new Vector2(Mathf.Cos(angle) * 3700 * ring, Mathf.Sin(angle) * 2850 * ring);
             int element = (enemiesSpawned / 8) % 4;
             int armorRoll = UnityEngine.Random.Range(0, 100);
             int hp = armorRoll < 80 ? 1 : armorRoll < 97 ? 3 : 6;
@@ -68,13 +71,15 @@ public sealed partial class StarfallPlusGame
             if (role == 1) hp = 1;
             if (role == 2) hp = 6;
             bool commander = night % 3 == 0 && enemiesSpawned == enemyCountToSpawn - 1;
-            float radius = hp == 1 ? UnityEngine.Random.Range(8, 12) : hp == 3 ? 15 : 21;
+            float radius = hp == 1 ? UnityEngine.Random.Range(16, 22) : hp == 3 ? 25 : 32;
             Color[] colors = { Hex("ff926b"), Hex("91e4ff"), Hex("bc91ff"), Hex("ffe38c") };
+            float colorSpeed = element == 1 ? 1.42f : element == 2 ? .82f : element == 3 ? 1.14f : 1f;
+            float speedClass = commander ? .65f : role == 1 ? 1.55f : role == 2 ? .8f : colorSpeed;
             int health = commander ? Mathf.CeilToInt((45 + night * 12) * EnemyHealthScale(night)) : Mathf.Max(1, Mathf.RoundToInt(hp * EnemyHealthScale(night)));
             meteors.Add(new Meteor {
                 Id = ++nextMeteorId, Position = position, Hp = health, MaxHp = health, Commander = commander, Role = role,
                 Element = commander ? 3 : role == 1 ? 1 : role == 2 ? 2 : element,
-                Radius = commander ? 35 : radius, Speed = 1.75f * (UnityEngine.Random.Range(15f, 21f) + Mathf.Min(35, night * 2)) * (commander ? .65f : role == 1 ? 1.6f : role == 2 ? .8f : 1),
+                Radius = commander ? 50 : radius, Speed = 1.75f * (UnityEngine.Random.Range(15f, 21f) + Mathf.Min(35, night * 2)) * speedClass,
                 Angle = UnityEngine.Random.Range(0, 360), Spin = UnityEngine.Random.Range(-55, 55),
                 CoreDamage = commander ? 20 + night : (hp == 1 ? 1 : hp == 3 ? 2 : 4) + Mathf.Min(20, night / 10),
                 Tint = commander ? Gold : role == 1 ? Cyan : role == 2 ? Hex("bd9bff") : colors[element]
@@ -193,11 +198,72 @@ public sealed partial class StarfallPlusGame
 
     private Meteor FindPilotTarget()
     {
-        foreach (Meteor enemy in meteors)
-            if (enemy.Id == pilotTargetId && enemy.Alive && (enemy.Position - pilotPosition).sqrMagnitude < 600 * 600) return enemy;
-        Meteor next = FindTarget(pilotPosition, 600);
+        // Re-evaluate each frame: the pilot always tracks the closest live enemy in range.
+        Meteor next = FindTarget(PilotGunPivot, 600);
         pilotTargetId = next == null ? 0 : next.Id;
         return next;
+    }
+    private Vector2 MouseWorldPosition()
+    {
+        Vector2 hud = GameHudPoint(Input.mousePosition);
+        float sideInset = (GameHudWidth - DesignWidth) * .5f;
+        Vector2 designPoint = new Vector2(hud.x - sideInset, hud.y);
+        return (designPoint - WorldOrigin) / WorldZoom;
+    }
+    private void DrawManualAimReticle()
+    {
+        if (!pilotJournal.ManualAim || Application.isMobilePlatform || phase != Phase.Night || pauseOpen || menuOpen) return;
+        Vector2 at = MouseWorldPosition();
+        Color color = Hex("ff9a68");
+        Fill(at.x - 15, at.y - 1, 30, 2, color);
+        Fill(at.x - 1, at.y - 15, 2, 30, color);
+        Fill(at.x - 3, at.y - 3, 6, 6, Hex("fff4d8"));
+    }
+    private void DrawEnemyEdgeIndicators()
+    {
+        if (phase != Phase.Night && phase != Phase.Warning) return;
+        System.Array.Clear(edgeEnemyDirections, 0, edgeEnemyDirections.Length);
+        System.Array.Clear(edgeEnemyCounts, 0, edgeEnemyCounts.Length);
+        float sideInset = (GameHudWidth - DesignWidth) * .5f;
+        Vector2 center = new Vector2(GameHudWidth * .5f, DesignHeight * .5f);
+        foreach (Meteor enemy in meteors)
+        {
+            if (!enemy.Alive || WorldViewport.Contains(enemy.Position)) continue;
+            Vector2 target = WorldToScreen(enemy.Position) + new Vector2(sideInset, 0);
+            Vector2 direction = target - center;
+            if (direction.sqrMagnitude < .01f) continue;
+            float angle = Mathf.Atan2(direction.y, direction.x);
+            int bin = Mathf.Clamp(Mathf.FloorToInt((angle + Mathf.PI) * (edgeEnemyCounts.Length / (2 * Mathf.PI))), 0, edgeEnemyCounts.Length - 1);
+            edgeEnemyDirections[bin] += direction.normalized;
+            edgeEnemyCounts[bin]++;
+        }
+        float left = 22, right = GameHudWidth - 22, top = 104, bottom = DesignHeight - 30;
+        for (int i = 0; i < edgeEnemyCounts.Length; i++)
+        {
+            if (edgeEnemyCounts[i] == 0) continue;
+            Vector2 direction = edgeEnemyDirections[i].normalized;
+            float tx = Mathf.Abs(direction.x) < .001f ? float.PositiveInfinity
+                : (direction.x > 0 ? right - center.x : left - center.x) / direction.x;
+            float ty = Mathf.Abs(direction.y) < .001f ? float.PositiveInfinity
+                : (direction.y > 0 ? bottom - center.y : top - center.y) / direction.y;
+            Vector2 at = center + direction * Mathf.Min(tx, ty);
+            Matrix4x4 previous = GUI.matrix;
+            GUI.matrix = LocalRotation(previous, AimAngle(direction), at);
+            Color rim = Hex("7d2633"), marker = Hex("f04452");
+            Fill(at.x - 9, at.y - 5, 10, 10, rim);
+            Fill(at.x + 1, at.y - 8, 3, 16, marker);
+            Fill(at.x + 4, at.y - 6, 3, 12, marker);
+            Fill(at.x + 7, at.y - 3, 4, 6, marker);
+            Fill(at.x - 6, at.y - 2, 4, 4, Hex("fff0e8"));
+            GUI.matrix = previous;
+            if (edgeEnemyCounts[i] > 1)
+            {
+                Vector2 countAt = at - direction * 18;
+                Fill(countAt.x - 12, countAt.y - 7, 24, 14, rim);
+                TextCentered(edgeEnemyCounts[i].ToString(), countAt.x - 12, countAt.y - 7, 24, 14,
+                    new GUIStyle(smallStyle) { fontSize = 10, alignment = TextAnchor.MiddleCenter, normal = { textColor = Color.white } });
+            }
+        }
     }
     private float TurretRecoil(int index) => Mathf.Clamp01(turretMuzzleFlash[index] / .12f) * 6;
     private Vector2 TurretPivot(int index) => turretPads[index] + new Vector2(0, -10);
@@ -212,27 +278,35 @@ public sealed partial class StarfallPlusGame
     private void FirePilotWeapon(float dt)
     {
         fireTimer -= dt;
-        Meteor target = FindPilotTarget();
-        if (target == null) return;
-        Vector2 intercept = target.Position + target.Velocity * (Vector2.Distance(target.Position, PilotGunPivot) / 900);
-        float wanted = AimAngle(intercept - PilotGunPivot);
+        bool mobileAimActive = Application.isMobilePlatform && touchAim.sqrMagnitude > .025f;
+        bool manual = pilotJournal.ManualAim || mobileAimActive;
+        Meteor target = manual ? null : FindPilotTarget();
+        if (!manual && target == null) return;
+        if (manual) pilotTargetId = 0;
+        if (manual && Application.isMobilePlatform && !mobileAimActive) return;
+        Vector2 intercept = manual && Application.isMobilePlatform ? PilotMuzzle + touchAim.normalized * 800
+            : manual ? MouseWorldPosition()
+            : target.Position + target.Velocity * (Vector2.Distance(target.Position, PilotMuzzle) / 1050);
+        float wanted = AimAngle(intercept - PilotMuzzle);
         AimPilot(wanted, dt);
         // Recompute from the new hand anchor after a body-pose change.
-        wanted = AimAngle(target.Position + target.Velocity * (Vector2.Distance(target.Position, PilotGunPivot) / 900) - PilotGunPivot);
+        if (manual && Application.isMobilePlatform) intercept = PilotMuzzle + touchAim.normalized * 800;
+        else if (!manual) intercept = target.Position + target.Velocity * (Vector2.Distance(target.Position, PilotMuzzle) / 1050);
+        wanted = AimAngle(intercept - PilotMuzzle);
         AimPilot(wanted, dt);
-        if (fireTimer > 0 || Mathf.Abs(Mathf.DeltaAngle(pilotAimAngle, wanted)) > 9) return;
+        if (fireTimer > 0 || (manual && !Application.isMobilePlatform && !Input.GetMouseButton(0))
+            || Mathf.Abs(Mathf.DeltaAngle(pilotAimAngle, wanted)) > 7) return;
         if (bolts.Count >= 240) return;
-        pilotMuzzleFlash = .026f;
+        pilotMuzzleFlash = .095f;
         PlayShotSound(.32f);
         pilotWeaponKick = Mathf.Min(2.8f, pilotWeaponKick + 1.7f);
-        for (int stream = 0; stream < RifleStreams && bolts.Count < 240; stream++)
-        {
-            Vector2 shotDirection = AimDirection(pilotAimAngle + (stream - (RifleStreams - 1) * .5f) * 7);
-            bolts.Add(new Bolt { Position = PilotMuzzle, Direction = shotDirection, Speed = 900, Damage = RifleDamage,
-                Color = rifleLevels >= 8 ? Gold : LearnerAccent, Life = 1.1f, Pierces = Mathf.Min(24, 3 + rifleLevels / 2 + astronautLevel / 5),
-                SplashRadius = rifleLevels >= 8 ? Mathf.Min(65, 22 + rifleLevels) : 0 });
-        }
-        fireTimer = Mathf.Max(.035f, .1f / (1 + rifleLevels * .1f + astronautLevel * .018f));
+        // One crisp, straight pulse carries the same combined rifle power as the old spread volley.
+        Vector2 shotDirection = (intercept - PilotMuzzle).normalized;
+        bolts.Add(new Bolt { Position = PilotMuzzle, Direction = shotDirection, Speed = 1050, Damage = RifleDamage * RifleStreams,
+            Color = rifleLevels >= 8 ? Gold : LearnerAccent, Life = 1.35f, HitRadius = 8,
+            Pierces = Mathf.Min(24, 3 + rifleLevels / 2 + astronautLevel / 5),
+            SplashRadius = rifleLevels >= 8 ? Mathf.Min(65, 22 + rifleLevels) : 0 });
+        fireTimer = Mathf.Max(.05f, .13f / (1 + rifleLevels * .1f + astronautLevel * .018f));
     }
 
     private void FireTurretWeapons(float dt)
@@ -273,7 +347,8 @@ public sealed partial class StarfallPlusGame
             foreach (Meteor enemy in meteors)
             {
                 if (!enemy.Alive || bolt.HitIds.Contains(enemy.Id)) continue;
-                if (DistanceToSegmentSq(enemy.Position, previous, bolt.Position) > (enemy.Radius + 3) * (enemy.Radius + 3)) continue;
+                float hitRadius = enemy.Radius + bolt.HitRadius;
+                if (DistanceToSegmentSq(enemy.Position, previous, bolt.Position) > hitRadius * hitRadius) continue;
                 bolt.HitIds.Add(enemy.Id);
                 DamageMeteor(enemy, Mathf.CeilToInt(bolt.Damage), bolt.Color);
                 if (bolt.SplashRadius > 0)
@@ -299,6 +374,7 @@ public sealed partial class StarfallPlusGame
         EarnCombatExperience(meteor);
         score += 2 + night;
         SpawnBurst(meteor.Position, meteor.Tint, meteor.MaxHp > 1 ? 6 : 3);
+        PlayEnemyDeathSound();
     }
 
     private void UpdateWeaponEffects(float dt)
@@ -317,21 +393,31 @@ public sealed partial class StarfallPlusGame
         {
             if (!enemy.Alive) continue;
             int element = enemy.Element;
-            DrawRotatedSprite(elementalArt[element], elementalUv[element], enemy.Position, enemy.Radius * 2.6f, enemy.Angle, Color.white);
-            if (enemy.Flash > 0) PixelSpark(enemy.Position, enemy.Radius * .8f, Hex("fff7d7"));
-            if (enemy.MaxHp >= 6)
-                ProgressBar(enemy.Position.x - 16, enemy.Position.y - 29, 32, 4, enemy.Hp / (float)enemy.MaxHp, enemy.Tint);
+            float size = enemy.Radius * 3.05f;
+            DrawRotatedSprite(elementalArt[element], elementalUv[element], enemy.Position, size, enemy.Angle, Color.white);
+            // Pixel rim and bright center make each enemy readable over both deck and space.
+            PixelSpark(enemy.Position + new Vector2(0, enemy.Radius * .6f), enemy.Radius * .45f, enemy.Tint);
+            if (enemy.Flash > 0) PixelSpark(enemy.Position, enemy.Radius, Hex("fff7d7"));
+            float healthWidth = enemy.Commander ? 108 : Mathf.Clamp(enemy.Radius * 2.25f, 44, 66);
+            float healthHeight = enemy.Commander ? 12 : 9;
+            float healthY = enemy.Position.y - enemy.Radius * 1.55f - healthHeight - 4;
+            Fill(enemy.Position.x - healthWidth * .5f - 2, healthY - 2, healthWidth + 4, healthHeight + 4, Hex("381b24"));
+            ProgressBar(enemy.Position.x - healthWidth * .5f, healthY, healthWidth, healthHeight,
+                enemy.Hp / (float)enemy.MaxHp, Hex("f04452"));
             if (enemy.Commander)
             {
-                TextCentered("BIG METEOR", enemy.Position.x - 73, enemy.Position.y - 65, 146, 25, new GUIStyle(smallStyle) { normal = { textColor = Gold }, fontStyle = FontStyle.Bold });
-                ProgressBar(enemy.Position.x - 45, enemy.Position.y - 39, 90, 7, enemy.Hp / (float)enemy.MaxHp, Gold);
+                TextCentered("BIG METEOR", enemy.Position.x - 73, healthY - 25, 146, 20, new GUIStyle(smallStyle) { normal = { textColor = Hex("ffb5a6") }, fontStyle = FontStyle.Bold });
             }
             else if (enemy.Role == 1) DrawBeam(enemy.Position - enemy.Velocity.normalized * 20, enemy.Position - enemy.Velocity.normalized * 9, 2, Cyan);
         }
         foreach (Bolt bolt in bolts)
         {
-            DrawBeam(bolt.Position - bolt.Direction * Mathf.Min(20, bolt.Travel), bolt.Position, bolt.SplashRadius > 0 ? 4 : 2, new Color(bolt.Color.r, bolt.Color.g, bolt.Color.b, .42f));
-            DrawBeam(bolt.Position - bolt.Direction * Mathf.Min(7, bolt.Travel), bolt.Position, 2, Color.white);
+            Vector2 tail = bolt.Position - bolt.Direction * Mathf.Min(25, bolt.Travel);
+            DrawBeam(tail, bolt.Position, bolt.HitRadius > 0 ? 8 : bolt.SplashRadius > 0 ? 5 : 3, new Color(bolt.Color.r, bolt.Color.g, bolt.Color.b, .35f));
+            DrawBeam(bolt.Position - bolt.Direction * Mathf.Min(13, bolt.Travel), bolt.Position, bolt.HitRadius > 0 ? 4 : 2, bolt.Color);
+            float pulse = 3 + Mathf.PingPong(Time.time * 10 + bolt.Travel * .06f, 3);
+            PixelSpark(bolt.Position, pulse, Color.white);
+            PixelSpark(bolt.Position - bolt.Direction * 8, pulse * .65f, bolt.Color);
         }
     }
 
@@ -433,7 +519,7 @@ public sealed partial class StarfallPlusGame
         phase = Phase.Day;
         regenerationCharge = 0; droneTimer = 0;
         meteors.Clear(); bolts.Clear(); sparks.Clear(); blastRings.Clear();
-        capacitors.Clear(); pulseAge = 10; pulseCharge = 35;
+        alloyDrops.Clear(); pulseAge = 10; pulseCharge = 35;
         activeEnemyCount = 0; buildPanelOpen = learningPanelOpen = false;
         notice = "Wave restored. Your upgrades and completed math are kept. Prepare, then start the night.";
         noticeTimer = 5;

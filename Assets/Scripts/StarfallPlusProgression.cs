@@ -35,13 +35,15 @@ public sealed partial class StarfallPlusGame
     private void PlayExpedition(int lesson)
     {
         FinishPlaySession();
-        if (lesson != expeditionLesson)
+        bool restartingCompletedLesson = IsLessonExpedition && lesson == expeditionLesson && phase == Phase.Victory;
+        if (lesson != expeditionLesson || restartingCompletedLesson)
         {
             SaveExpedition();
             expeditionLesson = lesson;
             ResetExpeditionField();
             CreateNodes();
-            LoadExpedition();
+            // Choosing a lesson is an explicit new run. Do not reload its old
+            // completion/progress snapshot; startup still resumes saves normally.
             if (IsLessonExpedition && learningProfile.GuideStep == 2) GuideAdvance(3);
             InitializeGuide();
             worldCamera = pilotPosition + new Vector2(0, -65);
@@ -53,10 +55,11 @@ public sealed partial class StarfallPlusGame
     private void ResetExpeditionField()
     {
         ResetCombatState();
-        meteors.Clear(); bolts.Clear(); sparks.Clear(); capacitors.Clear(); pickupEffects.Clear();
+        meteors.Clear(); bolts.Clear(); sparks.Clear(); alloyDrops.Clear(); pickupEffects.Clear();
         ClearTouchControls();
-        navigatorOpen = raidBriefOpen = buildPanelOpen = learningPanelOpen = false;
+        raidBriefOpen = buildPanelOpen = learningPanelOpen = false;
         phase = Phase.Day;
+        resourceQuestion = false;
         selectedUpgrade = Upgrade.IonTurret;
         night = astronautLevel = 1;
         coreHp = coreMaxHp = 100;
@@ -73,7 +76,7 @@ public sealed partial class StarfallPlusGame
             alloy = 9; crystal = 5;
             notice = "Day 1 supplies delivered. Build a Tower to get started."; noticeTimer = 5;
         }
-        else { alloy = crystal = 0; noticeTimer = 0; }
+        else { alloy = 6; crystal = 0; noticeTimer = 0; }
     }
 
     [Serializable]
@@ -132,6 +135,7 @@ public sealed partial class StarfallPlusGame
             night = Mathf.Clamp(save.Night, 1, IsLessonExpedition ? LessonNightCount : 100000); alloy = Mathf.Max(0, save.Alloy); crystal = Mathf.Max(0, save.Crystal);
             coreMaxHp = Mathf.Clamp(save.CoreMaxHp, 100, 10000000); coreHp = Mathf.Clamp(save.CoreHp, 1, coreMaxHp);
             score = Mathf.Max(0, save.Score); turretCount = Mathf.Clamp(save.Turrets, 0, 4);
+            if (turretCount == 0 && alloy < 3) alloy = 6;
             shieldLevels = Mathf.Clamp(save.Shields, 0, 2); salvageLevels = Mathf.Clamp(save.Rigs, 0, 2);
             astronautLevel = Mathf.Clamp(save.Level, 1, 10000); experience = Mathf.Clamp(save.Experience, 0, ExperienceNeeded - 1);
             lifetimeKills = Mathf.Max(0, save.Kills);
@@ -151,7 +155,7 @@ public sealed partial class StarfallPlusGame
             else if (save.Dawn)
             {
                 phase = Phase.Dawn; dawnRewardsPending = true; dawnCleanDefense = save.Clean;
-                dawnAlloyReward = Mathf.Max(0, save.RewardAlloy); dawnCrystalReward = Mathf.Max(0, save.RewardCrystal);
+                dawnAlloyReward = Mathf.Max(0, save.RewardAlloy); dawnCrystalReward = 0;
                 waveMeteorsDestroyed = Mathf.Max(0, save.WaveKills); enemyCountToSpawn = Mathf.Max(0, save.WaveTotal);
             }
             notice = "Expedition resumed. Your astronaut, defenses and materials are kept."; noticeTimer = 6;
@@ -173,7 +177,7 @@ public sealed partial class StarfallPlusGame
     {
         lifetimeKills++;
         ActivityToday().Kills++;
-        DropFieldCapacitor(enemy);
+        DropAlloy(enemy);
         experience += enemy.MaxHp >= 6 ? 3 : enemy.MaxHp >= 3 ? 2 : 1;
         while (experience >= ExperienceNeeded)
         {

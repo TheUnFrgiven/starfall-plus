@@ -5,6 +5,8 @@ public sealed partial class StarfallPlusGame
 {
     private AudioSource relayMusic;
     private AudioClip relayMusicClip;
+    private AudioSource gameplayMusic;
+    private AudioClip gameplayMusicClip;
     private const float RelayBpm = 96;
     private const int MusicSampleRate = 22050;
 
@@ -20,7 +22,7 @@ public sealed partial class StarfallPlusGame
         pilotJournal.MusicVolume = Mathf.Clamp01(pilotJournal.MusicVolume);
         relayMusic = gameObject.AddComponent<AudioSource>();
         relayMusic.playOnAwake = false; relayMusic.loop = true; relayMusic.spatialBlend = 0;
-        relayMusic.priority = 128; relayMusic.volume = pilotJournal.MusicVolume;
+        relayMusic.priority = 128; relayMusic.volume = 0;
         float beat = 60f / RelayBpm;
         float[] stereo = new float[Mathf.RoundToInt(64 * beat * MusicSampleRate) * 2];
         int[][] chords = { new[] { 50, 57, 60, 64 }, new[] { 46, 53, 57, 60 }, new[] { 53, 60, 64, 69 }, new[] { 48, 55, 57, 64 } };
@@ -56,6 +58,53 @@ public sealed partial class StarfallPlusGame
         for (int i = 0; i < stereo.Length; i++) stereo[i] *= gain;
         relayMusicClip = AudioClip.Create("Relay Afterglow - original 96 BPM", stereo.Length / 2, 2, MusicSampleRate, false);
         relayMusicClip.SetData(stereo, 0); relayMusic.clip = relayMusicClip; relayMusic.Play();
+        InitializeGameplayMusic();
+    }
+
+    private void InitializeGameplayMusic()
+    {
+        // A separate, more driving synth score plays in the field. The softer original
+        // Afterglow composition remains dedicated to the menu and academy.
+        const float bpm = 108;
+        float beat = 60f / bpm;
+        float[] stereo = new float[Mathf.RoundToInt(64 * beat * MusicSampleRate) * 2];
+        int[][] chords = { new[] { 50, 57, 62, 65 }, new[] { 46, 53, 58, 62 }, new[] { 41, 53, 57, 60 }, new[] { 48, 55, 60, 64 } };
+        int[] arpPattern = { 0, 2, 1, 3, 2, 1, 3, 2 };
+        int[] lead = { 74, 77, 81, 77, 72, 76, 79, 76, 69, 72, 77, 72, 71, 76, 79, 76 };
+        var random = new System.Random(271828);
+        for (int bar = 0; bar < 16; bar++)
+        {
+            int[] chord = chords[bar % chords.Length];
+            float start = bar * 4 * beat;
+            foreach (int note in chord) MixRelayNote(stereo, start, beat * 3.8f, note + 12, .024f, -.35f, 2);
+            int bass = chord[0] - 12;
+            MixRelayNote(stereo, start, beat * .8f, bass, .2f, 0, 0);
+            MixRelayNote(stereo, start + 2 * beat, beat * .65f, bass, .15f, 0, 0);
+            for (int step = 0; step < 8; step++)
+            {
+                int note = chord[arpPattern[step]] + 24;
+                MixRelayNote(stereo, start + step * .5f * beat, beat * .34f, note, .034f, step % 2 == 0 ? -.25f : .25f, 1);
+                MixRelayDrum(stereo, start + step * .5f * beat + (step % 2 == 1 ? .035f * beat : 0), 2, step % 2 == 0 ? .032f : .022f, random);
+            }
+            MixRelayDrum(stereo, start, 0, .28f, random);
+            MixRelayDrum(stereo, start + 2 * beat, 0, .22f, random);
+            MixRelayDrum(stereo, start + beat, 1, .12f, random);
+            MixRelayDrum(stereo, start + 3 * beat, 1, .15f, random);
+            if (bar % 2 == 1)
+            {
+                MixRelayNote(stereo, start + 1.5f * beat, beat * .75f, lead[bar], .046f, -.2f, 3);
+                MixRelayNote(stereo, start + 3.25f * beat, beat * .55f, lead[bar] - 2, .04f, .25f, 3);
+            }
+        }
+        float peak = .001f;
+        foreach (float sample in stereo) peak = Mathf.Max(peak, Mathf.Abs(sample));
+        float gain = Mathf.Min(1, .76f / peak);
+        for (int i = 0; i < stereo.Length; i++) stereo[i] *= gain;
+        gameplayMusicClip = AudioClip.Create("Starfall - Ion Run - original 108 BPM", stereo.Length / 2, 2, MusicSampleRate, false);
+        gameplayMusicClip.SetData(stereo, 0);
+        gameplayMusic = gameObject.AddComponent<AudioSource>();
+        gameplayMusic.playOnAwake = false; gameplayMusic.loop = true; gameplayMusic.spatialBlend = 0;
+        gameplayMusic.priority = 128; gameplayMusic.volume = 0; gameplayMusic.clip = gameplayMusicClip; gameplayMusic.Play();
     }
 
     private static void MixRelayNote(float[] data, float start, float duration, int midi, float volume, float pan, int voice)
@@ -108,7 +157,10 @@ public sealed partial class StarfallPlusGame
     private void UpdateRelayMusic(float dt)
     {
         if (relayMusic == null) return;
-        float duck = !menuOpen && phase == Phase.Night ? .72f : phase == Phase.Quiz ? .65f : 1;
-        relayMusic.volume = Mathf.MoveTowards(relayMusic.volume, pilotJournal.MusicVolume * duck, dt * .4f);
+        float duck = phase == Phase.Night ? .86f : phase == Phase.Quiz ? .78f : 1;
+        float menuTarget = menuOpen ? pilotJournal.MusicVolume * (phase == Phase.Quiz ? .72f : 1) : 0;
+        float gameTarget = menuOpen ? 0 : pilotJournal.MusicVolume * duck;
+        relayMusic.volume = Mathf.MoveTowards(relayMusic.volume, menuTarget, dt * .7f);
+        if (gameplayMusic != null) gameplayMusic.volume = Mathf.MoveTowards(gameplayMusic.volume, gameTarget, dt * .7f);
     }
 }
