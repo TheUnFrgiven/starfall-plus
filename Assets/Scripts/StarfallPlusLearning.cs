@@ -7,6 +7,7 @@ public sealed partial class StarfallPlusGame
     private StarfallLearningProfile learningProfile = new StarfallLearningProfile();
     private StarfallQuestion learningQuestion;
     private bool previewRun, learningPanelOpen, learningPractice, learningRecovery;
+    private bool resourceQuestion;
     private bool questionSupported, questionExplained, questionHintVisible, questionResolved;
     private int visualSteps;
     private float questionOpenTime, visualMovedAt;
@@ -129,7 +130,7 @@ public sealed partial class StarfallPlusGame
 
     private void SubmitLearningValue(int value)
     {
-        if (phase != Phase.Quiz || questionExplained || questionResolved || (!learningPractice && !CanBuy(selectedUpgrade))) return;
+        if (phase != Phase.Quiz || questionExplained || questionResolved || (!learningPractice && !resourceQuestion && !CanBuy(selectedUpgrade))) return;
         RecordAttempt(value, value == question.Answer, inputMode: learningProfile.TypedAnswers ? "keypad" : "choices");
         questionAttempts++;
         if (value == question.Answer) { FinishLearningResolution(); return; }
@@ -148,7 +149,7 @@ public sealed partial class StarfallPlusGame
 
     private void FinishLearningResolution()
     {
-        if (phase != Phase.Quiz || questionExplained || questionResolved || (!learningPractice && !CanBuy(selectedUpgrade))) return;
+        if (phase != Phase.Quiz || questionExplained || questionResolved || (!learningPractice && !resourceQuestion && !CanBuy(selectedUpgrade))) return;
         questionResolved = true;
         bool independent = !questionSupported && questionAttempts == 1;
         if (!string.IsNullOrEmpty(question.FactKey))
@@ -171,6 +172,19 @@ public sealed partial class StarfallPlusGame
         correctAnswers++;
         mathStreak = independent ? mathStreak + 1 : 0;
         score += independent ? 25 : 10;
+        if (resourceQuestion)
+        {
+            int earned = independent ? 2 : 1;
+            crystal += earned;
+            SpawnBurst(pilotPosition, Gold, 18);
+            PlayRelaySound(0);
+            pickupEffects.Add(new PickupEffect { Origin = pilotPosition, Kind = MaterialKind.Crystal, Amount = earned });
+            notice = "+" + earned + " CRYSTALS · QUESTION SOLVED";
+            noticeTimer = 3.5f;
+            phase = Phase.Day; resourceQuestion = false;
+            SaveExpedition();
+            return;
+        }
         CompleteUpgrade();
         if (turretCount > 0) { tutorialStep = 2; learningProfile.TutorialComplete = true; SaveLearningProfile(); }
     }

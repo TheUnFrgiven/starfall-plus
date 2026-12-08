@@ -4,13 +4,25 @@ public sealed partial class StarfallPlusGame
 {
     private static readonly Color UiInk = Hex("20364a"), UiMuted = Hex("586b7a"), UiBlue = Hex("286b99");
     private static readonly Color UiPaper = Hex("f3f6f7"), UiLine = Hex("c5d0d7");
-    private static readonly Rect MenuAction = new Rect(24, 18, 116, 60);
-    private static readonly Rect BuildAction = new Rect(690, 702, 248, 72);
-    private static readonly Rect LaunchAction = new Rect(956, 702, 300, 72);
+    private Rect MenuAction => new Rect(GameHudX(24), 18, 116, 60);
+    private Rect BuildAction => new Rect(GameHudWidth - 300 - 24 - 248 - 8, 702, 248, 72);
+    private Rect QuestionAction => new Rect(GameHudX(993), 96, 263, 58);
+    private Rect LaunchAction => new Rect(GameHudWidth - 300 - 24, 702, 300, 72);
     private static readonly Rect BoostAction = new Rect(1024, 572, 108, 80);
     private static readonly Rect NovaAction = new Rect(1148, 552, 108, 100);
-    private bool navigatorOpen;
     private float SafeCanvasScale => Mathf.Min(Screen.safeArea.width / DesignWidth, Screen.safeArea.height / DesignHeight);
+    private float GameHudWidth => Screen.safeArea.width / SafeCanvasScale;
+    private float GameHudX(float x) => x * GameHudWidth / DesignWidth;
+    private Rect GameHudRect(Rect rect) => new Rect(GameHudX(rect.x), rect.y, rect.width, rect.height);
+    private Matrix4x4 GameHudMatrix(Rect safe, float scale, float offsetY)
+        => Matrix4x4.TRS(new Vector3(safe.x, offsetY, 0), Quaternion.identity, new Vector3(scale, scale, 1));
+    private Vector2 GameHudPoint(Vector2 screen)
+    {
+        Rect safe = Screen.safeArea;
+        float scale = SafeCanvasScale;
+        float offsetY = Screen.height - safe.yMax + (safe.height - DesignHeight * scale) * .5f;
+        return new Vector2((screen.x - safe.x) / scale, (Screen.height - screen.y - offsetY) / scale);
+    }
     private Vector2 WorldOrigin
     {
         get
@@ -71,6 +83,6 @@ public sealed partial class StarfallPlusGame
 
     private string FriendlyUpgrade(Upgrade upgrade) => UpgradeName(upgrade);
     private string FriendlyBenefit(Upgrade upgrade) => upgrade == Upgrade.IonTurret ? "Stops groups of meteors. More towers cover more of your ship." :
-        upgrade == Upgrade.CoreShield ? "Absorbs damage before Health. Recharges for each night." : upgrade == Upgrade.SalvageRig ? "In Infinite, each pile gives more metal or crystals." :
+        upgrade == Upgrade.CoreShield ? "Absorbs damage before Health. Recharges for each night." : upgrade == Upgrade.SalvageRig ? "Increases metal recovered from enemy drops." :
         upgrade == Upgrade.PlasmaRifle ? "Makes your astronaut's automatic shots stronger." : upgrade == Upgrade.OrbitDrones ? "Little robots help you shoot nearby meteors." : "Slowly repairs your ship during each meteor shower.";
 }

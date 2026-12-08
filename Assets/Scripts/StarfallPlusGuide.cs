@@ -64,14 +64,14 @@ public sealed partial class StarfallPlusGame
             case 1:
                 if (Vector2.Distance(pilotPosition, guideMoveOrigin) < 90) break;
                 if (IsLessonExpedition)
-                    TutorialBot(3, "Your daily metal and crystals go straight into the counters. Winning a night raid gives you more.",
+                    TutorialBot(3, "Metal from defeated enemies flies straight to you. Solve questions to create crystals.",
                         "Open Build & upgrade. Start by building a Tower to protect your ship.");
                 else
-                    TutorialBot(2, "Nice! Metal and Crystal are the two resources. Walk over a pile to collect it. The counters at the top show what you have.",
-                        "The small signs stay with the objects. Metal is blue. Crystal is yellow. Collect either one to try it.");
+                    TutorialBot(2, "Nice! Metal and crystals are the two resources. Answer questions for crystals; enemy metal caches fly to you.",
+                        "Tap Solve for crystals (or press Q), then open Build / upgrade. Every upgrade needs both resources.");
                 break;
             case 2:
-                if (pilotJournal.Salvage > guideSalvageBaseline || nodes.TrueForAll(n => n.Collected))
+                if (crystal > 0 || pilotJournal.Salvage > guideSalvageBaseline)
                     TutorialBot(3, "Now open Build & upgrade. Every tool shows its job, level and cost. You decide what to spend your Metal and Crystal on.",
                         "Tower and Blaster shoot meteors. Repair heals the ship during a raid. Collector brings in more supplies in Infinite.");
                 break;
@@ -98,7 +98,7 @@ public sealed partial class StarfallPlusGame
                 break;
             case 8:
                 if (phase == Phase.Dawn || night > guideStartNight)
-                    TutorialBot(9, "You made it! Collect the supplies. Your tools and learning stay with you. The ship recovers up to 10 Health at dawn.",
+                    TutorialBot(9, "You made it! Enemy metal caches are pulled to you, and solved questions make crystals. Your ship recovers up to 10 Health at dawn.",
                         "Use your supplies to build or upgrade before the next night.",
                         "You can practise in Learn maths, see your progress and earn colors. My tutorial is finished. Tap the floating Bot any time you need me.");
                 break;
@@ -110,7 +110,7 @@ public sealed partial class StarfallPlusGame
     {
         UpgradeCost(kind, out int metal, out int gems);
         OpenBot(new[] { UpgradeName(kind) + " costs " + metal + " Metal and " + gems + " Crystal. You have " + alloy + " Metal and " + crystal + " Crystal.",
-            IsLessonExpedition ? "Daily supplies arrive each morning. Win a night raid to earn more supplies." : "Move to the piles and walk over them to collect resources. Collector increases what each pile gives. Night rewards bring more supplies when today's piles are gone." });
+            "Solve a question for crystals. Defeated enemies drop metal that is pulled straight to you. Collector upgrades increase metal from each cache." });
     }
 
     private void OpenContextHelp()

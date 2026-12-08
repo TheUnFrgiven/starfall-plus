@@ -14,13 +14,14 @@ public sealed partial class StarfallPlusGame
     private void LeaveTeaching()
     {
         if (studySession) EndStudySession(false);
+        else if (resourceQuestion) { phase = Phase.Day; questionResolved = false; resourceQuestion = false; buildPanelOpen = false; }
         else { phase = Phase.Day; questionResolved = false; buildPanelOpen = true; }
     }
 
     private void DrawFriendlyQuestion()
     {
-        TeachingBackdrop(learningPractice ? "Let's practise " + SkillTitle(question.Operation) : "Power up your " + FriendlyUpgrade(selectedUpgrade).ToLowerInvariant(),
-            learningPractice ? "Question " + (studyIndex + 1) + " of 5 · Take your time. The spaceship can wait." : "Solve this energy puzzle to build. Your materials are safe until you finish.");
+        TeachingBackdrop(learningPractice ? "Let's practise " + SkillTitle(question.Operation) : resourceQuestion ? "Synthesize crystals" : "Power up your " + FriendlyUpgrade(selectedUpgrade).ToLowerInvariant(),
+            learningPractice ? "Question " + (studyIndex + 1) + " of 5 · Take your time. The spaceship can wait." : resourceQuestion ? "Solve correctly for 2 crystals. Use a hint to earn 1 crystal." : "Solve this energy puzzle to build. Your materials are safe until you finish.");
         string prompt = questionExplained ? question.Text.Replace("?", question.Answer.ToString()) : question.Text;
         UiText(prompt, new Rect(32, 112, 660, 96), 64, true, UiBlue, TextAnchor.MiddleCenter);
         UiCard(new Rect(32, 224, 660, 388), Cyan);

@@ -46,6 +46,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         public Vector2 Direction;
         public float Life, SplashRadius;
         public float Travel;
+        public float HitRadius;
         public int Pierces = 1;
         public readonly HashSet<int> HitIds = new HashSet<int>();
     }
@@ -104,7 +105,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     };
 
     private Phase phase = Phase.Day;
-    private Texture2D deckTexture, pilotTexture, meteorTexture, turretTexture, pixel;
+    private Texture2D deckTexture, spaceSky, pilotTexture, meteorTexture, turretTexture, pixel;
     private Texture2D alloyPickupTexture, crystalPickupTexture;
     private readonly Rect[] pilotFrames = new Rect[4];
     private Rect alloyPickupUv, crystalPickupUv;
@@ -113,7 +114,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private int pilotFacing;
     private bool pilotWalking;
     private float pilotWalkCycle;
-    private int alloy;
+    private int alloy = 6;
     private int crystal;
     private int coreHp = 100;
     private int coreMaxHp = 100;
@@ -143,7 +144,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private bool showTutorial = true;
     private Upgrade selectedUpgrade;
     private MathQuestion question;
-    private string notice = "Drag the move stick. Walk over salvage to gather it.";
+    private string notice = "Solve questions for crystals. Enemy metal is pulled to you.";
     private string incomingText = "";
     private string answerFeedback = "";
     private Color answerFeedbackColor = Mint;
@@ -152,6 +153,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     {
         StarfallPlusSaveMigration.ImportLegacySaves();
         deckTexture = Resources.Load<Texture2D>("Art/StarshipDeck");
+        spaceSky = Resources.Load<Texture2D>("Art/SpaceBackdrop");
         PrepareReadableArtwork();
         pilotTexture = Resources.Load<Texture2D>("Art/PilotCombatDirections");
         alloyPickupTexture = Resources.Load<Texture2D>("Art/AlloyPickup");
@@ -166,7 +168,6 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         pixel = new Texture2D(1, 1, TextureFormat.RGBA32, false);
         pixel.SetPixel(0, 0, Color.white);
         pixel.Apply();
-        InitializeSky();
         Application.targetFrameRate = 60;
         bestScore = PlayerPrefs.GetInt("starfall.best", 0);
         CreateNodes();
@@ -176,6 +177,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         InitializeCombinedExpedition();
         InitializeGuide();
         InitializeAccount();
+        notice = Application.isMobilePlatform ? "Solve questions for crystals. Enemy metal is pulled to you." : "WASD to move · solve questions for crystals · enemy metal is pulled in.";
         shieldHp = Mathf.Clamp(shieldHp, 0, ShieldCapacity);
         pilotPosition = NearestDeckPosition(pilotPosition);
         worldCamera = pilotPosition;
@@ -193,9 +195,10 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         foreach (AudioClip clip in relaySounds) Destroy(clip);
         if (relayMusic != null) relayMusic.Stop();
         if (relayMusicClip != null) Destroy(relayMusicClip);
+        if (gameplayMusic != null) gameplayMusic.Stop();
+        if (gameplayMusicClip != null) Destroy(gameplayMusicClip);
         if (pixel != null) Destroy(pixel);
         if (readableDeck != null) Destroy(readableDeck);
-        if (spaceSky != null) Destroy(spaceSky);
     }
 
     private void Update()
@@ -209,7 +212,6 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         UpdateCloudAccount();
         if (UpdateFloatingBot(dt)) return;
         UpdateTouchMovement();
-        worldCamera = Vector2.Lerp(worldCamera, pilotPosition + new Vector2(0, -65), 1 - Mathf.Exp(-dt * 5));
         if (UpdateGuide()) return;
         if (UpdateAcademyNavigation()) return;
         noticeTimer = Mathf.Max(0, noticeTimer - dt);
@@ -236,12 +238,14 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         }
         if (Input.GetKeyDown(KeyCode.Escape)) pauseOpen = !pauseOpen;
         if (!pauseOpen && phase == Phase.Quiz) HandleLearningKeys();
+        if (!pauseOpen && !menuOpen && (phase == Phase.Day || phase == Phase.Night || phase == Phase.Warning)) UpdateAlloyDrops(dt);
         if (!pauseOpen && phase == Phase.UpgradeReveal && Input.GetKeyDown(KeyCode.Return)) phase = Phase.Day;
         if (!pauseOpen && phase == Phase.Dawn && Input.GetKeyDown(KeyCode.Return)) ClaimWaveRewards();
         if (!pauseOpen && phase == Phase.Day && learningPanelOpen && Input.GetKeyDown(KeyCode.P)) BeginLearningPractice(false);
         if (!pauseOpen && phase == Phase.Day && !learningPanelOpen && !buildPanelOpen && turretCount > 0 && Input.GetKeyDown(KeyCode.N)) BeginWarning();
         if (raidBriefOpen || pauseOpen || phase == Phase.Victory || phase == Phase.Defeat || phase == Phase.Quiz || phase == Phase.UpgradeReveal || phase == Phase.Dawn) return;
         if (phase == Phase.Day && Input.GetKeyDown(KeyCode.B)) { buildPanelOpen = !buildPanelOpen; learningPanelOpen = false; }
+        if (phase == Phase.Day && Input.GetKeyDown(KeyCode.Q)) StartResourceQuestion();
         if (phase == Phase.Day && Input.GetKeyDown(KeyCode.L)) { OpenAcademyMenu(HubPage.Galaxy); return; }
         if (phase == Phase.Day && Input.GetKeyDown(KeyCode.E)) OpenNearbyUpgrade();
         if (phase == Phase.Day && buildPanelOpen)
@@ -268,6 +272,8 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
             if (warningTimer <= 0) BeginWave();
         }
         if (phase == Phase.Night) UpdateNight(dt);
+        // Keep the pilot exactly centered; camera smoothing made movement feel delayed.
+        worldCamera = pilotPosition;
     }
 
     private void MovePilot(float dt)
@@ -284,7 +290,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
             pilotWalkCycle += dt * 11;
             if (phase != Phase.Night || pilotTargetId == 0) AimPilot(AimAngle(move), dt);
         }
-        float speed = 218 + Mathf.Min(16, UpgradeLevel(Upgrade.SalvageRig)) * 10;
+        float speed = 330 + Mathf.Min(16, UpgradeLevel(Upgrade.SalvageRig)) * 10;
         MoveOnDeck(move * speed * dt);
         UpdatePilotAbilities(move, dt);
     }
@@ -292,11 +298,6 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private void CreateNodes()
     {
         nodes.Clear();
-        if (IsLessonExpedition) return;
-        nodes.Add(new SalvageNode { Position = DeckPoint(387, 231), Kind = MaterialKind.Alloy, Amount = 3, Name = "Aster metal", Color = Hex("70dbf0") });
-        nodes.Add(new SalvageNode { Position = DeckPoint(892, 231), Kind = MaterialKind.Crystal, Amount = 2, Name = "Solar crystal", Color = Hex("ffc56a") });
-        nodes.Add(new SalvageNode { Position = DeckPoint(387, 514), Kind = MaterialKind.Alloy, Amount = 3, Name = "Hull scrap", Color = Cyan });
-        nodes.Add(new SalvageNode { Position = DeckPoint(892, 514), Kind = MaterialKind.Crystal, Amount = 2, Name = "Reactor crystal", Color = Gold });
     }
 
     private void CollectNearbyNodes()
@@ -377,7 +378,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         nightElapsed = 0;
         spawnTimer = .35f;
         meteors.Clear(); bolts.Clear();
-        capacitors.Clear(); pulseCharge = Mathf.Max(35, pulseCharge); pulseAge = 10;
+        pulseCharge = Mathf.Max(35, pulseCharge); pulseAge = 10;
         activeEnemyCount = 0;
         incomingText = "METEOR STORM  ·  NIGHT " + night;
         SaveExpedition();
@@ -396,12 +397,12 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     {
         if (phase != Phase.Night) return;
         phase = Phase.Dawn;
-        bolts.Clear(); capacitors.Clear();
+        bolts.Clear();
         pulseAge = 10;
         score += Mathf.Max(0, coreHp) * 2;
         dawnAlloyReward = IsLessonExpedition ? 3 + night : 2 + night * 2 + astronautLevel / 2;
         dawnCleanDefense = !waveCoreHit;
-        dawnCrystalReward = IsLessonExpedition ? 1 + night : 1 + night / 2 + (dawnCleanDefense ? 1 : 0);
+        dawnCrystalReward = 0;
         dawnRewardsPending = true;
         if (!IsLessonExpedition) RecordExpeditionVictory();
         else ActivityToday().Victories++;
@@ -417,12 +418,13 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         phase = Phase.Day;
         nodes.ForEach(n => n.Collected = false);
         coreHp = Mathf.Min(coreMaxHp, coreHp + 10);
-        if (IsLessonExpedition) { alloy += 4; crystal += 2; }
+        if (IsLessonExpedition) alloy += 4;
     }
 
     private void StartUpgrade(Upgrade upgrade)
     {
         if (phase != Phase.Day || !CanBuy(upgrade)) return;
+        resourceQuestion = false;
         selectedUpgrade = upgrade;
         question = GenerateQuestion();
         questionAttempts = 0;
@@ -431,6 +433,19 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         questionIntro = !learningProfile.LessonSeen[question.Lesson];
         answerFeedback = "Take your time. You can ask for a hint or move the cells.";
         answerFeedbackColor = Cream;
+        phase = Phase.Quiz;
+    }
+
+    private void StartResourceQuestion()
+    {
+        if (phase != Phase.Day || studySession) return;
+        buildPanelOpen = learningPanelOpen = false;
+        resourceQuestion = true;
+        question = GenerateQuestion();
+        ResetLearningQuestion(false);
+        questionIntro = !learningProfile.LessonSeen[question.Lesson];
+        answerFeedback = "Solve the question to synthesize crystals for your upgrades.";
+        answerFeedbackColor = Gold;
         phase = Phase.Quiz;
     }
 
@@ -521,18 +536,19 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         float offsetX = safe.x + (safe.width - DesignWidth * scale) * .5f;
         float offsetY = Screen.height - safe.yMax + (safe.height - DesignHeight * scale) * .5f;
         Matrix4x4 previous = GUI.matrix;
+        Matrix4x4 worldCanvasMatrix = Matrix4x4.TRS(new Vector3(offsetX, offsetY, 0), Quaternion.identity, new Vector3(scale, scale, 1));
+        Matrix4x4 interfaceMatrix = worldCanvasMatrix;
         DrawScreenBackdrop();
         bool originalEnabled = GUI.enabled;
         GUI.enabled = originalEnabled && !guideOpen;
-        GUI.matrix = Matrix4x4.TRS(new Vector3(offsetX, offsetY, 0), Quaternion.identity, new Vector3(scale, scale, 1));
+        GUI.matrix = interfaceMatrix;
         InitStyles();
         if (menuOpen && phase != Phase.Quiz) { DrawAcademyMenu(); DrawExpeditionNotice(); GUI.enabled = originalEnabled; DrawFloatingBot(); DrawGuideDialogue(); GUI.matrix = previous; return; }
-        Matrix4x4 interfaceMatrix = GUI.matrix;
         bool controlsEnabled = originalEnabled;
         bool fieldBlocked = guideOpen || raidBriefOpen || pauseOpen || buildPanelOpen || learningPanelOpen ||
             phase == Phase.Quiz || phase == Phase.UpgradeReveal || phase == Phase.Dawn || phase == Phase.Warning || phase == Phase.Victory || phase == Phase.Defeat;
         GUI.enabled = controlsEnabled && !fieldBlocked;
-        GUI.matrix = interfaceMatrix * Matrix4x4.TRS(new Vector3(WorldOrigin.x, WorldOrigin.y, 0), Quaternion.identity, new Vector3(WorldZoom, WorldZoom, 1));
+        GUI.matrix = worldCanvasMatrix * Matrix4x4.TRS(new Vector3(WorldOrigin.x, WorldOrigin.y, 0), Quaternion.identity, new Vector3(WorldZoom, WorldZoom, 1));
         DrawWorld();
         DrawSalvageNodes();
         DrawTurrets();
@@ -543,14 +559,13 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         DrawFieldCombat();
         DrawPickupEffects();
         DrawFx();
-        GUI.matrix = interfaceMatrix;
-        DrawWorldActions();
+        GUI.matrix = GameHudMatrix(safe, scale, offsetY);
         DrawHud();
-        DrawExpeditionDirector();
         DrawRewardHudPulse();
+        GUI.matrix = interfaceMatrix;
+        DrawExpeditionDirector();
 
         DrawTouchControls();
-        DrawDeckNavigator();
         GUI.enabled = controlsEnabled && !guideOpen;
         if (phase == Phase.Warning) DrawRaidPopup();
         if (phase == Phase.Dawn) DrawDawnPopup();
@@ -624,10 +639,35 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         DrawPixelEllipse(pilotPosition + new Vector2(0, 33), 22, 7, new Color(.01f, .02f, .04f, .65f));
         float bob = PilotBob;
         bool behind = pilotFacing == 1;
+        DrawPilotJetpack(bob);
         if (behind) DrawPilotWeapon();
-        if (pilotTexture != null) DrawTrimmedSprite(pilotTexture, pilotFrames[pilotFacing], pilotPosition + new Vector2(0, -11 + bob), 88, Color.white);
+        Vector2 spriteAt = pilotPosition + new Vector2(0, -11 + bob);
+        float lean = pilotWalking && !reducedMotion ? Mathf.Sin(pilotWalkCycle) * 2.2f : 0;
+        if (pilotTexture != null)
+        {
+            Matrix4x4 previous = GUI.matrix;
+            GUI.matrix = LocalRotation(previous, lean, spriteAt);
+            DrawTrimmedSprite(pilotTexture, pilotFrames[pilotFacing], spriteAt, 88, Color.white);
+            GUI.matrix = previous;
+        }
         else { Fill(pilotPosition.x - 13, pilotPosition.y - 17, 26, 34, Cream); Fill(pilotPosition.x - 9, pilotPosition.y - 11, 18, 9, Cyan); }
         if (!behind) DrawPilotWeapon();
+    }
+
+    private void DrawPilotJetpack(float bob)
+    {
+        float flicker = reducedMotion ? .6f : .45f + .55f * Mathf.Abs(Mathf.Sin(corePulse * (pilotWalking ? 24 : 9)));
+        float length = (pilotWalking ? 16 : 7) * flicker;
+        Vector2 pack = pilotPosition + new Vector2(0, 9 + bob);
+        Fill(pack.x - 11, pack.y - 7, 5, 15, Hex("627c8d"));
+        Fill(pack.x + 6, pack.y - 7, 5, 15, Hex("627c8d"));
+        Fill(pack.x - 9, pack.y - 5, 3, 10, Hex("d1dee4"));
+        Fill(pack.x + 8, pack.y - 5, 3, 10, Hex("d1dee4"));
+        if (length <= 1) return;
+        Fill(pack.x - 8, pack.y + 8, 3, length, new Color(1f, .43f, .16f, .9f));
+        Fill(pack.x + 7, pack.y + 8, 3, length, new Color(1f, .43f, .16f, .9f));
+        Fill(pack.x - 7, pack.y + 9, 1, Mathf.Max(2, length - 4), new Color(1f, .83f, .48f, .95f));
+        Fill(pack.x + 8, pack.y + 9, 1, Mathf.Max(2, length - 4), new Color(1f, .83f, .48f, .95f));
     }
 
     private void DrawPickupEffects()
@@ -657,49 +697,71 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
 
     private void DrawHud()
     {
-        // Floating bridge controls replace the full-width top strip.
-        UiRound(new Rect(156, 10, 176, 84), Hex("e1e8ed"), 14);
-        UiRound(new Rect(158, 8, 172, 82), UiPaper, 12);
-        UiRound(new Rect(336, 10, 392, 84), Hex("e1e8ed"), 14);
-        UiRound(new Rect(338, 8, 388, 82), UiPaper, 12);
-        Fill(158, 24, 4, 44, Ember);
-        Fill(338, 24, 4, 44, Ember);
-        if (MenuButton("Home", MenuAction, Cyan)) OpenAcademyMenu(HubPage.Home);
-        UiText((phase == Phase.Night || phase == Phase.Warning ? "Night " : "Day ") + night, new Rect(162, 13, 150, 36), 29, true);
-        UiText(IsLessonExpedition ? "Mission · " + night + "/" + LessonNightCount : "Pilot level " + astronautLevel, new Rect(164, 53, 160, 28), 19, false, UiMuted);
+        // A single rail expands across the game viewport while its contents keep their original proportions.
+        Fill(0, 0, GameHudWidth, 90, Hex("0b1927"));
+        Fill(2, 2, GameHudWidth - 4, 86, Hex("112438"));
+        Fill(GameHudX(8), 12, 3, 58, Cyan);
+        Fill(GameHudX(338), 11, 2, 64, Hex("284357"));
+        Fill(GameHudX(738), 11, 2, 64, Hex("284357"));
+        Fill(GameHudX(982), 11, 2, 64, Hex("284357"));
+        if (MenuButton("Home", MenuAction, Cyan)) pauseOpen = true;
+        UiText((phase == Phase.Night || phase == Phase.Warning ? "NIGHT " : "DAY ") + night, GameHudRect(new Rect(162, 13, 150, 36)), 25, true, Hex("f0f7fb"));
+        UiText(IsLessonExpedition ? "MISSION · " + night + "/" + LessonNightCount : "PILOT LEVEL " + astronautLevel, GameHudRect(new Rect(164, 53, 160, 28)), 15, true, Hex("a7bdcc"));
         DrawHealthAndShield();
-        DrawClearMaterial(MaterialKind.Alloy, alloy, new Rect(752, 18, 225, 60));
-        DrawClearMaterial(MaterialKind.Crystal, crystal, new Rect(993, 18, 263, 60));
+        DrawClearMaterial(MaterialKind.Alloy, alloy, GameHudRect(new Rect(752, 18, 225, 60)));
+        DrawClearMaterial(MaterialKind.Crystal, crystal, GameHudRect(new Rect(993, 18, 263, 60)));
         if (FieldControlsAvailable)
         {
             bool day = phase == Phase.Day;
             if (day)
             {
-                if (MenuButton("Build & upgrade", BuildAction, Cyan, true, true)) OpenEquipmentBay(RecommendedUpgrade);
+                if (MenuButton("Build / upgrade", BuildAction, Cyan, true, true)) OpenEquipmentBay(RecommendedUpgrade);
+                if (MenuButton("Solve for crystals", QuestionAction, Gold, true, true)) StartResourceQuestion();
                 if (MenuButton("Start night " + night, LaunchAction, Gold)) RequestNightLaunch();
             }
             else
             {
-                UiRound(new Rect(688, 704, 568, 70), Hex("dfe8ee"), 14);
-                UiRound(new Rect(690, 702, 564, 68), UiPaper, 12);
-                Fill(690, 716, 4, 38, Ember);
-                UiText("Your blaster fires automatically", new Rect(712, 708, 520, 30), 23, true);
-                UiText(IsLessonExpedition ? "Move and use Blast when it is ready." : "Move, collect energy and use Blast when it is ready.", new Rect(712, 740, 520, 24), 18, false, UiMuted);
+                DrawAbilityHud();
             }
         }
         if (noticeTimer > 0 && !string.IsNullOrEmpty(notice) && !buildPanelOpen && phase != Phase.Quiz)
         {
-            UiCard(new Rect(355, 110, 565, 58), Cyan);
-            UiText(notice, new Rect(372, 117, 531, 44), 19);
+            UiRound(GameHudRect(new Rect(355, 110, 565, 58)), Hex("102438"), 6);
+            Fill(GameHudX(355), 121, 3, 36, Cyan);
+            UiText(notice, GameHudRect(new Rect(372, 117, 531, 44)), 18, true, Hex("edf5fa"));
         }
     }
 
     private void DrawClearMaterial(MaterialKind kind, int amount, Rect rect)
     {
-        UiRound(rect, kind == MaterialKind.Alloy ? Hex("e6f4fc") : Hex("fff0d5"));
-        DrawPickup(kind, new Vector2(rect.x + 32, rect.center.y), 40, Color.white);
-        UiText(amount.ToString(), new Rect(rect.x + 64, rect.y + 1, rect.width - 76, 33), 27, true);
-        UiText(kind == MaterialKind.Alloy ? "Metal" : "Crystals", new Rect(rect.x + 64, rect.y + 33, rect.width - 76, 24), 19, false, UiMuted);
+        Color accent = kind == MaterialKind.Alloy ? Cyan : Gold;
+        UiRound(rect, Hex("172d40"), 6);
+        Fill(rect.x, rect.y + 9, 3, rect.height - 18, accent);
+        DrawPickup(kind, new Vector2(rect.x + 31, rect.center.y), 34, Color.white);
+        UiText(amount.ToString(), new Rect(rect.x + 58, rect.y + 2, rect.width - 70, 32), 26, true, Hex("f0f7fb"));
+        UiText(kind == MaterialKind.Alloy ? "METAL" : "CRYSTALS", new Rect(rect.x + 60, rect.y + 32, rect.width - 70, 22), 14, true, Hex("a7bdcc"));
+    }
+
+    private void DrawAbilityHud()
+    {
+        float left = GameHudWidth - 566 - 24;
+        UiRound(new Rect(left, 700, 566, 78), Hex("0b1927"), 8);
+        DrawAbilityChip(new Rect(left + 14, 711, 150, 56), "BOOST", dashCooldown <= 0 ? "READY" : dashCooldown.ToString("0.0") + "s",
+            Mathf.Clamp01(1 - dashCooldown / 2.5f), Cyan);
+        DrawAbilityChip(new Rect(left + 174, 711, 172, 56), "BLAST", pulseCharge >= 100 ? "READY" : Mathf.FloorToInt(pulseCharge) + "%",
+            pulseCharge / 100, Gold);
+        UiText(Application.isMobilePlatform ? "TOUCH CONTROLS" : "WASD / ARROWS · MOVE", new Rect(left + 358, 714, 194, 22), 12, true, Hex("b8cbd7"), TextAnchor.MiddleCenter);
+        UiText(Application.isMobilePlatform ? "CHARGE BUILDS AS YOU FIGHT" : "SHIFT · BOOST   SPACE · BLAST", new Rect(left + 358, 741, 194, 22), 12, true, Hex("b8cbd7"), TextAnchor.MiddleCenter);
+    }
+
+    private void DrawAbilityChip(Rect rect, string title, string state, float fill, Color accent)
+    {
+        UiRound(rect, Hex("142b3e"), 5);
+        Fill(rect.x, rect.y + 7, 3, rect.height - 14, accent);
+        UiText(title, new Rect(rect.x + 11, rect.y + 3, rect.width - 20, 20), 14, true, Hex("c0d0da"));
+        UiText(state, new Rect(rect.x + 11, rect.y + 19, rect.width - 20, 22), 18, true, Color.white);
+        UiRound(new Rect(rect.x + 11, rect.y + 45, rect.width - 22, 5), Hex("263d50"), 2);
+        if (fill > 0) UiRound(new Rect(rect.x + 11, rect.y + 45, (rect.width - 22) * Mathf.Clamp01(fill), 5), accent, 2);
     }
 
     private void RequestNightLaunch()
@@ -712,7 +774,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     {
         UiCard(new Rect(24, 112, 316, 82), Cyan);
         UiText("Let's help our spaceship!", new Rect(40, 122, 284, 29), 21, true);
-        UiText(tutorialStep == 0 ? "Tap a resource, or use the move stick." : "Tap Build & upgrade to make a tower.", new Rect(40, 155, 284, 30), 18, false, UiMuted);
+        UiText(tutorialStep == 0 ? (Application.isMobilePlatform ? "Tap a resource, or use the move stick." : "Move with WASD or arrow keys.") : "Tap Build & upgrade to make a tower.", new Rect(40, 155, 284, 30), 18, false, UiMuted);
     }
 
     private void DrawBuildPanel() => DrawEngineeringBay();
@@ -725,19 +787,19 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         UiText("Here come the meteors!", new Rect(332, 214, 616, 68), 36, true, UiInk, TextAnchor.MiddleCenter);
         UiText("Your blaster and towers shoot automatically.", new Rect(340, 300, 600, 70), 25, false, UiMuted, TextAnchor.MiddleCenter);
         UiText(Mathf.CeilToInt(warningTimer).ToString(), new Rect(340, 383, 600, 120), 82, true, UiBlue, TextAnchor.MiddleCenter);
-        UiText("Move with the stick. Tap Blast when it is ready.", new Rect(340, 522, 600, 50), 23, false, UiMuted, TextAnchor.MiddleCenter);
+        UiText(Application.isMobilePlatform ? "Move with the stick. Tap Blast when it is ready." : "Move with WASD · Shift to boost · Space to Blast", new Rect(340, 522, 600, 50), 23, false, UiMuted, TextAnchor.MiddleCenter);
     }
 
     private void DrawDawnPopup() => DrawWaveRewards();
 
     private void DrawPause()
     {
-        OverlayShade(.8f);
+        OverlayShade(.48f);
         MenuCard(new Rect(435, 260, 410, 266), Gold);
-        TextCentered("PAUSED", 460, 290, 360, 46, titleStyle);
-        TextCentered("Drag to move · your rifle fires automatically", 460, 345, 360, 30, smallStyle);
-        if (PixelButton("RESUME", 478, 405, 324, 52, Hex("277c8e"))) pauseOpen = false;
-        if (PixelButton("MAIN MENU", 478, 466, 324, 38, PanelLight)) OpenAcademyMenu(HubPage.Home);
+        TextCentered("GAME MENU", 460, 282, 360, 46, titleStyle);
+        TextCentered("Your run is paused", 460, 331, 360, 30, smallStyle);
+        if (PixelButton("CONTINUE PLAYING", 478, 382, 324, 52, Hex("277c8e"))) pauseOpen = false;
+        if (PixelButton("MAIN MENU", 478, 444, 324, 48, PanelLight)) OpenAcademyMenu(HubPage.Home);
     }
 
     private void DrawEndScreen(bool won) => DrawLearningEndScreen(won);
@@ -807,7 +869,13 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private void DrawPixelEllipse(Vector2 center, float radiusX, float radiusY, Color color)
         => PixelEllipse(center, radiusX, radiusY, color);
 
-    private void OverlayShade(float alpha) => Fill(0, 0, DesignWidth, DesignHeight, new Color(.015f, .025f, .06f, alpha));
+    private void OverlayShade(float alpha)
+    {
+        Matrix4x4 previous = GUI.matrix;
+        GUI.matrix = Matrix4x4.identity;
+        Fill(0, 0, Screen.width, Screen.height, new Color(.015f, .025f, .06f, alpha));
+        GUI.matrix = previous;
+    }
 
     private bool PixelButton(string text, float x, float y, float w, float h, Color color)
         => MenuButton(text, new Rect(x, y, w, h), color);

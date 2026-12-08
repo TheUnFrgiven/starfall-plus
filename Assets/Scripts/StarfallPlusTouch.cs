@@ -12,7 +12,8 @@ public sealed partial class StarfallPlusGame
     {
         Rect safe = Screen.safeArea;
         float scale = SafeCanvasScale;
-        Vector2 margin = new Vector2(safe.x + (safe.width - DesignWidth * scale) / 2, Screen.height - safe.yMax + (safe.height - DesignHeight * scale) / 2);
+        Vector2 margin = new Vector2(safe.x + (safe.width - DesignWidth * scale) * .5f,
+            Screen.height - safe.yMax + (safe.height - DesignHeight * scale) * .5f);
         return (new Vector2(screen.x, Screen.height - screen.y) - margin) / scale;
     }
 
@@ -24,13 +25,15 @@ public sealed partial class StarfallPlusGame
         foreach (Touch touch in Input.touches)
         {
             Vector2 at = InterfacePoint(touch.position);
+            Vector2 hudAt = GameHudPoint(touch.position);
             if (touch.phase == TouchPhase.Began)
             {
                 if (BoostAction.Contains(at)) touchBoost = true;
                 if (phase == Phase.Night && NovaAction.Contains(at)) touchNova = true;
-                if (phase == Phase.Day && BuildAction.Contains(at)) { OpenEquipmentBay(RecommendedUpgrade); break; }
-                if (phase == Phase.Day && LaunchAction.Contains(at)) { RequestNightLaunch(); break; }
-                if (MenuAction.Contains(at)) { OpenAcademyMenu(HubPage.Home); break; }
+                if (phase == Phase.Day && BuildAction.Contains(hudAt)) { OpenEquipmentBay(RecommendedUpgrade); break; }
+                if (phase == Phase.Day && QuestionAction.Contains(hudAt)) { StartResourceQuestion(); break; }
+                if (phase == Phase.Day && LaunchAction.Contains(hudAt)) { RequestNightLaunch(); break; }
+                if (MenuAction.Contains(hudAt)) { OpenAcademyMenu(HubPage.Home); break; }
             }
             if (moveFinger < 0 && touch.phase == TouchPhase.Began && (at - StickCenter).sqrMagnitude < 105 * 105) moveFinger = touch.fingerId;
             if (touch.fingerId != moveFinger) continue;
@@ -41,10 +44,9 @@ public sealed partial class StarfallPlusGame
         if (Input.touchCount > 0)
         { if (!found) { moveFinger = -1; touchMove = Vector2.zero; } return; }
         moveFinger = -1;
-        Vector2 mouse = InterfacePoint(Input.mousePosition);
-        if (Input.GetMouseButtonDown(0) && (mouse - StickCenter).sqrMagnitude < 105 * 105) mouseMoveStick = true;
-        if (!Input.GetMouseButton(0)) mouseMoveStick = false;
-        touchMove = mouseMoveStick ? StickDirection(mouse) : Vector2.zero;
+        // Desktop movement is handled by WASD / arrow keys. The virtual stick is touch-only.
+        mouseMoveStick = false;
+        touchMove = Vector2.zero;
     }
 
     private Vector2 StickDirection(Vector2 point)
@@ -74,6 +76,10 @@ public sealed partial class StarfallPlusGame
     private void DrawTouchControls()
     {
         if (!FieldControlsAvailable) return;
+        if (!Application.isMobilePlatform)
+        {
+            return;
+        }
         UiDot(StickCenter, 83, new Color(.06f, .16f, .29f, .8f));
         UiDot(StickCenter, 71, Hex("d7ecf9"));
         for (int i = 0; i < 4; i++)

@@ -2,16 +2,27 @@ using UnityEngine;
 
 public sealed partial class StarfallPlusGame
 {
-    // Coordinates are traced against the existing 1280 x 800 deck illustration.
+    // The source ship art now has a transparent 240 px border and four extended bridge ends.
     // Render, collision, equipment, gates and the navigator share this transform.
     private const float DeckScale = 3.5f;
+    private const float DeckArtPixelsPerDesignUnit = 1585f / 1280f;
+    private const float DeckArtMargin = 240f;
     private static Vector2 DeckPoint(float x, float y) => new Vector2(640 + (x - 640) * DeckScale, 360 + (y - 360) * DeckScale);
     private static Vector2 DeckLocal(Vector2 position) => new Vector2(640, 360) + (position - new Vector2(640, 360)) / DeckScale;
-    private static Rect DeckRect => new Rect(640 - 640 * DeckScale, 360 - 360 * DeckScale, 1280 * DeckScale, 800 * DeckScale);
+    private static Rect DeckRect
+    {
+        get
+        {
+            float margin = DeckArtMargin / DeckArtPixelsPerDesignUnit * DeckScale;
+            float width = 2065 / DeckArtPixelsPerDesignUnit * DeckScale;
+            float height = 1472 / DeckArtPixelsPerDesignUnit * DeckScale;
+            return new Rect(640 - 640 * DeckScale - margin, 360 - 360 * DeckScale - margin, width, height);
+        }
+    }
     private Vector2 worldCamera;
     private static readonly Rect[] DeckPassages = {
-        new Rect(24, 315, 282, 82), new Rect(976, 315, 280, 82),
-        new Rect(602, 18, 77, 140), new Rect(602, 602, 77, 178)
+        new Rect(-118, 315, 424, 82), new Rect(976, 315, 418, 82),
+        new Rect(602, -118, 77, 276), new Rect(602, 602, 77, 320)
     };
     private static readonly Vector2[] CrystalBeds = {
         new Vector2(350, 174), new Vector2(930, 174), new Vector2(350, 575), new Vector2(930, 575)
@@ -73,41 +84,6 @@ public sealed partial class StarfallPlusGame
         Color[] colors = { Cyan, Gold, Hex("bca4f2"), Mint };
         Vector2[] at = { DeckPoint(445, 270), DeckPoint(835, 270), DeckPoint(445, 485), DeckPoint(835, 485) };
         for (int i = 0; i < at.Length; i++) Fill(at[i].x - 70, at[i].y, 140, 6, new Color(colors[i].r, colors[i].g, colors[i].b, .6f));
-        DrawDeckGate(DeckPoint(30, 356), true); DrawDeckGate(DeckPoint(1250, 356), true);
-        DrawDeckGate(DeckPoint(640, 24), false); DrawDeckGate(DeckPoint(640, 774), false);
     }
 
-    private void DrawDeckGate(Vector2 at, bool vertical)
-    {
-        Fill(at.x - (vertical ? 8 : 68), at.y - (vertical ? 68 : 8), vertical ? 16 : 136, vertical ? 136 : 16, Hex("153b60"));
-        Fill(at.x - (vertical ? 2 : 68), at.y - (vertical ? 68 : 2), vertical ? 4 : 136, vertical ? 136 : 4, Cyan);
-        for (int i = -2; i <= 2; i++) Fill(at.x + (vertical ? -12 : i * 24), at.y + (vertical ? i * 24 : -12), 24, 24, new Color(.3f, .9f, 1, .12f));
-    }
-
-    private void DrawDeckNavigator()
-    {
-        if (!FieldControlsAvailable) return;
-        if (MenuButton(navigatorOpen ? "Close map" : "Ship map", new Rect(1094, 112, 162, 54), Cyan)) navigatorOpen = !navigatorOpen;
-        if (navigatorOpen)
-        {
-            UiCard(new Rect(1048, 178, 208, 144), Cyan);
-            Rect map = new Rect(1059, 188, 186, 122);
-            if (deckTexture != null) GUI.DrawTexture(map, deckTexture, ScaleMode.StretchToFill);
-            foreach (SalvageNode node in nodes) if (!node.Collected && phase == Phase.Day) NavigatorDot(map, node.Position, node.Color, 6);
-            for (int i = 0; i < turretCount; i++) NavigatorDot(map, turretPads[i], Gold, 5);
-            NavigatorDot(map, corePosition, Gold, 9); NavigatorDot(map, pilotPosition, Color.white, 8);
-        }
-        Vector2 core = WorldToScreen(corePosition);
-        if (core.x < 95 || core.x > 1185 || core.y < 120 || core.y > 640)
-        {
-            Vector2 at = new Vector2(Mathf.Clamp(core.x, 250, 975), Mathf.Clamp(core.y, 210, 625));
-            MenuPill("Your ship", new Rect(at.x - 75, at.y - 19, 150, 38), Gold);
-        }
-    }
-
-    private void NavigatorDot(Rect map, Vector2 position, Color color, float size)
-    {
-        Vector2 p = DeckLocal(position);
-        Fill(map.x + p.x / 1280 * map.width - size / 2, map.y + p.y / 800 * map.height - size / 2, size, size, color);
-    }
 }

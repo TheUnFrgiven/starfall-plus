@@ -68,7 +68,7 @@ public sealed partial class StarfallPlusGame
         if (upgrade == Upgrade.PlasmaRifle) return (RifleDamage + (next ? 1 : 0)) + " shot power";
         if (upgrade == Upgrade.OrbitDrones) return Mathf.Min(8, level + 1) + " drones · " + (1 + level + astronautLevel / 5) + " shot power";
         if (upgrade == Upgrade.Regeneration) return "Repairs Health during raids · Level " + level;
-        return (3 + level) + " metal or " + (2 + level) + " crystals per pile";
+        return "+" + level + " metal per enemy cache";
     }
 
     private Vector2 NextUpgradePosition(Upgrade upgrade)
@@ -210,10 +210,10 @@ public sealed partial class StarfallPlusGame
         {
             Rect box = new Rect(250 + i * 402, 288, 378, 180); UiRound(box, i == 0 ? Hex("e5f3fc") : Hex("fff0d4"));
             DrawPickup((MaterialKind)i, new Vector2(box.x + 68, box.y + 86), 86, Color.white);
-            UiText("+" + (i == 0 ? dawnAlloyReward : dawnCrystalReward), new Rect(box.x + 132, box.y + 35, 224, 56), 42, true, UiBlue);
-            UiText(i == 0 ? "Metal" : "Crystals", new Rect(box.x + 132, box.y + 102, 224, 44), 27, true);
+            UiText(i == 0 ? "+" + dawnAlloyReward : "1–2", new Rect(box.x + 132, box.y + 35, 224, 56), i == 0 ? 42 : 38, true, UiBlue);
+            UiText(i == 0 ? "Metal" : "Crystals per solve", new Rect(box.x + 132, box.y + 102, 224, 44), 22, true);
         }
-        UiText((!IsLessonExpedition && dawnCleanDefense ? "Bonus Crystal for no Health damage. " : "") + "Health +" + Mathf.Min(10, coreMaxHp - coreHp) + (ShieldEnabled ? ". Shield recharges before the next night." : "."), new Rect(250, 500, 780, 65), 23, false, UiMuted, TextAnchor.MiddleCenter);
+        UiText((dawnCleanDefense ? "Clean defense! " : "") + "Solve questions for crystals. Health +" + Mathf.Min(10, coreMaxHp - coreHp) + (ShieldEnabled ? ". Shield recharges before the next night." : "."), new Rect(250, 500, 780, 65), 23, false, UiMuted, TextAnchor.MiddleCenter);
         if (MenuButton(IsLessonExpedition ? (night == LessonNightCount ? "Collect & finish mission" : "Collect & start the next day") : "Collect & keep exploring", new Rect(300, 610, 680, 76), Cyan, true, true)) ClaimWaveRewards();
     }
 
@@ -244,6 +244,7 @@ public sealed partial class StarfallPlusGame
     {
         if (rewardHudFlash <= 0) return;
         Color color = new Color(1, .8f, .35f, .35f + .3f * Mathf.Sin(corePulse * 8));
-        Fill(922, 20, 326, 3, color); Fill(922, 75, 326, 3, color);
+        float left = GameHudX(993);
+        Fill(left, 18, 263, 3, color); Fill(left, 75, 263, 3, color);
     }
 }
