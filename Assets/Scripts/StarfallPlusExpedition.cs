@@ -24,6 +24,7 @@ public sealed class StarfallPilotJournal
     public float SoundVolume = .55f;
     public float MusicVolume = .32f;
     public int MusicSettingsVersion;
+    public bool ManualAim;
 }
 
 public sealed partial class StarfallPlusGame

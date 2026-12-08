@@ -60,7 +60,11 @@ public sealed partial class StarfallPlusGame
         {
             case 0:
                 TutorialBot(1, "Hi! I'm Bot, your floating guide. Tap me whenever you need help with your ship, tools or maths. You stay in control of the astronaut.",
-                    "Drag the Move stick to walk. Your Blaster aims and shoots by itself. Try walking a little now."); break;
+                    Application.isMobilePlatform ? (pilotJournal.ManualAim
+                        ? "Use the left stick to move and the right stick to aim and fire. Try moving a little now."
+                        : "Use the left stick to move. Your Blaster auto-fires; the right stick can aim and fire too.")
+                        : pilotJournal.ManualAim ? "Use WASD to walk. Aim with your mouse and hold left click to fire. Try moving and aiming now."
+                        : "Use WASD to walk. Your Blaster aims and shoots by itself. Try walking a little now."); break;
             case 1:
                 if (Vector2.Distance(pilotPosition, guideMoveOrigin) < 90) break;
                 if (IsLessonExpedition)

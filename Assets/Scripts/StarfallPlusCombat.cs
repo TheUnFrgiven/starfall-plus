@@ -4,6 +4,8 @@ using UnityEngine;
 public sealed partial class StarfallPlusGame
 {
     private readonly List<Meteor>[] swarmGrid = new List<Meteor>[64 * 48];
+    private readonly Vector2[] edgeEnemyDirections = new Vector2[12];
+    private readonly int[] edgeEnemyCounts = new int[12];
     private readonly float[] turretAngles = new float[4];
     private readonly int[] turretBarrels = new int[4];
     private Texture2D turretMountTexture, turretHeadTexture;
@@ -201,6 +203,68 @@ public sealed partial class StarfallPlusGame
         pilotTargetId = next == null ? 0 : next.Id;
         return next;
     }
+    private Vector2 MouseWorldPosition()
+    {
+        Vector2 hud = GameHudPoint(Input.mousePosition);
+        float sideInset = (GameHudWidth - DesignWidth) * .5f;
+        Vector2 designPoint = new Vector2(hud.x - sideInset, hud.y);
+        return (designPoint - WorldOrigin) / WorldZoom;
+    }
+    private void DrawManualAimReticle()
+    {
+        if (!pilotJournal.ManualAim || Application.isMobilePlatform || phase != Phase.Night || pauseOpen || menuOpen) return;
+        Vector2 at = MouseWorldPosition();
+        Color color = Hex("ff9a68");
+        Fill(at.x - 15, at.y - 1, 30, 2, color);
+        Fill(at.x - 1, at.y - 15, 2, 30, color);
+        Fill(at.x - 3, at.y - 3, 6, 6, Hex("fff4d8"));
+    }
+    private void DrawEnemyEdgeIndicators()
+    {
+        if (phase != Phase.Night && phase != Phase.Warning) return;
+        System.Array.Clear(edgeEnemyDirections, 0, edgeEnemyDirections.Length);
+        System.Array.Clear(edgeEnemyCounts, 0, edgeEnemyCounts.Length);
+        float sideInset = (GameHudWidth - DesignWidth) * .5f;
+        Vector2 center = new Vector2(GameHudWidth * .5f, DesignHeight * .5f);
+        foreach (Meteor enemy in meteors)
+        {
+            if (!enemy.Alive || WorldViewport.Contains(enemy.Position)) continue;
+            Vector2 target = WorldToScreen(enemy.Position) + new Vector2(sideInset, 0);
+            Vector2 direction = target - center;
+            if (direction.sqrMagnitude < .01f) continue;
+            float angle = Mathf.Atan2(direction.y, direction.x);
+            int bin = Mathf.Clamp(Mathf.FloorToInt((angle + Mathf.PI) * (edgeEnemyCounts.Length / (2 * Mathf.PI))), 0, edgeEnemyCounts.Length - 1);
+            edgeEnemyDirections[bin] += direction.normalized;
+            edgeEnemyCounts[bin]++;
+        }
+        float left = 22, right = GameHudWidth - 22, top = 104, bottom = DesignHeight - 30;
+        for (int i = 0; i < edgeEnemyCounts.Length; i++)
+        {
+            if (edgeEnemyCounts[i] == 0) continue;
+            Vector2 direction = edgeEnemyDirections[i].normalized;
+            float tx = Mathf.Abs(direction.x) < .001f ? float.PositiveInfinity
+                : (direction.x > 0 ? right - center.x : left - center.x) / direction.x;
+            float ty = Mathf.Abs(direction.y) < .001f ? float.PositiveInfinity
+                : (direction.y > 0 ? bottom - center.y : top - center.y) / direction.y;
+            Vector2 at = center + direction * Mathf.Min(tx, ty);
+            Matrix4x4 previous = GUI.matrix;
+            GUI.matrix = LocalRotation(previous, AimAngle(direction), at);
+            Color rim = Hex("7d2633"), marker = Hex("f04452");
+            Fill(at.x - 9, at.y - 5, 10, 10, rim);
+            Fill(at.x + 1, at.y - 8, 3, 16, marker);
+            Fill(at.x + 4, at.y - 6, 3, 12, marker);
+            Fill(at.x + 7, at.y - 3, 4, 6, marker);
+            Fill(at.x - 6, at.y - 2, 4, 4, Hex("fff0e8"));
+            GUI.matrix = previous;
+            if (edgeEnemyCounts[i] > 1)
+            {
+                Vector2 countAt = at - direction * 18;
+                Fill(countAt.x - 12, countAt.y - 7, 24, 14, rim);
+                TextCentered(edgeEnemyCounts[i].ToString(), countAt.x - 12, countAt.y - 7, 24, 14,
+                    new GUIStyle(smallStyle) { fontSize = 10, alignment = TextAnchor.MiddleCenter, normal = { textColor = Color.white } });
+            }
+        }
+    }
     private float TurretRecoil(int index) => Mathf.Clamp01(turretMuzzleFlash[index] / .12f) * 6;
     private Vector2 TurretPivot(int index) => turretPads[index] + new Vector2(0, -10);
     private float TurretHeadWidth => turretHeadTexture == null ? 84 : 44 * (turretHeadUv.width * turretHeadTexture.width) / Mathf.Max(1, turretHeadUv.height * turretHeadTexture.height);
@@ -214,16 +278,24 @@ public sealed partial class StarfallPlusGame
     private void FirePilotWeapon(float dt)
     {
         fireTimer -= dt;
-        Meteor target = FindPilotTarget();
-        if (target == null) return;
-        Vector2 intercept = target.Position + target.Velocity * (Vector2.Distance(target.Position, PilotMuzzle) / 1050);
+        bool mobileAimActive = Application.isMobilePlatform && touchAim.sqrMagnitude > .025f;
+        bool manual = pilotJournal.ManualAim || mobileAimActive;
+        Meteor target = manual ? null : FindPilotTarget();
+        if (!manual && target == null) return;
+        if (manual) pilotTargetId = 0;
+        if (manual && Application.isMobilePlatform && !mobileAimActive) return;
+        Vector2 intercept = manual && Application.isMobilePlatform ? PilotMuzzle + touchAim.normalized * 800
+            : manual ? MouseWorldPosition()
+            : target.Position + target.Velocity * (Vector2.Distance(target.Position, PilotMuzzle) / 1050);
         float wanted = AimAngle(intercept - PilotMuzzle);
         AimPilot(wanted, dt);
         // Recompute from the new hand anchor after a body-pose change.
-        intercept = target.Position + target.Velocity * (Vector2.Distance(target.Position, PilotMuzzle) / 1050);
+        if (manual && Application.isMobilePlatform) intercept = PilotMuzzle + touchAim.normalized * 800;
+        else if (!manual) intercept = target.Position + target.Velocity * (Vector2.Distance(target.Position, PilotMuzzle) / 1050);
         wanted = AimAngle(intercept - PilotMuzzle);
         AimPilot(wanted, dt);
-        if (fireTimer > 0 || Mathf.Abs(Mathf.DeltaAngle(pilotAimAngle, wanted)) > 7) return;
+        if (fireTimer > 0 || (manual && !Application.isMobilePlatform && !Input.GetMouseButton(0))
+            || Mathf.Abs(Mathf.DeltaAngle(pilotAimAngle, wanted)) > 7) return;
         if (bolts.Count >= 240) return;
         pilotMuzzleFlash = .095f;
         PlayShotSound(.32f);
@@ -326,12 +398,15 @@ public sealed partial class StarfallPlusGame
             // Pixel rim and bright center make each enemy readable over both deck and space.
             PixelSpark(enemy.Position + new Vector2(0, enemy.Radius * .6f), enemy.Radius * .45f, enemy.Tint);
             if (enemy.Flash > 0) PixelSpark(enemy.Position, enemy.Radius, Hex("fff7d7"));
-            if (enemy.MaxHp >= 6)
-                ProgressBar(enemy.Position.x - 20, enemy.Position.y - enemy.Radius * 1.55f, 40, 5, enemy.Hp / (float)enemy.MaxHp, enemy.Tint);
+            float healthWidth = enemy.Commander ? 108 : Mathf.Clamp(enemy.Radius * 2.25f, 44, 66);
+            float healthHeight = enemy.Commander ? 12 : 9;
+            float healthY = enemy.Position.y - enemy.Radius * 1.55f - healthHeight - 4;
+            Fill(enemy.Position.x - healthWidth * .5f - 2, healthY - 2, healthWidth + 4, healthHeight + 4, Hex("381b24"));
+            ProgressBar(enemy.Position.x - healthWidth * .5f, healthY, healthWidth, healthHeight,
+                enemy.Hp / (float)enemy.MaxHp, Hex("f04452"));
             if (enemy.Commander)
             {
-                TextCentered("BIG METEOR", enemy.Position.x - 73, enemy.Position.y - 91, 146, 25, new GUIStyle(smallStyle) { normal = { textColor = Gold }, fontStyle = FontStyle.Bold });
-                ProgressBar(enemy.Position.x - 48, enemy.Position.y - 59, 96, 8, enemy.Hp / (float)enemy.MaxHp, Gold);
+                TextCentered("BIG METEOR", enemy.Position.x - 73, healthY - 25, 146, 20, new GUIStyle(smallStyle) { normal = { textColor = Hex("ffb5a6") }, fontStyle = FontStyle.Bold });
             }
             else if (enemy.Role == 1) DrawBeam(enemy.Position - enemy.Velocity.normalized * 20, enemy.Position - enemy.Velocity.normalized * 9, 2, Cyan);
         }
