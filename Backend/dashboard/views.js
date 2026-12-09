@@ -242,16 +242,16 @@ function pageTeacherHome() {
     const feed = data.flatMap(({c, o}) => o.feed.map(f => ({...f, room: c, name: o.students.find(s => s.id === f.learner)?.nickname}))).sort((a, b) => new Date(b.seen) - new Date(a.seen)).slice(0, 8);
     return [
       h('div', {class: 'kpis'},
-        kpi(t('kpiStudents'), num(unique.size), {iconName: 'users', sub: t('inClasses', {n: classes.length})}),
-        kpi(t('kpiActiveWeek'), active + ' / ' + unique.size, {iconName: 'pulse', sub: t('playedLast7')}),
-        kpi(t('kpiFirstTry'), fmtPct(pct(correct, first)), {iconName: 'target', toneName: tone(pct(correct, first)), sub: t('firstTrySub')}),
-        kpi(t('kpiAttention'), num(new Set(flagged.map(x => x.s.id)).size), {iconName: 'alert', toneName: flagged.length ? 'warn' : 'good', sub: t('attentionSub')})),
+        kpi(t('kpiStudents'), num(unique.size), {tint: 'sky', iconName: 'users', sub: t('inClasses', {n: classes.length})}),
+        kpi(t('kpiActiveWeek'), active + ' / ' + unique.size, {tint: 'sky', iconName: 'pulse', sub: t('playedLast7')}),
+        kpi(t('kpiFirstTry'), fmtPct(pct(correct, first)), {tint: 'mint', iconName: 'target', toneName: tone(pct(correct, first)), sub: t('firstTrySub')}),
+        kpi(t('kpiAttention'), num(new Set(flagged.map(x => x.s.id)).size), {tint: 'peach', iconName: 'alert', toneName: flagged.length ? 'warn' : 'good', sub: t('attentionSub')})),
       h('div', {class: 'section-title'}, h('h2', {text: t('yourClasses')})),
       h('div', {class: 'class-cards'}, data.map(({c, o}) => classCard(c, o)),
         h('button', {type: 'button', class: 'card class-card', style: 'place-content:center;justify-items:center;border-style:dashed;color:var(--muted)', on: {click: openCreateClass}}, icon('plus'), h('strong', {text: t('newClass')}))),
       h('div', {class: 'cols', style: 'margin-top:16px'},
-        card(t('needsAttention'), t('needsAttentionLead'), attentionList(flagged.slice(0, 8), true)),
-        card(t('recentActivity'), null, feedList(feed, true)))];
+        card(t('needsAttention'), t('needsAttentionLead'), attentionList(flagged.slice(0, 8), true), null, 'peach'),
+        card(t('recentActivity'), null, feedList(feed, true), null, 'sky'))];
   })];
 }
 function classCard(c, o) {
@@ -275,7 +275,7 @@ function attentionList(items, showClass) {
 function feedList(items, showClass) {
   if (!items.length) return h('div', {class: 'empty small', text: t('noActivityYet')});
   return h('div', {class: 'feed'}, items.map(f => h('div', {class: 'feed-item'},
-    h('span', {class: 'dot' + (f.kind === 'activity' ? ' gold' : '')}, icon(f.kind === 'activity' ? 'book' : 'pulse')),
+    h('span', {class: 'dot' + (f.kind === 'activity' ? ' aqua' : '')}, icon(f.kind === 'activity' ? 'book' : 'pulse')),
     h('div', null, h('p', {text: f.kind === 'activity'
       ? t('feedActivity', {name: f.name || '?', title: f.detail, score: f.value, total: f.total})
       : t('feedSession', {name: f.name || '?', mode: modeName(f.detail), time: duration(f.value)})}),
@@ -288,7 +288,7 @@ function pageClass(id, tab) {
   const c = findClass(id);
   if (!c || !c.owner) return notFound();
   const actions = [periodControl(),
-    h('button', {type: 'button', class: 'btn secondary', on: {click: () => openFocusModal({room: id})}}, icon('target'), t('assignFocus')),
+    h('button', {type: 'button', class: 'btn focus', on: {click: () => openFocusModal({room: id})}}, icon('target'), t('assignFocus')),
     h('button', {type: 'button', class: 'btn primary', on: {click: () => openActivityModal({room: id})}}, icon('plus'), t('newActivity'))];
   const base = '#/class/' + id;
   return [...pageHead({title: c.name, subtitle: t('classSubtitle', {n: c.size}), actions}),
@@ -309,17 +309,17 @@ function classOverview(c, o) {
   const names = Object.fromEntries(s.map(x => [x.id, x.nickname]));
   return [
     h('div', {class: 'kpis'},
-      kpi(t('kpiActiveWeek'), s.filter(x => x.last_seen && daysSince(x.last_seen) < 7).length + ' / ' + s.length, {iconName: 'pulse', sub: t('playedLast7')}),
-      kpi(t('kpiFirstTry'), fmtPct(pct(correct, first)), {iconName: 'target', toneName: tone(pct(correct, first)), sub: t('firstTrySub')}),
-      kpi(t('kpiAnswered'), num(s.reduce((n, x) => n + x.answers, 0)), {iconName: 'check', sub: periodText()}),
-      kpi(t('kpiPlayTime'), duration(s.reduce((n, x) => n + Number(x.seconds), 0)), {iconName: 'clock', sub: t('totalForClass')}),
-      kpi(t('kpiHelp'), num(s.reduce((n, x) => n + x.help, 0)), {iconName: 'help', sub: t('helpSub')})),
+      kpi(t('kpiActiveWeek'), s.filter(x => x.last_seen && daysSince(x.last_seen) < 7).length + ' / ' + s.length, {tint: 'sky', iconName: 'pulse', sub: t('playedLast7')}),
+      kpi(t('kpiFirstTry'), fmtPct(pct(correct, first)), {tint: 'mint', iconName: 'target', toneName: tone(pct(correct, first)), sub: t('firstTrySub')}),
+      kpi(t('kpiAnswered'), num(s.reduce((n, x) => n + x.answers, 0)), {tint: 'mint', iconName: 'check', sub: periodText()}),
+      kpi(t('kpiPlayTime'), duration(s.reduce((n, x) => n + Number(x.seconds), 0)), {tint: 'sky', iconName: 'clock', sub: t('totalForClass')}),
+      kpi(t('kpiHelp'), num(s.reduce((n, x) => n + x.help, 0)), {tint: 'peach', iconName: 'help', sub: t('helpSub')})),
     h('div', {class: 'cols'},
-      card(t('needsAttention'), t('needsAttentionLead'), attentionList(flagged.slice(0, 8))),
+      card(t('needsAttention'), t('needsAttentionLead'), attentionList(flagged.slice(0, 8)), null, 'peach'),
       card(t('nextStep'), t('nextStepLead'), classRecoView(c, o, names))),
     h('div', {class: 'cols', style: 'margin-top:16px'},
-      card(t('byOperation'), t('byOperationLead'), operationsView(o.operations)),
-      card(t('recentActivity'), null, feedList(o.feed.slice(0, 8).map(f => ({...f, name: names[f.learner]}))))),
+      card(t('byOperation'), t('byOperationLead'), operationsView(o.operations), null, 'mint'),
+      card(t('recentActivity'), null, feedList(o.feed.slice(0, 8).map(f => ({...f, name: names[f.learner]}))), null, 'sky')),
     h('div', {style: 'margin-top:16px'}, card(t('topicMap'), t('topicMapLead'), heatmap(o)))];
 }
 function inviteCard(c) {
@@ -343,7 +343,7 @@ function classRecoView(c, o, names) {
     h('p', {text: t('recoClassText', {n: r.struggling.length, p: r.accuracy})}),
     h('div', {class: 'chips'}, r.struggling.map(id => badge(names[id] || '?'))),
     h('div', {class: 'row'},
-      h('button', {type: 'button', class: 'btn primary sm', on: {click: () => openFocusModal({room: c.id, members: r.struggling, topic: r.topic, difficulty: r.difficulty})}}, icon('target'), t('assignFocus')),
+      h('button', {type: 'button', class: 'btn focus sm', on: {click: () => openFocusModal({room: c.id, members: r.struggling, topic: r.topic, difficulty: r.difficulty})}}, icon('target'), t('assignFocus')),
       h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: c.id, members: r.struggling, topic: r.topic, difficulty: r.difficulty})}}, icon('book'), t('makeQuestionSet')),
       h('button', {type: 'button', class: 'btn ghost sm', on: {click: () => openGroupModal({room: c.id, members: r.struggling, name: t('groupNameSuggestion', {skill: topicName(r.topic)})})}}, icon('layers'), t('saveAsGroup')))));
 }
@@ -391,7 +391,7 @@ function classStudents(c, o) {
     bar.hidden = !selected.size;
     const ids = [...selected];
     bar.replaceChildren(h('strong', {text: t('nSelected', {n: selected.size})}),
-      h('button', {type: 'button', class: 'btn gold sm', on: {click: () => openFocusModal({room: c.id, members: ids})}}, icon('target'), t('assignFocus')),
+      h('button', {type: 'button', class: 'btn focus sm', on: {click: () => openFocusModal({room: c.id, members: ids})}}, icon('target'), t('assignFocus')),
       h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: c.id, members: ids})}}, icon('book'), t('sendQuestionSet')),
       h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openGroupModal({room: c.id, members: ids})}}, icon('layers'), t('makeGroup')),
       h('button', {type: 'button', class: 'btn ghost sm', style: 'color:#fff', on: {click: () => { selected.clear(); draw(); }}}, t('clear')));
@@ -413,7 +413,7 @@ function classStudents(c, o) {
       return h('tr', {class: 'clickable', on: {click: () => go('#/student/' + s.id)}},
         h('td', null, box),
         h('td', null, h('div', {class: 'who'}, avatar(s.nickname), h('div', null, h('strong', {text: s.nickname}),
-          focus ? badge(t('focusOn', {skill: topicName(focus.topic)}), focus.status === 'paused' ? '' : 'gold', 'target') : null,
+          focus ? badge(t('focusOn', {skill: topicName(focus.topic)}), focus.status === 'paused' ? '' : 'focus', 'target') : null,
           accountBadge(findLearner(s.id))))),
         h('td', {text: relTime(s.last_seen)}),
         h('td', {style: 'min-width:130px'}, meter(pct(s.first_correct, s.first))),
@@ -454,7 +454,7 @@ function classWork(c, o) {
         if (!await confirmDialog(t('stopFocusConfirm', {name: names[f.learner]}), {confirmLabel: t('stopFocus')})) return;
         await rpc('stop_focus', {plan: f.id}); await refreshAll(t('focusStopped'));
       })}}, t('stopFocus')) : null)))) : h('div', {class: 'empty small', text: t('noFocusYet')}),
-    h('button', {type: 'button', class: 'btn gold sm', on: {click: () => openFocusModal({room: c.id})}}, icon('target'), t('assignFocus')));
+    h('button', {type: 'button', class: 'btn focus sm', on: {click: () => openFocusModal({room: c.id})}}, icon('target'), t('assignFocus')), 'lilac');
 
   const live = o.activities.filter(a => !a.archived), archived = o.activities.filter(a => a.archived);
   const activityCard = a => {
@@ -466,7 +466,7 @@ function classWork(c, o) {
         h('td', null, r ? badge(r.correct + ' / ' + a.total, tone(pct(r.correct, a.total))) : h('span', {class: 'faint', text: t('notStarted')})),
         h('td', {class: 'num', text: r ? r.runs : '—'}), h('td', {text: r ? relTime(r.last_seen) : '—'}),
         h('td', {class: 'num'}, r ? h('button', {type: 'button', class: 'btn ghost sm', on: {click: () => openActivityAnswers(a, names, id)}}, t('seeAnswers')) : null)); })));
-    return h('section', {class: 'card'}, h('div', {class: 'card-head'}, h('div', null, h('h3', {text: a.title}),
+    return h('section', {class: 'card tint-aqua'}, h('div', {class: 'card-head'}, h('div', null, h('h3', {text: a.title}),
       h('p', {text: t('activityMeta', {n: a.total, who: targetText(a.learners), date: dateText(a.created_at)})})),
       a.archived ? badge(t('archived')) : h('button', {type: 'button', class: 'btn ghost sm', on: {click: e => busy(e.currentTarget, async () => {
         if (!await confirmDialog(t('archiveConfirm'), {confirmLabel: t('archive')})) return;
@@ -494,11 +494,11 @@ function classWork(c, o) {
           if (!await confirmDialog(t('removeAssignmentConfirm'), {confirmLabel: t('remove')})) return;
           await rpc('remove_assignment', {assignment: a.id}); await refreshAll(t('assignmentRemoved'));
         })}}, t('remove'))));
-  })) : h('div', {class: 'empty small', text: t('noAssignmentsYet')}), h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openAssignModal({room: c.id})}}, icon('plus'), t('assignTopic')));
+  })) : h('div', {class: 'empty small', text: t('noAssignmentsYet')}), h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openAssignModal({room: c.id})}}, icon('plus'), t('assignTopic')), 'aqua');
   return [
     h('div', {class: 'row', style: 'margin-bottom:16px'},
       h('button', {type: 'button', class: 'btn primary', on: {click: () => openActivityModal({room: c.id})}}, icon('book'), t('newActivity')),
-      h('button', {type: 'button', class: 'btn gold', on: {click: () => openFocusModal({room: c.id})}}, icon('target'), t('assignFocus')),
+      h('button', {type: 'button', class: 'btn focus', on: {click: () => openFocusModal({room: c.id})}}, icon('target'), t('assignFocus')),
       h('button', {type: 'button', class: 'btn secondary', on: {click: () => openAssignModal({room: c.id})}}, icon('plus'), t('assignTopic'))),
     focusCard,
     h('div', {class: 'section-title'}, h('h2', {text: t('questionSets')}), h('span', {class: 'small muted', text: t('questionSetsLead')})),
@@ -526,7 +526,7 @@ function classSettings(c, o) {
           if (!await confirmDialog(t('removeStudentConfirm', {name: s.nickname, room: c.name}), {confirmLabel: t('remove')})) return;
           await rpc('remove_class_member', {room: c.id, learner: s.id}); await refreshAll(t('membershipRemoved'));
         })}}, t('remove'))))) : h('div', {class: 'empty small', text: t('noStudentsText')}))),
-    card(t('classBoard'), t('classBoardLead'), h('div', {class: 'stack'}, h('div', {class: 'grid2'}, field(t('topic'), topic), field(t('difficulty'), level)), h('div', null, show), board)));
+    card(t('classBoard'), t('classBoardLead'), h('div', {class: 'stack'}, h('div', {class: 'grid2'}, field(t('topic'), topic), field(t('difficulty'), level)), h('div', null, show), board), null, 'sky'));
 }
 
 // ---------- Student page ----------
@@ -538,7 +538,7 @@ function pageStudent(id, tab) {
   const back = view === 'teacher' && room ? ['#/class/' + room.id + '/students', room.name] : ['#/home', view === 'teacher' ? t('navOverview') : t('navMyChildren')];
   const focusable = canFocus(l);
   const actions = [periodControl(),
-    h('button', {type: 'button', class: 'btn gold', disabled: !focusable, title: focusable ? null : t('needsParentPermission'), on: {click: () => openFocusModal({room: room?.id, members: [id]})}}, icon('target'), t('assignFocus')),
+    h('button', {type: 'button', class: 'btn focus', disabled: !focusable, title: focusable ? null : t('needsParentPermission'), on: {click: () => openFocusModal({room: room?.id, members: [id]})}}, icon('target'), t('assignFocus')),
     room ? h('button', {type: 'button', class: 'btn secondary', on: {click: () => openActivityModal({room: room.id, members: [id]})}}, icon('book'), t('sendQuestionSet')) : null];
   const items = [['progress', t('tabProgress'), 'chart'], ['mistakes', t('tabMistakes'), 'x']], managed = isManaged(l);
   if (managed) items.push(['account', t('tabAccount'), 'key']);
@@ -559,7 +559,7 @@ function mistakeContext(m) {
   if (m.mode === 'topic') return {key: 'topic', label: t('ctxTopic'), detail: skillName(m.topic, m.difficulty)};
   return {key: 'adventure', label: t('ctxAdventure'), detail: skillName(m.topic, m.difficulty)};
 }
-const CONTEXT_TONES = {activity: 'info', assignment: 'gold', focus: 'gold', topic: '', adventure: ''};
+const CONTEXT_TONES = {activity: 'aqua', assignment: 'aqua', focus: 'focus', topic: '', adventure: ''};
 // The submitted and the expected answer side by side: the evidence a teacher or parent can check.
 function answerPair(fact, value) {
   const parsed = parseFact(fact);
@@ -577,7 +577,7 @@ function stackOnPhone(table) {
 }
 function mistakeNotes(m) {
   return [m.first_try === false ? badge(t('noteRetry')) : null, m.hint ? badge(t('noteHint'), '', 'help') : null, m.model ? badge(t('noteExample'), '', 'book') : null,
-    m.focus && m.kind !== 'activity_answer' && mistakeContext(m).key !== 'focus' ? badge(t('ctxFocus'), 'gold', 'target') : null].filter(Boolean);
+    m.focus && m.kind !== 'activity_answer' && mistakeContext(m).key !== 'focus' ? badge(t('ctxFocus'), 'focus', 'target') : null].filter(Boolean);
 }
 function studentMistakes(l, room) {
   let all = store.get('starfall.mistakesScope') === 'all', filter = 'all', dayLimit = 7;
@@ -633,10 +633,10 @@ function studentMistakes(l, room) {
     const filters = segmented([['all', t('allContexts') + ' (' + items.length + ')'], ...keys.map(k => [k, t('ctxPlural_' + k) + ' (' + counts[k] + ')'])], filter, value => { filter = value; dayLimit = 7; fill(); }, t('filterBy'));
     const facts = [...new Set(items.map(m => m.fact).filter(Boolean))];
     return [h('div', {class: 'kpis four'},
-        kpi(t('kpiMistakes'), num(log.total), {iconName: 'x', sub: all ? t('allHistory') : periodText()}),
-        kpi(t('distinctQuestions'), num(new Set(items.map(m => m.fact)).size), {iconName: 'layers'}),
-        kpi(t('firstTryMistakes'), num(items.filter(m => m.first_try).length), {iconName: 'target', sub: t('firstTryMistakesSub')}),
-        kpi(t('mostRecent'), relTime(items[0].seen), {iconName: 'clock'})),
+        kpi(t('kpiMistakes'), num(log.total), {tint: 'peach', iconName: 'x', sub: all ? t('allHistory') : periodText()}),
+        kpi(t('distinctQuestions'), num(new Set(items.map(m => m.fact)).size), {tint: 'peach', iconName: 'layers'}),
+        kpi(t('firstTryMistakes'), num(items.filter(m => m.first_try).length), {tint: 'peach', iconName: 'target', sub: t('firstTryMistakesSub')}),
+        kpi(t('mostRecent'), relTime(items[0].seen), {tint: 'sky', iconName: 'clock'})),
       card(t('mistakeLog'), t('mistakeLogLead'), h('div', {class: 'stack'},
         h('div', {class: 'row', style: 'justify-content:space-between'}, filters,
           h('div', {class: 'row'},
@@ -705,7 +705,7 @@ function openAssignmentMistakes(a, names) {
         h('a', {class: 'small', href: '#/student/' + id + '/mistakes', text: t('allMistakesLink')})),
       h('div', {class: 'table-scroll'}, stackOnPhone(h('table', {class: 'table-plain answers'}, h('thead', null, h('tr', null, h('th', {text: t('when')}), h('th', {text: t('question')}), h('th', {class: 'num', text: t('givenAnswer')}), h('th', {class: 'num', text: t('rightAnswer')}), h('th', {text: t('notes')}))),
         h('tbody', null, list.map(m => h('tr', null, h('td', {class: 'nowrap', text: dateTimeText(m.seen)}), ...answerPair(m.fact, m.value),
-          h('td', null, h('div', {class: 'chips'}, [...mistakeNotes(m), m.focus ? badge(t('ctxFocus'), 'gold', 'target') : null].filter(Boolean))))))))))));
+          h('td', null, h('div', {class: 'chips'}, [...mistakeNotes(m), m.focus ? badge(t('ctxFocus'), 'focus', 'target') : null].filter(Boolean))))))))))));
   }).catch(error => holder.replaceChildren(h('div', {class: 'empty small', text: error.message})));
 }
 function studentProgress(l, r, room) {
@@ -714,48 +714,48 @@ function studentProgress(l, r, room) {
   const top = [];
   if (!hasPlay) top.push(emptyState(t('noPlayTitle'), t('noPlayText')));
   else top.push(h('div', {class: 'kpis four'},
-    kpi(t('kpiCorrect'), r.correct + ' / ' + r.answers, {iconName: 'check', toneName: tone(pct(r.correct, r.answers)), sub: fmtPct(pct(r.correct, r.answers))}),
-    kpi(t('kpiIndependent'), num(r.independent), {iconName: 'star', sub: t('independentSub')}),
-    kpi(t('kpiMistakes'), num(r.mistakes), {iconName: 'x'}),
-    kpi(t('kpiHelp'), num(r.help), {iconName: 'help', sub: t('examplesSub', {n: r.examples})}),
-    kpi(t('kpiPlayTime'), duration(r.seconds), {iconName: 'clock', sub: t('nSessions', {n: r.session_count})}),
-    kpi(t('kpiSpeed'), r.median_seconds == null ? '—' : t('unitSec', {n: Math.round(r.median_seconds)}), {iconName: 'pulse', sub: t('speedSub')}),
-    kpi(t('kpiInput'), r.choices + ' · ' + r.keypad, {iconName: 'sliders', sub: t('inputSub')}),
-    kpi(t('kpiLastPlayed'), relTime(r.last_seen), {iconName: 'clock'})));
+    kpi(t('kpiCorrect'), r.correct + ' / ' + r.answers, {tint: 'mint', iconName: 'check', toneName: tone(pct(r.correct, r.answers)), sub: fmtPct(pct(r.correct, r.answers))}),
+    kpi(t('kpiIndependent'), num(r.independent), {tint: 'mint', iconName: 'star', sub: t('independentSub')}),
+    kpi(t('kpiMistakes'), num(r.mistakes), {tint: 'peach', iconName: 'x'}),
+    kpi(t('kpiHelp'), num(r.help), {tint: 'peach', iconName: 'help', sub: t('examplesSub', {n: r.examples})}),
+    kpi(t('kpiPlayTime'), duration(r.seconds), {tint: 'sky', iconName: 'clock', sub: t('nSessions', {n: r.session_count})}),
+    kpi(t('kpiSpeed'), r.median_seconds == null ? '—' : t('unitSec', {n: Math.round(r.median_seconds)}), {tint: 'sky', iconName: 'pulse', sub: t('speedSub')}),
+    kpi(t('kpiInput'), r.choices + ' · ' + r.keypad, {tint: 'sky', iconName: 'sliders', sub: t('inputSub')}),
+    kpi(t('kpiLastPlayed'), relTime(r.last_seen), {tint: 'sky', iconName: 'clock'})));
   const reco = learnerRecommendation(r);
   const recoView = reco ? h('div', {class: 'reco'}, h('h4', null, icon('sparkle'), skillName(reco.topic, reco.difficulty)),
     h('p', {text: reco.kind === 'weak' ? t('recoLearnerWeak', {p: reco.accuracy, n: reco.questions}) : reco.kind === 'repeat' ? t('recoLearnerRepeat') : t('recoLearnerReady', {from: levelName(reco.from)})}),
     h('div', {class: 'row'},
-      canFocus(l) ? h('button', {type: 'button', class: 'btn primary sm', on: {click: () => openFocusModal({room: room?.id, members: [l.id], topic: reco.topic, difficulty: reco.difficulty})}}, icon('target'), t('assignFocus')) : badge(t('needsParentPermission'), '', 'info'),
+      canFocus(l) ? h('button', {type: 'button', class: 'btn focus sm', on: {click: () => openFocusModal({room: room?.id, members: [l.id], topic: reco.topic, difficulty: reco.difficulty})}}, icon('target'), t('assignFocus')) : badge(t('needsParentPermission'), '', 'info'),
       room ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: room.id, members: [l.id], topic: reco.topic, difficulty: reco.difficulty, facts: r.repeated.map(x => x.fact)})}}, icon('book'), t('makeFromMistakes')) : null))
     : h('div', {class: 'empty small', text: hasPlay ? t('noRecoGood') : t('noRecoYet')});
   if (!hasPlay) return [top, card(t('nextStep'), null, recoView), focusHistory(focusList)];
   return [top,
-    h('div', {class: 'cols'}, card(t('nextStep'), t('nextStepLearnerLead'), recoView), card(t('dailyActivity'), t('dailyActivityLead'), dayChart(r.daily))),
-    h('div', {class: 'cols', style: 'margin-top:16px'}, card(t('byOperation'), t('byOperationLead'), operationsView(r.operations)), card(t('byLevel'), t('byLevelLead'), levelsView(r.levels))),
+    h('div', {class: 'cols'}, card(t('nextStep'), t('nextStepLearnerLead'), recoView), card(t('dailyActivity'), t('dailyActivityLead'), dayChart(r.daily), null, 'sky')),
+    h('div', {class: 'cols', style: 'margin-top:16px'}, card(t('byOperation'), t('byOperationLead'), operationsView(r.operations), null, 'mint'), card(t('byLevel'), t('byLevelLead'), levelsView(r.levels), null, 'mint')),
     h('div', {class: 'cols', style: 'margin-top:16px'},
       card(t('byTopic'), t('firstTrySub'), r.topics.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('topic')}), h('th', {text: t('colFirstTry')}), h('th', {class: 'num', text: t('kpiMistakes')}))),
-        h('tbody', null, r.topics.map(x => h('tr', null, h('td', {text: topicName(x.topic)}), h('td', {style: 'min-width:160px'}, meter(pct(x.first_correct, x.questions), x.first_correct + '/' + x.questions)), h('td', {class: 'num', text: x.mistakes}))))) : h('div', {class: 'empty small', text: t('noAnswersYet')})),
-      card(t('repeatedMistakes'), t('repeatedMistakesLead'), r.repeated.length ? h('div', {class: 'list'}, r.repeated.map(x => h('div', {class: 'list-row'}, h('strong', {class: 'grow', text: displayFact(x.fact)}), badge(t('nTimes', {n: x.mistakes}), 'bad')))) : h('div', {class: 'empty small', text: t('noRepeatedMistakes')}))),
+        h('tbody', null, r.topics.map(x => h('tr', null, h('td', {text: topicName(x.topic)}), h('td', {style: 'min-width:160px'}, meter(pct(x.first_correct, x.questions), x.first_correct + '/' + x.questions)), h('td', {class: 'num', text: x.mistakes}))))) : h('div', {class: 'empty small', text: t('noAnswersYet')}), null, 'mint'),
+      card(t('repeatedMistakes'), t('repeatedMistakesLead'), r.repeated.length ? h('div', {class: 'list'}, r.repeated.map(x => h('div', {class: 'list-row'}, h('strong', {class: 'grow', text: displayFact(x.fact)}), badge(t('nTimes', {n: x.mistakes}), 'bad')))) : h('div', {class: 'empty small', text: t('noRepeatedMistakes')}), null, 'peach')),
     focusHistory(focusList),
     h('div', {class: 'cols', style: 'margin-top:16px'},
       card(t('recentSessions'), null, r.sessions.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('mode')}), h('th', {class: 'num', text: t('colTime')}), h('th', {text: t('when')}))),
-        h('tbody', null, r.sessions.map(s => h('tr', null, h('td', {text: modeName(s.mode)}), h('td', {class: 'num', text: duration(s.seconds)}), h('td', {text: dateTimeText(s.last_seen)}))))) : h('div', {class: 'empty small', text: t('noSessions')})),
+        h('tbody', null, r.sessions.map(s => h('tr', null, h('td', {text: modeName(s.mode)}), h('td', {class: 'num', text: duration(s.seconds)}), h('td', {text: dateTimeText(s.last_seen)}))))) : h('div', {class: 'empty small', text: t('noSessions')}), null, 'sky'),
       card(t('activityRuns'), null, r.runs.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('activity')}), h('th', {text: t('score')}), h('th', {text: t('when')}))),
-        h('tbody', null, r.runs.map(x => h('tr', null, h('td', {text: x.title}), h('td', null, badge(x.correct + ' / ' + x.total, tone(pct(x.correct, x.total))), x.answered < x.total ? h('small', {class: 'muted', text: ' ' + t('unfinished')}) : null), h('td', {text: dateTimeText(x.last_seen)}))))) : h('div', {class: 'empty small', text: t('noRuns')}))),
+        h('tbody', null, r.runs.map(x => h('tr', null, h('td', {text: x.title}), h('td', null, badge(x.correct + ' / ' + x.total, tone(pct(x.correct, x.total))), x.answered < x.total ? h('small', {class: 'muted', text: ' ' + t('unfinished')}) : null), h('td', {text: dateTimeText(x.last_seen)}))))) : h('div', {class: 'empty small', text: t('noRuns')}), null, 'aqua')),
     h('p', {class: 'small', style: 'margin-top:16px', text: t('reportFootnote', {s: r.supported, e: r.examples})})];
 }
 function focusHistory(list) {
   if (!list.length) return null;
   return h('div', {style: 'margin-top:16px'}, card(t('focusHistory'), t('focusHistoryLead'), h('div', {class: 'list'}, list.map(f => h('div', {class: 'list-row'},
-    h('span', {class: 'dot'}, icon('target')), h('div', {class: 'grow'}, h('strong', {text: skillName(f.topic, f.difficulty)}),
+    h('span', {class: 'dot focus'}, icon('target')), h('div', {class: 'grow'}, h('strong', {text: skillName(f.topic, f.difficulty)}),
       h('div', {class: 'small muted', text: t('focusMeta', {by: f.creator, intensity: t('frequencyIs', {x: intensityName(f.intensity)}), date: dateText(f.created_at)})})),
     h('span', {class: 'small', text: f.done + '/' + f.target + (f.done ? ' · ' + t('correctPct', {p: pct(f.correct, f.done)}) : '')}),
     badge(t('focusStatus_' + f.status), {active: 'gold', complete: 'good'}[f.status] || ''),
     (f.status === 'active' || f.status === 'paused') && (f.creator === state.username || findLearner(f.learner)?.owner) ? h('button', {type: 'button', class: 'btn danger sm', on: {click: e => busy(e.currentTarget, async () => {
       if (!await confirmDialog(t('stopFocusConfirm', {name: findLearner(f.learner)?.nickname || ''}), {confirmLabel: t('stopFocus')})) return;
       await rpc('stop_focus', {plan: f.id}); await refreshAll(t('focusStopped'));
-    })}}, t('stopFocus')) : null)))));
+    })}}, t('stopFocus')) : null))), null, 'lilac'));
 }
 function dayChart(days) {
   if (!days.length) return h('div', {class: 'empty small', text: t('noAnswersYet')});
@@ -800,9 +800,9 @@ function pageParentHome() {
           h('div', {class: 'stats'}, h('div', null, h('b', {text: num(r.answers)}), h('small', {text: t('answers')})),
             h('div', null, h('b', {text: durationShort(r.seconds)}), h('small', {text: t('playTime')}))),
           h('small', {class: 'muted', text: t('lastPlayedAt', {x: r.last_seen ? relTime(r.last_seen) : t('neverPlayed')})})])),
-        h('div', {class: 'chips'}, l.login ? badge(t('hasLogin'), 'ok', 'key') : badge(t('noLoginYet'), 'warn', 'key'), focus ? badge(t('focusOn', {skill: topicName(focus.topic)}), 'gold', 'target') : null));
+        h('div', {class: 'chips'}, l.login ? badge(t('hasLogin'), 'ok', 'key') : badge(t('noLoginYet'), 'warn', 'key'), focus ? badge(t('focusOn', {skill: topicName(focus.topic)}), 'focus', 'target') : null));
     }), h('button', {type: 'button', class: 'card class-card', style: 'place-content:center;justify-items:center;border-style:dashed;color:var(--muted)', on: {click: openAddChild}}, icon('plus'), h('strong', {text: t('addChild')}))),
-    h('div', {class: 'cols', style: 'margin-top:16px'}, joinClassCard(), card(t('howItWorks'), null, h('div', {class: 'list'}, [t('how1'), t('how2'), t('how3')].map((text, i) => h('div', {class: 'list-row'}, badge(String(i + 1), 'info'), h('p', {class: 'grow', style: 'color:var(--ink)', text}))))))];
+    h('div', {class: 'cols', style: 'margin-top:16px'}, joinClassCard(), card(t('howItWorks'), null, h('div', {class: 'list'}, [t('how1'), t('how2'), t('how3')].map((text, i) => h('div', {class: 'list-row'}, badge(String(i + 1), 'info'), h('p', {class: 'grow', style: 'color:var(--ink)', text})))), null, 'sky'))];
 }
 function joinClassCard(learner) {
   const learners = myLearners();
@@ -816,7 +816,7 @@ function joinClassCard(learner) {
     await rpc('join_class', {learner: learner?.id || who.value, code: value});
     code.value = ''; await refreshAll(t('joinedClass'));
   }); });
-  return card(t('joinClassTitle'), t('joinClassLead'), form);
+  return card(t('joinClassTitle'), t('joinClassLead'), form, null, 'sky');
 }
 function childAccess(l) {
   const username = h('input', {autocomplete: 'off', pattern: '[A-Za-z0-9_]{3,24}', maxlength: 24, required: !l.login});
@@ -848,7 +848,7 @@ function childAccess(l) {
           toggle(l.focus_allowed, async value => { await rpc('set_focus_allowed', {learner: l.id, enabled: value}); await refreshAll(value ? t('focusAllowedSaved') : t('focusBlockedSaved')); }, t('focusPermission'))),
         h('div', {class: 'toggle-row'}, h('div', null, h('strong', {text: t('comparisons')}), h('p', {text: t('comparisonsLead')})),
           toggle(l.comparisons, async value => { await rpc('set_comparisons', {learner: l.id, enabled: value}); await refreshAll(t('saved')); }, t('comparisons'))))),
-      h('div', {class: 'note gold'}, icon('target'), h('div', null, h('strong', {text: t('quietFocus') + ': '}), t('focusParentExplain')))));
+      h('div', {class: 'note focus'}, icon('target'), h('div', null, h('strong', {text: t('quietFocus') + ': '}), t('focusParentExplain')))));
 }
 function childClasses(l) {
   const classes = classesOf(l.id);
@@ -1022,12 +1022,12 @@ function openFocusModal({room, members, topic = 0, difficulty = 0}) {
   const until = h('input', {type: 'date', min: addDays(0), max: addDays(90), value: addDays(14), required: true});
   const blocked = pool.filter(l => !canFocus(l)).length;
   modal({title: t('assignFocus'), subtitle: t('focusModalLead'), wide: true, body: [
-    h('div', {class: 'note gold'}, icon('target'), h('span', {text: t('focusExplain')})),
+    h('div', {class: 'note focus'}, icon('target'), h('span', {text: t('focusExplain')})),
     h('div', {class: 'field'}, h('span', {text: t('students')}), picker.el, blocked ? h('span', {class: 'hint', text: t('focusBlockedHint', {n: blocked})}) : null),
     h('div', {class: 'grid2'}, field(t('topic'), skill), field(t('difficulty'), level)),
     h('div', {class: 'field'}, h('span', {text: t('intensity')}), strengthSeg, strengthHint),
     h('div', {class: 'grid2'}, field(t('focusTarget'), amount, t('focusTargetHint')), field(t('endDate'), until, t('endDateHint')))],
-  actions: [{label: t('cancel')}, {label: t('startFocus'), kind: 'gold', icon: 'target', run: async () => {
+  actions: [{label: t('cancel')}, {label: t('startFocus'), kind: 'focus', icon: 'target', run: async () => {
     const ids = picker.value(); if (!ids.length) throw Error(t('chooseStudents'));
     await rpc('assign_focus', {members: ids, skill: Number(skill.value), level: Number(level.value), strength, amount: Number(amount.value), until: until.value});
     await refreshAll(t('focusStarted', {n: ids.length}));

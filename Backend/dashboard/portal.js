@@ -645,8 +645,9 @@ function openRangePicker() {
       setPeriod({...range});
     }}]});
 }
-function kpi(label, value, {sub, iconName, toneName} = {}) {
-  return h('div', {class: 'kpi' + (toneName && toneName !== 'none' ? ' ' + toneName : '')},
+// tint follows the colour rule in portal.css (sky activity/time, mint progress, peach attention/mistakes).
+function kpi(label, value, {sub, iconName, toneName, tint} = {}) {
+  return h('div', {class: 'kpi' + (toneName && toneName !== 'none' ? ' ' + toneName : '') + (tint ? ' tint-' + tint : '')},
     h('span', {class: 'label'}, iconName ? icon(iconName) : null, label), h('span', {class: 'value', text: value}), sub ? h('span', {class: 'sub', text: sub}) : null);
 }
 function meter(value, label) {
@@ -656,8 +657,9 @@ function badge(text, kind = '', iconName) { return h('span', {class: 'badge ' + 
 function emptyState(title, text, action) {
   return h('div', {class: 'empty'}, h('img', {class: 'pixel', src: botArt, alt: ''}), h('h3', {text: title}), text ? h('p', {text}) : null, action || null);
 }
-function card(title, subtitle, content, actions) {
-  return h('section', {class: 'card'}, (title || actions) ? h('div', {class: 'card-head'}, h('div', null, title ? h('h3', {text: title}) : null, subtitle ? h('p', {text: subtitle}) : null), actions || null) : null, content);
+// tone picks one of the soft panel colours (sky, mint, lilac, sun, peach, aqua) defined in portal.css.
+function card(title, subtitle, content, actions, tone) {
+  return h('section', {class: 'card' + (tone ? ' tint-' + tone : '')}, (title || actions) ? h('div', {class: 'card-head'}, h('div', null, title ? h('h3', {text: title}) : null, subtitle ? h('p', {text: subtitle}) : null), actions || null) : null, content);
 }
 function later(build) {
   const box = h('div', {class: 'later'}, h('div', {class: 'skeleton', 'aria-busy': 'true', 'aria-label': t('loading')}, h('i'), h('i')));

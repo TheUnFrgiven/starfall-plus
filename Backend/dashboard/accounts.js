@@ -318,7 +318,7 @@ function classGroups(c, o) {
           })}}, icon('trash')) : null),
         h('div', {class: 'board-body'}, list.length ? list.map(l => mover(l, g)) : h('div', {class: 'board-empty', text: g ? t('dropHere') : t('everyoneGrouped')})),
         g && list.length ? h('div', {class: 'board-foot'},
-          h('button', {type: 'button', class: 'btn gold sm', on: {click: () => openFocusModal({room: c.id, members: list.map(l => l.id)})}}, icon('target'), t('assignFocus')),
+          h('button', {type: 'button', class: 'btn focus sm', on: {click: () => openFocusModal({room: c.id, members: list.map(l => l.id)})}}, icon('target'), t('assignFocus')),
           h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: c.id, members: list.map(l => l.id)})}}, icon('book'), t('questionSetShort'))) : null);
       col.addEventListener('dragover', e => { if (!dragging) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; col.classList.add('drop'); });
       col.addEventListener('dragleave', e => { if (!col.contains(e.relatedTarget)) col.classList.remove('drop'); });
@@ -337,5 +337,5 @@ function classGroups(c, o) {
     suggestions.length ? h('div', {style: 'margin-top:16px'}, card(t('suggestedGroups'), t('suggestedGroupsLead'), h('div', {class: 'list'}, suggestions.map(r => h('div', {class: 'list-row'},
       h('span', {class: 'dot'}, icon('sparkle')),
       h('div', {class: 'grow'}, h('strong', {text: skillName(r.topic, r.difficulty)}), h('div', {class: 'chips', style: 'margin-top:4px'}, r.struggling.map(id => badge(names[id] || '?')))),
-      h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openGroupModal({room: c.id, members: r.struggling, name: t('groupNameSuggestion', {skill: topicName(r.topic)})})}}, icon('layers'), t('saveAsGroup'))))))) : null];
+      h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openGroupModal({room: c.id, members: r.struggling, name: t('groupNameSuggestion', {skill: topicName(r.topic)})})}}, icon('layers'), t('saveAsGroup'))))), null, 'sun')) : null];
 }
