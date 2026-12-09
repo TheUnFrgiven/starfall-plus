@@ -261,7 +261,7 @@ public sealed partial class StarfallPlusGame
     private void DrawPilotProfile()
     {
         HubHeading("Statistics", "Your adventure and learning.");
-        string[] tabs = { "Learning", "Adventure", "My class" };
+        string[] tabs = { "Learning", "Adventure", "My group" };
         for (int i = 0; i < 3; i++) if (MenuTab(tabs[i], new Rect(334 + i * 292, 240, 282, 58), profileTab == i)) profileTab = i;
         if (profileTab == 0) { DrawLearningDashboard(); return; }
         if (profileTab == 2) { DrawCloudComparison(); return; }

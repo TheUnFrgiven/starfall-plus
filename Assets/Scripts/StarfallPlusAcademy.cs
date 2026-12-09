@@ -178,7 +178,7 @@ public sealed partial class StarfallPlusGame
     private void DrawGalaxyRoute()
     {
         HubHeading("Learn maths", "Choose a topic or play questions from your teacher.");
-        if (MenuButton("Class activities", new Rect(334, 231, 866, 53), Gold)) OpenClassActivities();
+        if (MenuButton("Group activities", new Rect(334, 231, 866, 53), Gold)) OpenClassActivities();
         DrawRouteNodes(296, false);
     }
 

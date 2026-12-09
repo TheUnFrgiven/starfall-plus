@@ -118,7 +118,7 @@ public sealed partial class StarfallPlusGame
         if (guideOpen) return;
         if (menuOpen && phase != Phase.Quiz)
         {
-            if (hubPage == HubPage.Account) OpenBot(new[] { "A parent sets up the account using a username and password or Google. Then choose a nickname for your astronaut. Use a parent email for confirmation and password recovery.", "Your parent chooses who can see your progress and whether your nickname appears in private class comparisons. You can also play on this device without an account." });
+            if (hubPage == HubPage.Account) OpenBot(new[] { "A parent sets up the account using a username and password or Google. Then choose a nickname for your astronaut. Use a parent email for confirmation and password recovery.", "Your parent chooses who can see your progress and whether your nickname appears in private group comparisons. You can also play on this device without an account." });
             else if (hubPage == HubPage.Difficulty) OpenBot(new[] { "Choose Easy, Medium or Challenge. The examples show the kinds of numbers you will see. You can change your choice any time, and there is no timer." });
             else if (hubPage == HubPage.Galaxy) OpenBot(new[] { "Scroll to choose any of the fourteen maths topics. Make ten finds a missing part that makes exactly ten. Make zero takes a whole amount away from itself.", "Look at the short example, then choose a difficulty before you start." });
             else if (hubPage == HubPage.Achievements)

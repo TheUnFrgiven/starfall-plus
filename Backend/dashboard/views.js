@@ -292,12 +292,12 @@ function pageClass(id, tab) {
     h('button', {type: 'button', class: 'btn primary', on: {click: () => openActivityModal({room: id})}}, icon('plus'), t('newActivity'))];
   const base = '#/class/' + id;
   return [...pageHead({title: c.name, subtitle: t('classSubtitle', {n: c.size}), actions}),
-    tabs(base, [['overview', t('tabOverview'), 'chart'], ['students', t('tabStudents'), 'users'], ['work', t('tabWork'), 'book'], ['groups', t('tabGroups'), 'layers'], ['settings', t('tabClassSettings'), 'sliders']], tab),
+    tabs(base, [['overview', t('tabOverview'), 'chart'], ['students', t('tabStudents'), 'users'], ['work', t('tabWork'), 'book'], GROUPS_ENABLED ? ['groups', t('tabGroups'), 'layers'] : null, ['settings', t('tabClassSettings'), 'sliders']].filter(Boolean), tab),
     later(async () => {
       const o = await getOverview(id);
       if (tab === 'students') return classStudents(c, o);
       if (tab === 'work') return classWork(c, o);
-      if (tab === 'groups') return classGroups(c, o);
+      if (tab === 'groups' && GROUPS_ENABLED) return classGroups(c, o);
       if (tab === 'settings') return classSettings(c, o);
       return classOverview(c, o);
     })];
@@ -345,7 +345,7 @@ function classRecoView(c, o, names) {
     h('div', {class: 'row'},
       h('button', {type: 'button', class: 'btn focus sm', on: {click: () => openFocusModal({room: c.id, members: r.struggling, topic: r.topic, difficulty: r.difficulty})}}, icon('target'), t('assignFocus')),
       h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: c.id, members: r.struggling, topic: r.topic, difficulty: r.difficulty})}}, icon('book'), t('makeQuestionSet')),
-      h('button', {type: 'button', class: 'btn ghost sm', on: {click: () => openGroupModal({room: c.id, members: r.struggling, name: t('groupNameSuggestion', {skill: topicName(r.topic)})})}}, icon('layers'), t('saveAsGroup')))));
+      GROUPS_ENABLED && h('button', {type: 'button', class: 'btn ghost sm', on: {click: () => openGroupModal({room: c.id, members: r.struggling, name: t('groupNameSuggestion', {skill: topicName(r.topic)})})}}, icon('layers'), t('saveAsGroup')))));
 }
 function operationsView(rows, plain = false) {
   const totals = {};
@@ -393,7 +393,7 @@ function classStudents(c, o) {
     bar.replaceChildren(h('strong', {text: t('nSelected', {n: selected.size})}),
       h('button', {type: 'button', class: 'btn focus sm', on: {click: () => openFocusModal({room: c.id, members: ids})}}, icon('target'), t('assignFocus')),
       h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: c.id, members: ids})}}, icon('book'), t('sendQuestionSet')),
-      h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openGroupModal({room: c.id, members: ids})}}, icon('layers'), t('makeGroup')),
+      GROUPS_ENABLED && h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openGroupModal({room: c.id, members: ids})}}, icon('layers'), t('makeGroup')),
       h('button', {type: 'button', class: 'btn ghost sm', style: 'color:#fff', on: {click: () => { selected.clear(); draw(); }}}, t('clear')));
   };
   const draw = () => {

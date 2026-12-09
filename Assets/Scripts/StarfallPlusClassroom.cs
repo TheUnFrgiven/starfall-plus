@@ -171,7 +171,7 @@ public sealed partial class StarfallPlusGame
             DrawClassActivity();
             return;
         }
-        HubHeading("Class activities", "Play the questions your teacher picked for you.");
+        HubHeading("Group activities", "Play the questions your teacher picked for you.");
         if (!SignedIn || accountLearner.Length == 0)
         {
             UiText("Sign in with the username and password your grown-up gave you.", new Rect(334, 300, 866, 75), 26, true);

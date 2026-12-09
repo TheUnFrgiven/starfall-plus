@@ -355,6 +355,9 @@ const isManaged = learner => Boolean(learner?.owner && learner.managed);
 const findLearner = id => state.learners.find(l => l.id === id);
 const findClass = id => state.classes.find(c => c.id === id);
 const membersOf = room => state.members.filter(m => m.class_id === room).map(m => m.learner_id);
+// Saved groups inside a class are switched off for now: the class itself is shown to teachers as a group.
+// The board, the 'save as group' buttons and the group target stay in the code; set this to true to bring them back.
+const GROUPS_ENABLED = false;
 const groupsOf = room => (state.groups || []).filter(g => g.class_id === room);
 const classesOf = learner => state.classes.filter(c => state.members.some(m => m.class_id === c.id && m.learner_id === learner));
 const teacherClassOf = learner => ownedClasses().find(c => membersOf(c.id).includes(learner));
@@ -713,7 +716,7 @@ function targetPicker(room, initial = null) {
   const groupSelect = select(groups.map(g => [g.id, g.name + ' (' + g.learners.length + ')']), groups[0]?.id);
   const holder = h('div');
   const show = () => holder.replaceChildren(mode === 'group' ? (groups.length ? groupSelect : h('p', {class: 'small', text: t('noGroupsYet')})) : mode === 'students' ? picker.el : h('p', {class: 'small', text: t('wholeClassHint', {n: learners.length})}));
-  const seg = segmented([['class', t('targetClass')], ['group', t('targetGroup')], ['students', t('targetStudents')]], mode, value => { mode = value; show(); }, t('whoGetsIt'));
+  const seg = segmented([['class', t('targetClass')], GROUPS_ENABLED ? ['group', t('targetGroup')] : null, ['students', t('targetStudents')]].filter(Boolean), mode, value => { mode = value; show(); }, t('whoGetsIt'));
   show();
   return {
     el: h('div', {class: 'field'}, h('span', {text: t('whoGetsIt')}), seg, holder),
