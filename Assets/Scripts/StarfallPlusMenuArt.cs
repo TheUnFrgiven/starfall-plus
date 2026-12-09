@@ -31,9 +31,19 @@ public sealed partial class StarfallPlusGame
         }
     }
 
+    // Teacher work replaces Learn maths and Infinite with one Play button until the queue is empty.
+    // Nothing on screen tells the child that the questions were set by an adult.
+    private int HomeChoiceCount => HasAssignedWork ? 3 : 4;
+
     private void ChooseHomeAction()
     {
         menuNavPending = false;
+        if (HasAssignedWork)
+        {
+            if (homeChoice == 0) StartAssignedPlay();
+            else NavigateHub(homeChoice == 1 ? HubPage.More : HubPage.Settings);
+            return;
+        }
         if (homeChoice == 1) PlayExpedition(InfiniteExpedition);
         else NavigateHub(homeChoice == 0 ? HubPage.Galaxy : homeChoice == 2 ? HubPage.More : HubPage.Settings);
     }
@@ -46,6 +56,16 @@ public sealed partial class StarfallPlusGame
         DrawMenuPilot(new Vector2(446, 413), -8, 2.6f);
         UiText(learningProfile.CadetName, new Rect(316, 562, 260, 40), 26, true, UiInk, TextAnchor.MiddleCenter);
         UiText("Level " + astronautLevel, new Rect(316, 606, 260, 30), 20, false, UiMuted, TextAnchor.MiddleCenter);
+        RefreshAssignedQueue();
+        if (HasAssignedWork)
+        {
+            homeChoice = Mathf.Min(homeChoice, 2);
+            if (MenuButton("Play", new Rect(650, 295, 330, 82), Cyan, true, true)) StartAssignedPlay();
+            if (MenuButton("Collection", new Rect(650, 404, 330, 64), Cyan, true, menuNavPending && homeChoice == 1)) NavigateHub(HubPage.More);
+            if (MenuButton("Settings", new Rect(650, 484, 330, 64), Cyan, true, menuNavPending && homeChoice == 2)) NavigateHub(HubPage.Settings);
+            if (menuNavPending && homeChoice == 0) Fill(634, 327, 5, 18, UiBlue);
+            return;
+        }
         if (MenuButton("Learn maths", new Rect(650, 295, 330, 82), Cyan, true, true)) NavigateHub(HubPage.Galaxy);
         if (MenuButton("Infinite", new Rect(650, 404, 330, 64), Cyan, true, menuNavPending && homeChoice == 1)) PlayExpedition(InfiniteExpedition);
         if (MenuButton("Collection", new Rect(650, 484, 330, 64), Cyan, true, menuNavPending && homeChoice == 2)) NavigateHub(HubPage.More);

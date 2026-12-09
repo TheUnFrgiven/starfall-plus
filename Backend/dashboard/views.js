@@ -712,6 +712,7 @@ function studentProgress(l, r, room) {
   const hasPlay = r.answers || r.session_count || r.help || r.examples;
   const focusList = r.focus || [];
   const top = [];
+  const queue = queueCard(l);
   if (!hasPlay) top.push(emptyState(t('noPlayTitle'), t('noPlayText')));
   else top.push(h('div', {class: 'kpis four'},
     kpi(t('kpiCorrect'), r.correct + ' / ' + r.answers, {tint: 'mint', iconName: 'check', toneName: tone(pct(r.correct, r.answers)), sub: fmtPct(pct(r.correct, r.answers))}),
@@ -729,8 +730,8 @@ function studentProgress(l, r, room) {
       canFocus(l) ? h('button', {type: 'button', class: 'btn focus sm', on: {click: () => openFocusModal({room: room?.id, members: [l.id], topic: reco.topic, difficulty: reco.difficulty})}}, icon('target'), t('assignFocus')) : badge(t('needsParentPermission'), '', 'info'),
       room ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: room.id, members: [l.id], topic: reco.topic, difficulty: reco.difficulty, facts: r.repeated.map(x => x.fact)})}}, icon('book'), t('makeFromMistakes')) : null))
     : h('div', {class: 'empty small', text: hasPlay ? t('noRecoGood') : t('noRecoYet')});
-  if (!hasPlay) return [top, card(t('nextStep'), null, recoView), focusHistory(focusList)];
-  return [top,
+  if (!hasPlay) return [top, queue, card(t('nextStep'), null, recoView), focusHistory(focusList)];
+  return [top, queue,
     h('div', {class: 'cols'}, card(t('nextStep'), t('nextStepLearnerLead'), recoView), card(t('dailyActivity'), t('dailyActivityLead'), dayChart(r.daily), null, 'sky')),
     h('div', {class: 'cols', style: 'margin-top:16px'}, card(t('byOperation'), t('byOperationLead'), operationsView(r.operations), null, 'mint'), card(t('byLevel'), t('byLevelLead'), levelsView(r.levels), null, 'mint')),
     h('div', {class: 'cols', style: 'margin-top:16px'},
@@ -745,6 +746,72 @@ function studentProgress(l, r, room) {
         h('tbody', null, r.runs.map(x => h('tr', null, h('td', {text: x.title}), h('td', null, badge(x.correct + ' / ' + x.total, tone(pct(x.correct, x.total))), x.answered < x.total ? h('small', {class: 'muted', text: ' ' + t('unfinished')}) : null), h('td', {text: dateTimeText(x.last_seen)}))))) : h('div', {class: 'empty small', text: t('noRuns')}), null, 'aqua')),
     h('p', {class: 'small', style: 'margin-top:16px', text: t('reportFootnote', {s: r.supported, e: r.examples})})];
 }
+// ---------- Assignment queue ----------
+// Everything a learner still has to play, in the order the game's Play button gives it, from every adult.
+const OP_SIGNS = {'+': '+', '-': '−', '*': '×', '/': '÷'};
+const queueLeft = item => Math.max(0, item.total - item.done);
+const queueQuestions = items => items.reduce((n, x) => n + queueLeft(x), 0);
+function queueName(item) {
+  if (item.kind === 'set') return item.title + (item.ops?.length ? ' · ' + item.ops.map(o => OP_SIGNS[o] || o).join(' ') : '');
+  return skillName(item.topic, item.difficulty);
+}
+// Days until a number of questions is played, from the learner's first-try answers per day.
+function queueEta(questions, pace) {
+  if (!questions) return t('queueEtaNow');
+  if (!pace) return t('queueNoPace');
+  const days = questions / pace;
+  return days < 1 ? t('queueEtaToday') : t('queueEtaDays', {d: Math.ceil(days)});
+}
+function queueRows(view, limit) {
+  let ahead = 0;
+  const rows = view.items.map((item, i) => {
+    const left = queueLeft(item), eta = queueEta(ahead + left, view.pace);
+    ahead += left;
+    return h('div', {class: 'list-row'},
+      h('span', {class: 'dot ' + (item.kind === 'focus' ? 'focus' : 'aqua')}, icon(item.kind === 'focus' ? 'target' : item.kind === 'set' ? 'book' : 'layers')),
+      h('div', {class: 'grow'}, h('strong', {text: (i + 1) + '. ' + queueName(item)}),
+        h('div', {class: 'small muted', text: [t('queueKind_' + item.kind), item.mine ? t('queueYou') : item.teacher,
+          item.ends_on ? t('queueDue', {date: dateText(item.ends_on)}) : null].filter(Boolean).join(' · ')})),
+      h('div', {class: 'small queue-left'}, h('div', {text: t('queueLeft', {n: left})}), h('div', {class: 'muted', text: eta})));
+  });
+  if (limit && rows.length > limit) return [...rows.slice(0, limit), h('p', {class: 'small muted', text: t('queueMore', {n: rows.length - limit})})];
+  return rows;
+}
+function queueCard(l) {
+  return later(async () => {
+    const [view] = await rpc('learner_queues', {members: [l.id]});
+    if (!view) return null;
+    const total = queueQuestions(view.items);
+    return h('div', {style: 'margin-bottom:16px'}, card(t('queueTitle'),
+      view.items.length ? t('queueSummary', {n: view.items.length, q: total}) + ' · ' + queueEta(total, view.pace) + '. ' + t('queueLead') : t('queueLead'),
+      view.items.length ? h('div', {class: 'list'}, queueRows(view, 12)) : h('div', {class: 'empty small', text: t('queueEmpty')}), null, 'aqua'));
+  });
+}
+// Ask where a new focus plan waits when the chosen students already have work. Resolves 'end', 'first' or null.
+function chooseQueuePlace(views) {
+  return new Promise(resolve => {
+    let answered = false;
+    const anyOwn = views.some(v => v.items.some(x => x.mine));
+    const blocks = views.slice(0, 4).map(view => {
+      const name = findLearner(view.learner)?.nickname || '?';
+      const all = queueQuestions(view.items);
+      const ownAt = view.items.findIndex(x => x.mine);
+      const before = ownAt < 0 ? all : queueQuestions(view.items.slice(0, ownAt));
+      return h('div', {class: 'queue-block'},
+        h('h4', {text: name + ' · ' + t('queueSummary', {n: view.items.length, q: all})}),
+        h('div', {class: 'list'}, queueRows(view, 4)),
+        h('p', {class: 'small', text: t('queueIfEnd', {q: all, eta: queueEta(all, view.pace)})}),
+        ownAt < 0 ? h('p', {class: 'small muted', text: t('queueNoOwnWork')}) : h('p', {class: 'small', text: t('queueIfFirst', {q: before, eta: queueEta(before, view.pace)})}));
+    });
+    modal({title: t('queueDialogTitle'), wide: true, onClose: () => { if (!answered) resolve(null); },
+      body: [h('div', {class: 'note focus'}, icon('target'), h('span', {text: t('queueDialogLead')})), ...blocks,
+        views.length > 4 ? h('p', {class: 'small muted', text: t('queueMoreStudents', {n: views.length - 4})}) : null],
+      actions: [{label: t('cancel')},
+        anyOwn ? {label: t('queueFirst'), kind: 'secondary', icon: 'target', run: () => { answered = true; resolve('first'); }} : null,
+        {label: t('queueAddEnd'), kind: 'focus', icon: 'plus', run: () => { answered = true; resolve('end'); }}].filter(Boolean)});
+  });
+}
+
 function focusHistory(list) {
   if (!list.length) return null;
   return h('div', {style: 'margin-top:16px'}, card(t('focusHistory'), t('focusHistoryLead'), h('div', {class: 'list'}, list.map(f => h('div', {class: 'list-row'},
@@ -1029,7 +1096,15 @@ function openFocusModal({room, members, topic = 0, difficulty = 0}) {
     h('div', {class: 'grid2'}, field(t('focusTarget'), amount, t('focusTargetHint')), field(t('endDate'), until, t('endDateHint')))],
   actions: [{label: t('cancel')}, {label: t('startFocus'), kind: 'focus', icon: 'target', run: async () => {
     const ids = picker.value(); if (!ids.length) throw Error(t('chooseStudents'));
-    await rpc('assign_focus', {members: ids, skill: Number(skill.value), level: Number(level.value), strength, amount: Number(amount.value), until: until.value});
+    // Students with waiting work get a choice: wait at the end, or go in front of this adult's own work.
+    const waiting = (await rpc('learner_queues', {members: ids})).filter(v => v.items.length);
+    let first = false;
+    if (waiting.length) {
+      const place = await chooseQueuePlace(waiting);
+      if (!place) return false;
+      first = place === 'first';
+    }
+    await rpc('assign_focus', {members: ids, skill: Number(skill.value), level: Number(level.value), strength, amount: Number(amount.value), until: until.value, first});
     await refreshAll(t('focusStarted', {n: ids.length}));
   }}]});
 }

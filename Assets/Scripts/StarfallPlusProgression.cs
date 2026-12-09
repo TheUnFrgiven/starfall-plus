@@ -35,6 +35,7 @@ public sealed partial class StarfallPlusGame
     private void PlayExpedition(int lesson)
     {
         FinishPlaySession();
+        assignedPlay = false;
         bool restartingCompletedLesson = IsLessonExpedition && lesson == expeditionLesson && phase == Phase.Victory;
         if (lesson != expeditionLesson || restartingCompletedLesson)
         {

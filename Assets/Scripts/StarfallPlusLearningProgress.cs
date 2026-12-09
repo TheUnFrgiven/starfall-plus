@@ -70,12 +70,13 @@ public sealed partial class StarfallPlusGame
 
     private void RecordAttempt(int value, bool correct, string kind = "answer", string inputMode = "")
     {
+        if (kind == "answer" && RecordQueueActivityAnswer(value, correct, inputMode)) return;
         var record = new StarfallAttempt { Fact = question.FactKey, Topic = question.Lesson, Difficulty = question.Difficulty, Focus = question.Focus,
             Value = value, Correct = correct, FirstTry = questionAttempts == 0, Hint = questionHintVisible, Model = modelUsed,
             Demonstrated = demonstrationPending, Independent = correct && questionAttempts == 0 && !questionSupported,
             Seconds = Mathf.Round(Mathf.Clamp(Time.unscaledTime - questionStarted, 0, 3600) * 10) / 10,
             Kind = kind, InputMode = inputMode, Session = playSessionId, Mode = playSessionMode };
-        if (kind == "answer") CountFocusAnswer(question, record.FirstTry);
+        if (kind == "answer") { CountFocusAnswer(question, record.FirstTry); CountQueueAnswer(question, record.FirstTry); }
         learningProfile.Attempts.Add(record);
         if (learningProfile.Attempts.Count > 5000) learningProfile.Attempts.RemoveAt(0);
         QueueCloudAttempt(record);

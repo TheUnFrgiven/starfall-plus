@@ -85,13 +85,13 @@ public sealed partial class StarfallPlusGame
         if (phase == Phase.Quiz && studySession && Input.GetKeyDown(KeyCode.Escape))
         { EndStudySession(false); return true; }
         if (!menuOpen || phase == Phase.Quiz) return false;
-        if (Input.GetKeyDown(KeyCode.Escape)) { if (hubPage == HubPage.Home) ResumeExpedition(); else NavigateHub(MenuParent); return true; }
+        if (Input.GetKeyDown(KeyCode.Escape)) { if (hubPage == HubPage.Home) { if (HasAssignedWork) StartAssignedPlay(); else ResumeExpedition(); } else NavigateHub(MenuParent); return true; }
         if (hubPage == HubPage.Home || hubPage == HubPage.More)
         {
             int direction = Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S) ? 1 : Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W) ? -1 : 0;
             if (direction != 0)
             {
-                if (hubPage == HubPage.Home) homeChoice = (homeChoice + direction + 4) % 4;
+                if (hubPage == HubPage.Home) homeChoice = (homeChoice + direction + HomeChoiceCount) % HomeChoiceCount;
                 else moreChoice = (moreChoice + direction + 3) % 3;
                 menuNavPending = true;
             }

@@ -85,7 +85,58 @@ internal static class StarfallPlusLearningUpgradeChecks
                 p.Set("focusAnswered", plan.remaining);
                 for (int i = 0; i < 50; i++) { object q = p.Call("NextLearningQuestion"); Require((string)q.GetType().GetField("Focus").GetValue(q) == "", "A finished focus kept adding questions."); }
             }
-            Debug.Log("STARFALL LEARNING UPGRADE CHECKS PASSED: 21,000 generated questions, target bonds, choices, save expansion, demonstrate-then-retry purchase guard and quiet focus mixing.");
+            using (var p = new StarfallPlusEconomyChecks.Probe())
+            {
+                // Teacher work: Play replaces Learn maths and Infinite, questions come from the front of the queue,
+                // a question set gives one graded try per question, and the usual menu returns when the queue is empty.
+                p.Set("accountToken", "test-token"); p.Set("accountExpires", Time.unscaledTime + 3600f); p.Set("accountLearner", "learner-check");
+                var set = new StarfallQueueItem { kind = "set", id = "set-check", title = "Check", teacher = "t", remaining = 2, stage = 0,
+                    questions = new[] { new StarfallActivityQuestion { left = 9, op = "-", right = 4 }, new StarfallActivityQuestion { left = 3, op = "*", right = 4 } } };
+                var topicWork = new StarfallQueueItem { kind = "topic", id = "topic-check", topic = 3, difficulty = 1, remaining = 2 };
+                Require(set.IsValid && topicWork.IsValid && !new StarfallQueueItem { kind = "topic", id = "x", topic = 14, remaining = 1 }.IsValid &&
+                    !new StarfallQueueItem { kind = "focus", id = "y", topic = 1, intensity = 0, remaining = 1 }.IsValid, "Queue item validation changed.");
+                Require((int)p.Call("get_HomeChoiceCount") == 4, "Home menu without teacher work changed.");
+                p.Call("ApplyAssignedQueue", (object)new[] { set, topicWork });
+                Require((bool)p.Call("get_HasAssignedWork") && (int)p.Call("get_HomeChoiceCount") == 3 && (int)p.Call("get_QueueQuestionsLeft") == 4,
+                    "Teacher work did not switch the home menu to Play.");
+                p.Set("assignedPlay", true); p.Set("menuOpen", false);
+                for (int stage = 0; stage < 2; stage++)
+                {
+                    object q = p.Call("NextLearningQuestion"); Type type = q.GetType();
+                    int answer = set.questions[stage].Answer; var choices = (int[])type.GetField("Choices").GetValue(q);
+                    Require((string)type.GetField("Activity").GetValue(q) == "set-check" && (int)type.GetField("Stage").GetValue(q) == stage, "Question set did not come in order.");
+                    Require((int)type.GetField("Answer").GetValue(q) == answer && choices.Distinct().Count() == 4 && choices.Count(x => x == answer) == 1, "Question set choices are wrong.");
+                    p.Set("question", q); p.Set("questionAttempts", 0);
+                    p.Call("RecordAttempt", answer + 1, false, "answer", "keypad");
+                    if (stage == 0)
+                    {
+                        // A second try is ordinary practice, so it neither counts again nor skips a question.
+                        p.Set("questionAttempts", 1); p.Call("RecordAttempt", answer, true, "answer", "keypad");
+                        Require((int)p.Call("get_QueueQuestionsLeft") == 3, "A retry changed the question set count.");
+                    }
+                }
+                Require(((StarfallQueueItem)p.Call("get_QueueFront")).id == "topic-check", "A finished question set stayed at the front.");
+                for (int i = 0; i < 2; i++)
+                {
+                    object q = p.Call("NextLearningQuestion"); Type type = q.GetType();
+                    Require((string)type.GetField("QueueItem").GetValue(q) == "topic-check" && (int)type.GetField("Lesson").GetValue(q) == 3 &&
+                        (int)type.GetField("Difficulty").GetValue(q) == 1, "Topic work used the wrong topic or difficulty.");
+                    p.Set("question", q); p.Set("questionAttempts", 0);
+                    p.Call("RecordAttempt", 1, true, "answer", "keypad");
+                }
+                Require(!(bool)p.Call("get_HasAssignedWork") && !(bool)p.Get("assignedPlay") && (int)p.Call("get_HomeChoiceCount") == 4,
+                    "The usual menu did not return after the teacher's questions.");
+                // A server copy fetched before the last answers uploaded cannot bring finished work back.
+                p.Call("ApplyAssignedQueue", (object)new[] { topicWork });
+                Require(!(bool)p.Call("get_HasAssignedWork"), "Finished work came back from a stale queue.");
+                object free = p.Call("NextLearningQuestion");
+                Require(string.IsNullOrEmpty((string)free.GetType().GetField("QueueItem").GetValue(free)) &&
+                    string.IsNullOrEmpty((string)free.GetType().GetField("Activity").GetValue(free)), "A question outside teacher work was tagged.");
+                p.Call("ApplyAssignedQueue", (object)new[] { new StarfallQueueItem { kind = "topic", id = "new-work", topic = 0, remaining = 1 } });
+                p.Call("ClearAssignedQueue");
+                Require(!(bool)p.Call("get_HasAssignedWork"), "Signing out kept the teacher's queue.");
+            }
+            Debug.Log("STARFALL LEARNING UPGRADE CHECKS PASSED: 21,000 generated questions, target bonds, choices, save expansion, demonstrate-then-retry purchase guard, quiet focus mixing and the teacher work queue.");
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
         catch (Exception e) { Debug.LogException(e); if (Application.isBatchMode) EditorApplication.Exit(1); else throw; }

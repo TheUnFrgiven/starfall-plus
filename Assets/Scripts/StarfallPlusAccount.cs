@@ -105,7 +105,7 @@ public sealed partial class StarfallPlusGame
             var state = JsonUtility.FromJson<StarfallAccountState>(text); accountUsername = state.username; studentAccount = state.student;
             if (state.learners != null && state.learners.Length > 0) { SaveLearningProfile(); accountLearner = state.learners[0].id;
                 learningProfile = new StarfallLearningProfile(); LoadLearningProfile(); learningProfile.Validate();
-                learningProfile.CadetName = state.learners[0].nickname; ApplyLivery(); LoadAttemptOutbox(); ClearFocusPlan(); RefreshFocusPlan(true); }
+                learningProfile.CadetName = state.learners[0].nickname; ApplyLivery(); LoadAttemptOutbox(); ClearFocusPlan(); RefreshFocusPlan(true); ClearAssignedQueue(); RefreshAssignedQueue(true); }
             if (accountLearner.Length == 0)
             {
                 accountNote = state.student ? "Ask your grown-up to check your student profile." : "Create a student login in the Learning Portal, then sign in with it here.";
@@ -382,6 +382,7 @@ public sealed partial class StarfallPlusGame
         studentAccount = nicknamePrompt = false;
         ClearClassActivities();
         ClearFocusPlan();
+        ClearAssignedQueue();
         cloudAttempts.Clear(); pendingSnapshot = null;
         learningProfile = new StarfallLearningProfile(); LoadLearningProfile(); learningProfile.Validate(); ApplyLivery(); classBoard = null; classChallenge = null; accountNote = "Signed out.";
     }

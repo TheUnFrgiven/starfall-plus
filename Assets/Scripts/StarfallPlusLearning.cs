@@ -51,8 +51,10 @@ public sealed partial class StarfallPlusGame
 
     private MathQuestion NextLearningQuestion()
     {
+        if (TakeQueueQuestion(out MathQuestion queued)) { previousFactKey = queued.FactKey; return queued; }
         RefreshFocusPlan();
-        bool focus = TakeFocusTurn();
+        // While playing teacher work, focus comes from the queue rather than the single-plan mix.
+        bool focus = !PlayingAssignedWork && TakeFocusTurn();
         int lesson = focus ? focusPlan.topic : ExpeditionTopic;
         int level = focus ? focusPlan.difficulty : learningProfile.PracticeDifficulty;
         learningQuestion = StarfallCurriculum.NextPractice(learningProfile, lesson, level, UnityEngine.Random.Range(0, int.MaxValue), previousFactKey);

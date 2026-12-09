@@ -636,3 +636,89 @@ test('real Postgres: a student login is linked when Auth adds app_metadata after
  await db.query(`update auth.users set raw_app_meta_data=jsonb_build_object('starfall_learner',$2::text) where id=$1`,[used,other]);
  assert.equal(await count('select count(*)::int n from public.learners where id=$1',[own]),1);
 });
+
+test('real Postgres: one queue of teacher work per learner, with front placement limited to the same adult', async t => {
+ const db = await setup();
+ t.after(() => db.close());
+ const [teacherA,teacherB,parent,login,stranger] = [1,2,3,4,5].map(n => '00000000-0000-0000-0000-00000000030'+n);
+ const insertUser = (id,handle,app = {}) => db.query('insert into auth.users values($1,$2,now(),$3,$4)',
+   [id,handle+'@example.test',JSON.stringify({username:handle,portal_account:true}),JSON.stringify(app)]);
+ const actor = async (id,role='authenticated') => {
+   await db.exec('reset role');
+   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);
+   await db.exec('set role '+role);
+ };
+ const call = async (name,...args) => (await db.query(
+   'select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') result',args)).rows[0].result;
+ const at = async (sql,stamp,id) => { await db.exec('reset role'); await db.query(sql,[stamp,id]); };
+ await insertUser(teacherA,'ayse_hoca'); await insertUser(teacherB,'ali_hoca'); await insertUser(parent,'fox_parent'); await insertUser(stranger,'stranger');
+
+ // The learner is in a group of each teacher, and the parent allows quiet focus.
+ await actor(parent);
+ const fox = await call('add_learner','Moon fox');
+ await call('set_focus_allowed',fox,true);
+ await db.exec('reset role'); await insertUser(login,'moon_fox',{starfall_learner:fox});
+ await actor(teacherA); const roomA = await call('create_class','Group A');
+ await actor(teacherB); const roomB = await call('create_class','Group B');
+ await actor(parent); await call('join_class',fox,roomA); await call('join_class',fox,roomB);
+ const today = (await db.query('select current_date::text d')).rows[0].d;
+
+ // Work arrives over time: A's question set, A's topic assignment, then B's question set.
+ const pool = JSON.stringify([{left:9,op:'-',right:4},{left:3,op:'+',right:4}]);
+ await actor(teacherA);
+ const setA = await call('publish_activity',roomA,'Subtraction review',pool);
+ const topicA = await call('assign_practice',roomA,3,0,10,today,null);
+ await actor(teacherB);
+ const setB = await call('publish_activity',roomB,'Mixed set',pool);
+ await at('update private.class_activities set created_at=$1 where id=$2','2026-12-01T09:00:00Z',setA);
+ await at('update public.assignments set created_at=$1 where id=$2','2026-12-01T10:00:00Z',topicA);
+ await at('update private.class_activities set created_at=$1 where id=$2','2026-12-01T11:00:00Z',setB);
+
+ // A plain focus waits at the end. A front focus goes before the same adult's earliest item only.
+ await actor(teacherA);
+ assert.equal(await call('assign_focus',[fox],8,1,2,10,today),1);
+ assert.equal(await call('assign_focus',[fox],1,0,3,5,today,true),1);
+ await actor(teacherB);
+ assert.equal(await call('assign_focus',[fox],4,0,1,6,today,true),1);
+
+ await actor(login);
+ let queue = (await call('student_queue',fox)).items;
+ assert.deepEqual(queue.map(q => q.kind + ':' + (q.title || q.topic)),
+   ['focus:1','set:Subtraction review','topic:3','focus:4','set:Mixed set','focus:8']);
+ assert.equal(queue[0].remaining,5); assert.equal(queue[0].intensity,3); assert.equal(queue[0].teacher,'ayse_hoca');
+ assert.equal(queue[1].remaining,2); assert.equal(queue[1].questions.length,2); assert.equal(queue[1].run,''); assert.equal(queue[1].stage,0);
+ assert.equal(queue[2].remaining,10);
+ // Older game builds still get one focus: the one at the front.
+ assert.equal((await call('student_focus',fox)).topic,1);
+
+ // A question set resumes its run at the next stage and leaves the queue once every question is answered.
+ const record = (n,event) => call('record_device_attempt',String(n).padStart(32,'c'),fox,JSON.stringify(event));
+ const run = {Topic:1,Difficulty:0,Kind:'activity_answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:5,
+   Activity:setA,Session:'a'.repeat(32),Value:5};
+ await record(1,{...run,Stage:0});
+ queue = (await call('student_queue',fox)).items;
+ assert.equal(queue[1].remaining,1); assert.equal(queue[1].run,'a'.repeat(32)); assert.equal(queue[1].stage,1);
+ // In the adventure a hint can be opened before the one graded try: still correct, not independent.
+ await record(2,{...run,Stage:1,Value:7,Hint:true});
+ await db.exec('reset role');
+ const [hinted] = (await db.query("select event from public.device_attempts where id=$1",['2'.padStart(32,'c')])).rows;
+ assert.equal(hinted.event.Correct,true); assert.equal(hinted.event.Independent,false);
+ await actor(login);
+ queue = (await call('student_queue',fox)).items;
+ assert.equal(queue.some(q => q.id === setA),false);
+ // Focus answers count down the plan at the front.
+ for (let i = 0; i < 5; i++) await record(10+i,{Topic:1,Difficulty:0,Kind:'answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:4,Focus:queue[0].id});
+ queue = (await call('student_queue',fox)).items;
+ assert.deepEqual(queue.map(q => q.kind), ['topic','focus','set','focus']);
+
+ // Each adult who can see the learner sees the whole queue with names; others see nothing.
+ await actor(teacherB);
+ const [view] = await call('learner_queues',[fox]);
+ assert.equal(view.learner,fox); assert.equal(view.pace,0.5);
+ assert.deepEqual(view.items.map(q => [q.kind,q.teacher,q.mine]),
+   [['topic','ayse_hoca',false],['focus','ali_hoca',true],['set','ali_hoca',true],['focus','ayse_hoca',false]]);
+ assert.deepEqual(view.items[2].ops.sort(),['+','-']);
+ await actor(stranger); assert.deepEqual(await call('learner_queues',[fox]),[]);
+ await actor(login,'anon'); await assert.rejects(call('student_queue',fox));
+ await assert.rejects(db.query('select * from private.learner_queue($1)',[fox]));
+});
