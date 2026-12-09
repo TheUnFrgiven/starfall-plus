@@ -3,16 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-[Serializable]
-public sealed class StarfallAttempt
-{
-    public string Id = Guid.NewGuid().ToString("N"), At = DateTime.UtcNow.ToString("o"), Fact, Kind = "answer";
-    public string InputMode, Session, Mode, Activity, Focus;
-    public int Topic, Difficulty, Value, Stage;
-    public bool Correct, FirstTry, Hint, Model, Demonstrated, Independent;
-    public float Seconds;
-}
-
 public sealed partial class StarfallPlusGame
 {
     private float questionStarted, demonstrationNextStep;

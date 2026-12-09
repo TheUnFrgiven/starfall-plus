@@ -3,30 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
-[Serializable]
-public sealed class StarfallActivityDay
-{
-    public string Date;
-    public int Solved, Independent, Supported, Mistakes, Builds, Salvage, Kills, Victories;
-}
-
-[Serializable]
-public sealed class StarfallPilotJournal
-{
-    public int Version = 1, Tokens, HighestNight, CleanDefenses, Builds, Salvage, Pulses;
-    public string TrackingSince = "";
-    public List<string> Achievements = new List<string>();
-    public int UnlockRules;
-    public List<string> ClaimedStages = new List<string>(), NotifiedStages = new List<string>();
-    public List<int> Liveries = new List<int> { 0 };
-    public List<StarfallActivityDay> Days = new List<StarfallActivityDay>();
-    public int[] Setpoints = new int[6];
-    public float SoundVolume = .55f;
-    public float MusicVolume = .32f;
-    public int MusicSettingsVersion;
-    public bool ManualAim;
-}
-
 public sealed partial class StarfallPlusGame
 {
     private StarfallPilotJournal pilotJournal = new StarfallPilotJournal();
@@ -399,7 +375,6 @@ public sealed partial class StarfallPlusGame
                 Fill(at.x - 4, at.y - 2, 8, 4, LearnerAccent);
             }
     }
-
 
     private void DrawMetalCell(Vector2 at, float scale)
     {

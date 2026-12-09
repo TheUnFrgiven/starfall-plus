@@ -1,28 +1,6 @@
 using System;
 using UnityEngine;
 
-[Serializable]
-public sealed class StarfallActivityQuestion
-{
-    public int left, right;
-    public string op;
-
-    public int Answer => op switch { "+" => left + right, "-" => left - right, "*" => left * right, "/" => left / right, _ => 0 };
-    public int Topic => op switch { "-" => 1, "*" => 3, "/" => 4, _ => 0 };
-    public string Equation => left + " " + (op switch { "-" => "−", "*" => "×", "/" => "÷", _ => "+" }) + " " + right;
-    public bool IsValid => left >= 0 && left <= 999 && right >= 0 && right <= 999 && (op switch
-    {
-        "+" => left + right <= 999,
-        "-" => left >= right,
-        "*" => left * right <= 999,
-        "/" => right != 0 && left % right == 0,
-        _ => false
-    });
-}
-
-[Serializable] public sealed class StarfallActivity { public string id, title, room; public StarfallActivityQuestion[] questions; }
-[Serializable] public sealed class StarfallActivityList { public StarfallActivity[] activities; }
-
 public sealed partial class StarfallPlusGame
 {
     private StarfallActivity[] classActivities;

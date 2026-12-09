@@ -7,20 +7,6 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
 
-[Serializable] public sealed class StarfallOnlineConfig { public string url = "", publishableKey = "", redirect = "starfallplus://auth", dashboard = ""; public bool emailReady; }
-[Serializable] public sealed class StarfallProviders { public bool google; }
-[Serializable] public sealed class StarfallAuthSettings { public StarfallProviders external; }
-[Serializable] public sealed class StarfallAuthUser { public string email; }
-[Serializable] public sealed class StarfallSession { public string access_token, refresh_token; public int expires_in; public StarfallAuthUser user; }
-[Serializable] public sealed class StarfallAccountReply { public StarfallSession session; public string message, error; }
-[Serializable] public sealed class StarfallLearner { public string id, nickname; public bool comparisons; }
-[Serializable] public sealed class StarfallAccountState { public string username; public bool student; public StarfallLearner[] learners; }
-[Serializable] public sealed class StarfallBoardRow { public string nickname; public int points, questions; }
-[Serializable] public sealed class StarfallBoard { public StarfallBoardRow[] rows; public string message; }
-[Serializable] public sealed class StarfallGameSnapshot { public int Night, Level, Kills, Upgrades, Health, Shield, Metal, Crystals; }
-[Serializable] public sealed class StarfallChallenge { public string id, prompt; }
-[Serializable] public sealed class StarfallGrade { public bool correct; public int answer, points; }
-
 public sealed partial class StarfallPlusGame
 {
     private StarfallOnlineConfig online = new StarfallOnlineConfig();
@@ -46,6 +32,7 @@ public sealed partial class StarfallPlusGame
         if (config != null) { try { online = JsonUtility.FromJson<StarfallOnlineConfig>(config.text); } catch { accountNote = "Online setup is incomplete."; } }
         if (OnlineConfigured) StartCoroutine(OnlineRequest("/auth/v1/settings", null, text => { var settings = JsonUtility.FromJson<StarfallAuthSettings>(text); googleAvailable = settings.external != null && settings.external.google; }, "GET", false));
         Application.deepLinkActivated += ReceiveAccountLink;
+        CheckGameSupport();
         if (!learningProfile.WelcomeComplete) { menuOpen = true; hubPage = HubPage.Account; }
     }
 
@@ -59,7 +46,7 @@ public sealed partial class StarfallPlusGame
         }
         if (SignedIn && !signingOut && !refreshingSession && accountRefresh.Length > 0 && Time.unscaledTime >= retryRefreshAt &&
             Time.unscaledTime >= accountExpires - 60) StartCoroutine(RefreshGameSession());
-        if (signingOut) return;
+        if (signingOut || gameOutdated) return;
         if (SignedIn && pendingSnapshot != null && !sendingSnapshot) StartCoroutine(SendGameSnapshot());
         if (SignedIn && accountLearner.Length > 0 && cloudAttempts.Count > 0 && !sendingAttempt) StartCoroutine(SendAttempt());
     }
@@ -68,6 +55,7 @@ public sealed partial class StarfallPlusGame
         Action<long> failed = null)
     {
         if (!OnlineConfigured) { accountNote = "Online accounts are not connected yet. Local play is available."; yield break; }
+        if (OnlineBlocked(path)) yield break;
         using (var req = new UnityWebRequest(online.url.TrimEnd('/') + path, method))
         {
             req.downloadHandler = new DownloadHandlerBuffer(); req.timeout = 20;
@@ -296,7 +284,7 @@ public sealed partial class StarfallPlusGame
                 if (MenuButton("Sign out", new Rect(334, 320, 414, 64), Cyan, !signingOut)) StartCoroutine(SignOutAccount());
                 if (!studentAccount && !string.IsNullOrEmpty(online.dashboard) &&
                     MenuButton("Open Learning Portal", new Rect(786, 320, 414, 64), Cyan)) Application.OpenURL(online.dashboard);
-                UiText(accountNote, new Rect(334, 422, 866, 85), 22, false, UiMuted);
+                UiText(AccountNoteText, new Rect(334, 422, 866, 85), 22, false, UiMuted);
                 return;
             }
             accountUsername = AccountField("Username", accountUsername, new Rect(334, 307, 414, 88));
@@ -349,7 +337,7 @@ public sealed partial class StarfallPlusGame
                 focusSignIn = false;
             }
         }
-        UiText(accountNote.Length > 0 ? accountNote : SignedIn ? "" : AccountFormHint(), new Rect(334, 716, 866, 70), 20, false, UiMuted);
+        UiText(AccountNoteText.Length > 0 ? AccountNoteText : SignedIn ? "" : AccountFormHint(), new Rect(334, 716, 866, 70), 20, false, UiMuted);
     }
     private IEnumerator ChangeAccount()
     {

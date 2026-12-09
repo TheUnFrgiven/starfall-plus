@@ -1,0 +1,115 @@
+using System;
+using UnityEngine;
+
+// Work that teachers or a parent set for this learner: question sets, topic work and quiet focus,
+// in one queue ordered by the server. While anything waits, the home menu offers Play instead of
+// Learn maths and Infinite. Play runs the adventure and its questions come from the front of the
+// queue; when the queue is empty the usual menu returns. The child is never told the questions are
+// homework: no teacher names, counts or completion messages are shown in the game.
+// Order and counting live in StarfallQueueState (Logic); this file connects it to the game.
+public sealed partial class StarfallPlusGame
+{
+    private const float QueueRefreshSeconds = 60f;
+    private readonly StarfallQueueState queueState = new StarfallQueueState();
+    private float queueCheckedAt = -QueueRefreshSeconds;
+    private bool loadingQueue, assignedPlay;
+
+    private bool HasAssignedWork => SignedIn && accountLearner.Length > 0 && !queueState.IsEmpty;
+    private StarfallQueueItem QueueFront => queueState.Front;
+    private bool PlayingAssignedWork => assignedPlay && !menuOpen && QueueFront != null;
+    private int QueueQuestionsLeft => queueState.QuestionsLeft;
+
+    private void RefreshAssignedQueue(bool force = false)
+    {
+        if (!CanPersistProgress || !SignedIn || accountLearner.Length == 0 || loadingQueue) return;
+        if (!force && Time.unscaledTime - queueCheckedAt < QueueRefreshSeconds) return;
+        loadingQueue = true;
+        queueCheckedAt = Time.unscaledTime;
+        StartCoroutine(FetchAssignedQueue());
+    }
+
+    private System.Collections.IEnumerator FetchAssignedQueue()
+    {
+        string learner = accountLearner;
+        // Failures keep the last known queue; the learner never sees a connection message for this.
+        yield return OnlineRequest("/rest/v1/rpc/student_queue", Body("learner", learner), text =>
+        {
+            if (learner != accountLearner) return;
+            StarfallQueue parsed = null;
+            try { parsed = JsonUtility.FromJson<StarfallQueue>(text); } catch (ArgumentException) { }
+            if (parsed?.items != null) ApplyAssignedQueue(parsed.items);
+        }, failed: _ => { });
+        loadingQueue = false;
+    }
+
+    private void ApplyAssignedQueue(StarfallQueueItem[] items)
+    {
+        queueState.Apply(items);
+        if (queueState.IsEmpty) assignedPlay = false;
+    }
+
+    private void ClearAssignedQueue()
+    {
+        queueState.Clear();
+        assignedPlay = false;
+        queueCheckedAt = -QueueRefreshSeconds;
+    }
+
+    private void StartAssignedPlay()
+    {
+        PlayExpedition(InfiniteExpedition);
+        assignedPlay = true;
+        RefreshAssignedQueue(true);
+    }
+
+    // The next adventure question from the front of the queue, if it supplies one.
+    private bool TakeQueueQuestion(out MathQuestion next)
+    {
+        next = default;
+        var front = QueueFront;
+        if (!PlayingAssignedWork) return false;
+        if (front.kind == "set")
+        {
+            int stage = queueState.FrontStage;
+            if (stage >= front.questions.Length) return false;
+            var source = front.questions[stage].ToQuestion(stage);
+            next = LearningQuestionData(source, 0);
+            next.Activity = front.id; next.Run = queueState.Run; next.Stage = stage;
+            learningQuestion = source;
+            return true;
+        }
+        if (front.kind == "focus" && UnityEngine.Random.value >= front.Share) return false;
+        learningQuestion = StarfallCurriculum.NextPractice(learningProfile, front.topic, front.difficulty, UnityEngine.Random.Range(0, int.MaxValue), previousFactKey);
+        next = LearningQuestionData(learningQuestion, front.difficulty, front.kind == "focus" ? front.id : "");
+        next.QueueItem = front.id;
+        return true;
+    }
+
+    // A question-set question gets one graded try, like the Group activities screen. Later tries on
+    // the same question are ordinary supported practice, so the purchase can still be finished.
+    private bool RecordQueueActivityAnswer(int value, bool correct, string inputMode)
+    {
+        if (string.IsNullOrEmpty(question.Activity) || questionAttempts != 0) return false;
+        QueueCloudAttempt(new StarfallAttempt {
+            Kind = "activity_answer", Activity = question.Activity, Session = question.Run, Stage = question.Stage,
+            Mode = playSessionMode, Topic = question.Lesson, Difficulty = 0, Fact = question.FactKey, FirstTry = true,
+            Correct = correct, Independent = correct && !questionHintVisible && !modelUsed, Hint = questionHintVisible, Model = modelUsed,
+            Value = value, InputMode = inputMode, Seconds = Mathf.Round(Mathf.Clamp(Time.unscaledTime - questionStarted, 0, 3600) * 10) / 10 });
+        AdvanceQueue(question.Activity);
+        return true;
+    }
+
+    // Topic work and focus count first-try answers to their own questions.
+    private void CountQueueAnswer(MathQuestion answered, bool firstTry)
+    {
+        if (firstTry && !string.IsNullOrEmpty(answered.QueueItem)) AdvanceQueue(answered.QueueItem);
+    }
+
+    // When an item finishes, the adventure simply carries on; the child is not told work has ended.
+    private void AdvanceQueue(string itemId)
+    {
+        if (!queueState.Advance(itemId)) return;
+        if (queueState.IsEmpty) assignedPlay = false;
+        RefreshAssignedQueue(true);
+    }
+}

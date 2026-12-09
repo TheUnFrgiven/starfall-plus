@@ -24,6 +24,8 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: Backend/package-lock.json
+      - name: Check the Unity code structure
+        run: node ../tools/check-code-structure.mjs
       - run: npm ci --ignore-scripts
       - name: Test PostgreSQL migrations and account behavior
         run: npm test

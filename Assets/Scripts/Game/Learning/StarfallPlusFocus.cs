@@ -1,22 +1,8 @@
 using System;
 using UnityEngine;
 
-// Quiet focus practice chosen by a teacher or parent in the Learning Portal.
-// A share of regular adventure and lesson-mission questions comes from the focus topic.
-// The learner sees ordinary questions; nothing in the game announces an assignment.
-[Serializable]
-public sealed class StarfallFocusPlan
-{
-    public string id = "", ends_on = "";
-    public int topic, difficulty, intensity, remaining;
-
-    public bool IsValid => !string.IsNullOrEmpty(id) && id.Length <= 40 && topic >= 0 && topic < StarfallCurriculum.Names.Length &&
-        difficulty >= 0 && difficulty <= 2 && intensity >= 1 && intensity <= 3 && remaining > 0;
-
-    // Light, medium and strong focus.
-    public float Share => intensity == 1 ? .25f : intensity == 3 ? .6f : .4f;
-}
-
+// Quiet focus mixed into regular questions from the one plan student_focus returns. While the learner
+// plays teacher work, the queue (StarfallPlusQueue.cs) supplies focus questions instead.
 public sealed partial class StarfallPlusGame
 {
     private const float FocusRefreshSeconds = 300f;

@@ -34,7 +34,7 @@ internal static class StarfallPlusBuild
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARMv7 | AndroidArchitecture.ARM64;
         PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)26;
         PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)36;
-        PlayerSettings.Android.bundleVersionCode = 2;
+        PlayerSettings.Android.bundleVersionCode = 3;
         PlayerSettings.Android.useCustomKeystore = false;
         PlayerSettings.Android.forceInternetPermission = true;
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
@@ -88,7 +88,7 @@ internal static class StarfallPlusBuild
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { "Assets/Scenes/StarfallPlus.unity" },
-                locationPathName = "Build/Android/StarfallPlus-android-0.1.1.apk",
+                locationPathName = "Build/Android/StarfallPlus-android-" + PlayerSettings.bundleVersion + ".apk",
                 target = BuildTarget.Android,
                 options = BuildOptions.None
             });

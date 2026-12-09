@@ -42,7 +42,12 @@ internal static class StarfallPlusLearningUpgradeChecks
                 p.Set("pilotPosition", spawn); p.Call("MoveOnDeck", new Vector2(10000, 0));
                 Require((bool)p.Call("CanStandOnDeck", (Vector2)p.Get("pilotPosition")), "Expanded map movement crossed an edge.");
                 var deck = (Rect)typeof(StarfallPlusGame).GetProperty("DeckRect", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
-                Require(deck.width == 4480 && deck.height == 2800, "The map is not twice as wide and tall.");
+                // The map art may change size; it must stay at least twice the 2240x1400 design and cover the
+                // whole walkable floor, including the far ends of the four bridges.
+                Require(deck.width >= 4480 && deck.height >= 2800, "The map is smaller than twice the design size.");
+                foreach (var corner in new[] { new Vector2(298, 147), new Vector2(986, 613), new Vector2(-118, 315), new Vector2(1394, 397), new Vector2(602, -118), new Vector2(679, 922) })
+                    Require(deck.Contains((Vector2)typeof(StarfallPlusGame).GetMethod("DeckPoint", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, new object[] { corner.x, corner.y })),
+                        "The map art does not cover the floor at " + corner + ".");
                 p.Set("alloy", 20); p.Set("crystal", 20); p.StartUpgrade("IonTurret");
                 var original = (StarfallQuestion)p.Get("learningQuestion");
                 p.Call("SubmitLearningValue", original.Answer + 1);
@@ -90,7 +95,7 @@ internal static class StarfallPlusLearningUpgradeChecks
                 // Teacher work: Play replaces Learn maths and Infinite, questions come from the front of the queue,
                 // a question set gives one graded try per question, and the usual menu returns when the queue is empty.
                 p.Set("accountToken", "test-token"); p.Set("accountExpires", Time.unscaledTime + 3600f); p.Set("accountLearner", "learner-check");
-                var set = new StarfallQueueItem { kind = "set", id = "set-check", title = "Check", teacher = "t", remaining = 2, stage = 0,
+                var set = new StarfallQueueItem { kind = "set", id = "set-check", remaining = 2, stage = 0,
                     questions = new[] { new StarfallActivityQuestion { left = 9, op = "-", right = 4 }, new StarfallActivityQuestion { left = 3, op = "*", right = 4 } } };
                 var topicWork = new StarfallQueueItem { kind = "topic", id = "topic-check", topic = 3, difficulty = 1, remaining = 2 };
                 Require(set.IsValid && topicWork.IsValid && !new StarfallQueueItem { kind = "topic", id = "x", topic = 14, remaining = 1 }.IsValid &&

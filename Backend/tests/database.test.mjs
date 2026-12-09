@@ -683,9 +683,11 @@ test('real Postgres: one queue of teacher work per learner, with front placement
 
  await actor(login);
  let queue = (await call('student_queue',fox)).items;
- assert.deepEqual(queue.map(q => q.kind + ':' + (q.title || q.topic)),
-   ['focus:1','set:Subtraction review','topic:3','focus:4','set:Mixed set','focus:8']);
- assert.equal(queue[0].remaining,5); assert.equal(queue[0].intensity,3); assert.equal(queue[0].teacher,'ayse_hoca');
+ assert.deepEqual(queue.map(q => q.kind === 'set' ? q.id : q.kind + ':' + q.topic),
+   ['focus:1',setA,'topic:3','focus:4',setB,'focus:8']);
+ // The learner's copy names no adult and carries no adult-written title.
+ assert.ok(queue.every(q => !('teacher' in q) && !('title' in q)));
+ assert.equal(queue[0].remaining,5); assert.equal(queue[0].intensity,3);
  assert.equal(queue[1].remaining,2); assert.equal(queue[1].questions.length,2); assert.equal(queue[1].run,''); assert.equal(queue[1].stage,0);
  assert.equal(queue[2].remaining,10);
  // Older game builds still get one focus: the one at the front.
@@ -721,4 +723,21 @@ test('real Postgres: one queue of teacher work per learner, with front placement
  await actor(stranger); assert.deepEqual(await call('learner_queues',[fox]),[]);
  await actor(login,'anon'); await assert.rejects(call('student_queue',fox));
  await assert.rejects(db.query('select * from private.learner_queue($1)',[fox]));
+});
+
+test('real Postgres: the oldest supported game version is public and only changed by the owner', async t => {
+ const db = await setup();
+ t.after(() => db.close());
+ const support = async role => { await db.exec('reset role; set role ' + role); return (await db.query('select public.game_support() result')).rows[0].result; };
+ // Builds before 0.2.0 do not ask; the default accepts every build that does.
+ assert.deepEqual(await support('anon'), {min_version:'0.1.1'});
+ assert.deepEqual(await support('authenticated'), {min_version:'0.1.1'});
+ await assert.rejects(db.query('select * from private.game_settings'));
+ await assert.rejects(db.query("update private.game_settings set min_version='9.9.9'"));
+ await db.exec('reset role');
+ await db.query("update private.game_settings set min_version='0.2.0'");
+ assert.deepEqual(await support('anon'), {min_version:'0.2.0'});
+ await db.exec('reset role');
+ await assert.rejects(db.query("update private.game_settings set min_version='latest'"));
+ await assert.rejects(db.query('insert into private.game_settings values(false)'));
 });

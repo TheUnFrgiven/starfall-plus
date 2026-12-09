@@ -1,0 +1,124 @@
+using NUnit.Framework;
+using UnityEngine;
+
+public sealed class StarfallQueueStateTests
+{
+    private static StarfallQueueItem Set(string id, int stage = 0, string run = "") => new StarfallQueueItem
+    {
+        kind = "set", id = id, run = run, stage = stage, remaining = 3 - stage,
+        questions = new[]
+        {
+            new StarfallActivityQuestion { left = 9, op = "-", right = 4 },
+            new StarfallActivityQuestion { left = 3, op = "*", right = 4 },
+            new StarfallActivityQuestion { left = 12, op = "/", right = 3 }
+        }
+    };
+
+    private static StarfallQueueItem Topic(string id, int remaining) => new StarfallQueueItem { kind = "topic", id = id, topic = 3, difficulty = 1, remaining = remaining };
+    private static StarfallQueueItem Focus(string id, int remaining) => new StarfallQueueItem { kind = "focus", id = id, topic = 1, intensity = 2, remaining = remaining };
+
+    [Test]
+    public void KeepsServerOrderAndDropsInvalidItems()
+    {
+        var state = new StarfallQueueState();
+        var broken = new StarfallQueueItem { kind = "topic", id = "bad", topic = 99, remaining = 2 };
+        state.Apply(new[] { Focus("f", 4), null, broken, Set("s"), Topic("t", 2) });
+        Assert.AreEqual(new[] { "f", "s", "t" }, System.Array.ConvertAll(state.Items, i => i.id));
+        Assert.AreEqual(4 + 3 + 2, state.QuestionsLeft);
+    }
+
+    [Test]
+    public void QuestionSetMovesStageByStageThenHandsOverToTheNextItem()
+    {
+        var state = new StarfallQueueState();
+        state.Apply(new[] { Set("s"), Topic("t", 2) });
+        Assert.AreEqual(32, state.Run.Length, "A new set run needs a 32-character id for the server.");
+        string run = state.Run;
+        Assert.IsFalse(state.Advance("s"));
+        Assert.AreEqual(1, state.FrontStage);
+        Assert.AreEqual(run, state.Run, "One set keeps one run.");
+        Assert.IsFalse(state.Advance("t"), "Only the front item counts answers.");
+        state.Advance("s");
+        Assert.IsTrue(state.Advance("s"));
+        Assert.AreEqual("t", state.Front.id);
+        Assert.AreEqual("", state.Run, "Topic work has no set run.");
+        state.Advance("t");
+        Assert.IsTrue(state.Advance("t"));
+        Assert.IsTrue(state.IsEmpty);
+        Assert.AreEqual(0, state.QuestionsLeft);
+    }
+
+    [Test]
+    public void ResumesTheServerRunOfAStartedSet()
+    {
+        var state = new StarfallQueueState();
+        state.Apply(new[] { Set("s", 1, new string('a', 32)) });
+        Assert.AreEqual(new string('a', 32), state.Run);
+        Assert.AreEqual(1, state.FrontStage);
+        Assert.AreEqual(2, state.FrontLeft);
+    }
+
+    [Test]
+    public void KeepsLocalProgressWhileAnswersAreStillUploading()
+    {
+        var state = new StarfallQueueState();
+        state.Apply(new[] { Topic("t", 5) });
+        state.Advance("t"); state.Advance("t");
+        state.Apply(new[] { Topic("t", 5) });
+        Assert.AreEqual(3, state.FrontLeft, "A copy fetched before the uploads arrived must not undo them.");
+        state.Apply(new[] { Topic("t", 4) });
+        Assert.AreEqual(3, state.FrontLeft, "One upload arrived; the other is still counted here.");
+        state.Apply(new[] { Topic("t", 3) });
+        Assert.AreEqual(0, state.LocalDone);
+        Assert.AreEqual(3, state.FrontLeft);
+
+        var set = new StarfallQueueState();
+        set.Apply(new[] { Set("s") });
+        string run = set.Run;
+        set.Advance("s");
+        set.Apply(new[] { Set("s") });
+        Assert.AreEqual(1, set.FrontStage);
+        Assert.AreEqual(run, set.Run, "The run made here is kept until the server knows it.");
+    }
+
+    [Test]
+    public void FinishedWorkDoesNotComeBackFromAStaleCopy()
+    {
+        var state = new StarfallQueueState();
+        state.Apply(new[] { Topic("t", 1), Focus("f", 2) });
+        Assert.IsTrue(state.Advance("t"));
+        state.Apply(new[] { Topic("t", 1), Focus("f", 2) });
+        Assert.AreEqual("f", state.Front.id);
+        state.Apply(new[] { Focus("f", 2) });
+        state.Apply(new[] { Topic("t", 1), Focus("f", 2) });
+        Assert.AreEqual("t", state.Front.id, "Once the server has dropped an item, a new item with that id is shown again.");
+    }
+
+    [Test]
+    public void ClearForgetsEverything()
+    {
+        var state = new StarfallQueueState();
+        state.Apply(new[] { Set("s") });
+        state.Advance("s");
+        state.Clear();
+        Assert.IsTrue(state.IsEmpty);
+        Assert.AreEqual(0, state.LocalDone);
+        Assert.AreEqual("", state.Run);
+    }
+
+    [Test]
+    public void ReadsTheServerReply()
+    {
+        // The shape public.student_queue returns; the learner's copy has no adult names or titles.
+        const string reply = "{\"items\":[{\"kind\":\"set\",\"id\":\"0b1c\",\"topic\":0,\"difficulty\":0,\"intensity\":0,\"remaining\":2," +
+            "\"questions\":[{\"left\":9,\"op\":\"-\",\"right\":4},{\"left\":3,\"op\":\"+\",\"right\":4}],\"run\":\"\",\"stage\":0}," +
+            "{\"kind\":\"focus\",\"id\":\"9f2e\",\"topic\":4,\"difficulty\":2,\"intensity\":3,\"remaining\":5,\"questions\":[],\"run\":\"\",\"stage\":0}]}";
+        var parsed = JsonUtility.FromJson<StarfallQueue>(reply);
+        var state = new StarfallQueueState();
+        state.Apply(parsed.items);
+        Assert.AreEqual(2, state.Items.Length);
+        Assert.AreEqual(5, state.Items[0].questions[0].Answer);
+        Assert.AreEqual(.6f, state.Items[1].Share, .0001f);
+        Assert.AreEqual("0.2.0", JsonUtility.FromJson<StarfallGameSupport>("{\"min_version\":\"0.2.0\"}").min_version);
+    }
+}
