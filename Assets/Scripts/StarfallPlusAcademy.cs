@@ -32,7 +32,7 @@ public sealed partial class StarfallPlusGame
         if (phase == Phase.Quiz)
         {
             if (studySession) EndStudySession(false);
-            else { phase = Phase.Day; questionResolved = false; }
+            else { phase = Phase.Day; questionResolved = false; resourceQuestion = false; }
         }
         SaveExpedition();
         menuOpen = true; NavigateHub(page);

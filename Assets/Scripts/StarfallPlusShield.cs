@@ -22,12 +22,12 @@ public sealed partial class StarfallPlusGame
     private void DrawHealthAndShield()
     {
         float healthY = ShieldEnabled ? 7 : 20;
-        UiText("Health " + coreHp + "/" + coreMaxHp, new Rect(345, healthY, 371, 29), 23, true);
-        UiRound(new Rect(346, healthY + 33, 370, 13), Hex("dde8f2"), 6);
-        if (coreHp > 0) UiRound(new Rect(346, healthY + 33, Mathf.Max(6, 370 * coreHp / (float)coreMaxHp), 13), coreHp < coreMaxHp * .35f ? Ember : Hex("39bba0"), 6);
+        UiText("HULL  " + coreHp + "/" + coreMaxHp, GameHudRect(new Rect(350, healthY, 371, 29)), 20, true, Hex("edf5fa"));
+        UiRound(GameHudRect(new Rect(350, healthY + 33, 370, 10)), Hex("263d50"), 4);
+        if (coreHp > 0) UiRound(GameHudRect(new Rect(350, healthY + 33, Mathf.Max(6, 370 * coreHp / (float)coreMaxHp), 10)), coreHp < coreMaxHp * .35f ? Ember : Hex("39bba0"), 4);
         if (!ShieldEnabled) return;
-        UiText("Shield " + shieldHp + "/" + ShieldCapacity, new Rect(345, 57, 371, 23), 19, true, UiBlue);
-        UiRound(new Rect(346, 82, 370, 8), Hex("dde8f2"), 4);
-        if (shieldHp > 0) UiRound(new Rect(346, 82, Mathf.Max(5, 370 * shieldHp / (float)ShieldCapacity), 8), Hex("4ebcde"), 4);
+        UiText("SHIELD  " + shieldHp + "/" + ShieldCapacity, GameHudRect(new Rect(350, 55, 371, 23)), 15, true, Hex("8fdff0"));
+        UiRound(GameHudRect(new Rect(350, 80, 370, 5)), Hex("263d50"), 3);
+        if (shieldHp > 0) UiRound(GameHudRect(new Rect(350, 80, Mathf.Max(5, 370 * shieldHp / (float)ShieldCapacity), 5)), Hex("4ebcde"), 3);
     }
 }

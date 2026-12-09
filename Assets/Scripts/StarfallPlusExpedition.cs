@@ -24,6 +24,7 @@ public sealed class StarfallPilotJournal
     public float SoundVolume = .55f;
     public float MusicVolume = .32f;
     public int MusicSettingsVersion;
+    public bool ManualAim;
 }
 
 public sealed partial class StarfallPlusGame
@@ -33,7 +34,7 @@ public sealed partial class StarfallPlusGame
     private int profileTab, collectionTab;
     private float achievementClock, pulseCharge = 35, pulseAge = 10, dashCooldown;
     private Vector2 pulseOrigin, lastMoveDirection = Vector2.down;
-    private readonly List<CapacitorDrop> capacitors = new List<CapacitorDrop>();
+    private readonly List<AlloyDrop> alloyDrops = new List<AlloyDrop>();
     private readonly Queue<ExpeditionNotice> expeditionNotices = new Queue<ExpeditionNotice>();
     private ExpeditionNotice currentExpeditionNotice;
     private float expeditionNoticeTime;
@@ -44,7 +45,8 @@ public sealed partial class StarfallPlusGame
     private AudioSource relayAudio;
     private readonly List<AudioClip> relaySounds = new List<AudioClip>();
     private float nextShotSound;
-    private sealed class CapacitorDrop { public Vector2 Position; public float Age; }
+    private float nextEnemyDeathSound;
+    private sealed class AlloyDrop { public Vector2 Position; public float Age; public int Amount; }
     private sealed class ExpeditionNotice { public string Title, Body; public Color Color; }
     private static readonly string[] LiveryNames = StarfallCosmetics.Names;
     private static readonly int[] LiveryPrices = StarfallCosmetics.Prices;
@@ -316,6 +318,7 @@ public sealed partial class StarfallPlusGame
                 foreach (SalvageNode node in nodes)
                     if (!node.Collected && DistanceToSegmentSq(node.Position, before, pilotPosition) < 50 * 50) CollectSalvage(node);
             dashCooldown = 2.5f;
+            PlayRelaySound(7, .72f);
         }
     }
 
@@ -334,31 +337,50 @@ public sealed partial class StarfallPlusGame
             SpawnBurst(pilotPosition, LearnerAccent, 35); Announce("BLAST!", IsLessonExpedition ? "Blast recharges as you fight." : "Collect energy to charge another Blast.", LearnerAccent);
             RefreshAchievements(); SavePilotJournal();
         }
-        for (int i = capacitors.Count - 1; i >= 0; i--)
-        {
-            CapacitorDrop drop = capacitors[i]; drop.Age += dt;
-            float distance = Vector2.Distance(drop.Position, pilotPosition);
-            if (distance < 120) drop.Position = Vector2.MoveTowards(drop.Position, pilotPosition, dt * 340);
-            if (distance < 28)
-            { pulseCharge = Mathf.Min(100, pulseCharge + 12); SpawnBurst(drop.Position, LearnerAccent, 3); capacitors.RemoveAt(i); }
-            else if (drop.Age > 45) capacitors.RemoveAt(i);
-        }
     }
 
-    private void DropFieldCapacitor(Meteor enemy)
+    private void UpdateAlloyDrops(float dt)
+    {
+        bool collectedAlloy = false;
+        for (int i = alloyDrops.Count - 1; i >= 0; i--)
+        {
+            AlloyDrop drop = alloyDrops[i]; drop.Age += dt;
+            drop.Position = Vector2.MoveTowards(drop.Position, pilotPosition, dt * 520);
+            if ((drop.Position - pilotPosition).sqrMagnitude < 32 * 32)
+            {
+                alloy += drop.Amount; score += 2;
+                pickupEffects.Add(new PickupEffect { Origin = drop.Position, Kind = MaterialKind.Alloy, Amount = drop.Amount });
+                SpawnBurst(drop.Position, Cyan, 9); PlayRelaySound(5, .8f);
+                pilotJournal.Salvage += drop.Amount; ActivityToday().Salvage += drop.Amount;
+                alloyDrops.RemoveAt(i); collectedAlloy = true;
+            }
+            else if (drop.Age > 75) alloyDrops.RemoveAt(i);
+        }
+        if (collectedAlloy) SaveExpedition();
+    }
+
+    private void DropAlloy(Meteor enemy)
     {
         pulseCharge = Mathf.Min(100, pulseCharge + .32f);
-        if (IsLessonExpedition || lifetimeKills % 12 != 0 || capacitors.Count >= 24) return;
+        if (lifetimeKills % 5 != 0 || alloyDrops.Count >= 36) return;
         Vector2 position = NearestDeckPosition(enemy.Position);
-        capacitors.Add(new CapacitorDrop { Position = position });
+        int baseAmount = enemy.MaxHp >= 6 ? 3 : enemy.MaxHp >= 3 ? 2 : 1;
+        int amount = baseAmount + UpgradeLevel(Upgrade.SalvageRig) + night / 3;
+        alloyDrops.Add(new AlloyDrop { Position = position, Amount = amount });
     }
 
     private void DrawFieldCombat()
     {
-        foreach (CapacitorDrop drop in capacitors)
+        foreach (AlloyDrop drop in alloyDrops)
         {
-            DrawPixelEllipse(drop.Position + new Vector2(0, 8), 9, 3, Ink);
-            DrawEnergyCell(drop.Position, 20, LearnerAccent);
+            Color cellColor = Hex("68e4f0");
+            float bob = reducedMotion ? 0 : Mathf.Sin(Time.time * 4 + drop.Age) * 3;
+            Vector2 at = drop.Position + new Vector2(0, bob);
+            float pulse = .22f + .12f * Mathf.PingPong(Time.time * 1.7f, 1);
+            DrawPixelEllipse(at, 23, 23, new Color(cellColor.r, cellColor.g, cellColor.b, pulse));
+            DrawPixelEllipse(drop.Position + new Vector2(0, 10), 12, 4, new Color(.015f, .04f, .08f, .75f));
+            DrawMetalCell(at, 1 + Mathf.PingPong(Time.time * 4, .08f));
+
         }
         if (pulseAge < .6f)
         {
@@ -378,6 +400,15 @@ public sealed partial class StarfallPlusGame
             }
     }
 
+
+    private void DrawMetalCell(Vector2 at, float scale)
+    {
+        PixelSurface(new Rect(at.x - 11 * scale, at.y - 11 * scale, 22 * scale, 22 * scale), Hex("12283a"), 4 * scale);
+        Fill(at.x - 7 * scale, at.y - 8 * scale, 14 * scale, 16 * scale, Hex("9aaebb"));
+        Fill(at.x - 5 * scale, at.y - 5 * scale, 10 * scale, 10 * scale, Cyan);
+        Fill(at.x - 3 * scale, at.y - 3 * scale, 4 * scale, 3 * scale, Color.white);
+        Fill(at.x + 4 * scale, at.y + 5 * scale, 4 * scale, 3 * scale, Gold);
+    }
 
     private string CalibrationPurpose => question.Operation == '-' ? "ISOLATE THE REMAINING CELLS" : question.Operation == '*' ? "WIRE EQUAL MODULE BANKS" :
         question.Operation == '/' ? "BALANCE THE EMITTERS" : "COMBINE THE POWER BANKS";
@@ -415,21 +446,25 @@ public sealed partial class StarfallPlusGame
         relayAudio.volume = pilotJournal.SoundVolume;
         const int sampleRate = 22050;
         var random = new System.Random(31415);
-        for (int kind = 0; kind < 5; kind++)
+        for (int kind = 0; kind < 8; kind++)
         {
-            float duration = kind == 4 ? .065f : kind == 1 ? .065f : kind == 0 ? .2f : .35f;
+            float duration = kind == 4 ? .065f : kind == 1 ? .065f : kind == 0 ? .2f : kind == 5 ? .18f : kind == 6 ? .14f : kind == 7 ? .16f : .35f;
             float[] samples = new float[Mathf.CeilToInt(sampleRate * duration)];
             float angle = 0;
             for (int i = 0; i < samples.Length; i++)
             {
                 float time = i / (float)sampleRate, t = time / duration;
                 float frequency = kind == 4 ? Mathf.Lerp(740, 520, t) : kind == 1 ? Mathf.Lerp(1100, 230, t) : kind == 3 ? Mathf.Lerp(150, 38, t) :
+                    kind == 5 ? Mathf.Lerp(620, 1180, t) : kind == 6 ? Mathf.Lerp(360, 92, t) : kind == 7 ? Mathf.Lerp(330, 820, t) :
                     (kind == 2 ? 440 : 880) * (t < .33f ? 1 : t < .66f ? 1.25f : 1.5f);
                 angle += frequency * Mathf.PI * 2 / sampleRate;
                 float tone = Mathf.Sin(angle);
                 if (kind == 3) tone = tone * .65f + ((float)random.NextDouble() * 2 - 1) * .35f;
-                float envelope = Mathf.Min(1, time * 250) * Mathf.Pow(1 - t, kind == 1 ? 2 : 1.4f);
-                samples[i] = tone * envelope * .24f;
+                if (kind == 5) tone = tone * .76f + Mathf.Sin(angle * 2.01f) * .24f;
+                if (kind == 6) tone = tone * .68f + ((float)random.NextDouble() * 2 - 1) * .32f;
+                if (kind == 7) tone = tone * .72f + Mathf.Sin(angle * 1.51f) * .28f;
+                float envelope = Mathf.Min(1, time * 250) * Mathf.Pow(1 - t, kind == 1 || kind == 5 || kind == 7 ? 2 : 1.4f);
+                samples[i] = tone * envelope * (kind == 6 ? .19f : .24f);
             }
             AudioClip clip = AudioClip.Create("Relay effect " + kind, samples.Length, 1, sampleRate, false);
             clip.SetData(samples, 0); relaySounds.Add(clip);
@@ -447,5 +482,12 @@ public sealed partial class StarfallPlusGame
         if (Time.unscaledTime < nextShotSound) return;
         nextShotSound = Time.unscaledTime + .09f;
         PlayRelaySound(1, volume);
+    }
+
+    private void PlayEnemyDeathSound()
+    {
+        if (Time.unscaledTime < nextEnemyDeathSound) return;
+        nextEnemyDeathSound = Time.unscaledTime + .055f;
+        PlayRelaySound(6, .52f);
     }
 }
