@@ -344,7 +344,13 @@ public sealed partial class StarfallPlusGame
     private IEnumerator SignOutAccount()
     {
         signingOut = true;
-        yield return OnlineRequest("/auth/v1/logout", "{}", null);
+        ForgetRememberedSession();
+        // The server only ends a session for a valid token, so an expired one is renewed first. Without
+        // internet the sign-in is simply deleted here: keeping it to finish later would leave it on the device.
+        if (!SignedIn && accountRefresh.Length > 0)
+            yield return OnlineRequest("/auth/v1/token?grant_type=refresh_token", Body("refresh_token", accountRefresh),
+                text => UpdateSessionTokens(JsonUtility.FromJson<StarfallSession>(text)), authenticated: false, failed: _ => { });
+        if (SignedIn) yield return OnlineRequest("/auth/v1/logout", "{}", null, failed: _ => { });
         ClearAccountSession();
         signingOut = false;
         accountCreate = false;

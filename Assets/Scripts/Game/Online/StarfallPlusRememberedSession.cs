@@ -14,13 +14,18 @@ public sealed partial class StarfallPlusGame
     private const string RememberedKey = "starfall.session";
     private bool rememberAccount, confirmRestoredSession;
 
+    // Only where the saved sign-in is protected: encrypted on Windows, private to the app on phones.
+    // Mac and Linux keep PlayerPrefs in a plain file, so the choice is not offered there.
+    private static bool CanRememberAccount => Application.isMobilePlatform ||
+        Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor;
+
     // True while an account is open, with or without a connection. SignedIn means the server can be used now.
     private bool HoldsAccount => SignedIn || accountRefresh.Length > 0;
     private string SavedQueuePath => Path.Combine(Application.persistentDataPath, "starfall-queue-v1-" + accountLearner + ".json");
 
     private void SaveRememberedSession()
     {
-        if (!CanPersistProgress || !rememberAccount || accountLearner.Length == 0 || accountRefresh.Length == 0) return;
+        if (!CanPersistProgress || !CanRememberAccount || !rememberAccount || accountLearner.Length == 0 || accountRefresh.Length == 0) return;
         var saved = new StarfallRememberedSession { server = online.url, learner = accountLearner, username = accountUsername,
             refresh = accountRefresh, student = studentAccount };
         try
@@ -42,7 +47,7 @@ public sealed partial class StarfallPlusGame
 
     private void SetRememberAccount(bool remember)
     {
-        rememberAccount = remember;
+        rememberAccount = remember && CanRememberAccount;
         if (!HoldsAccount) return;
         if (remember) { SaveRememberedSession(); SaveAssignedQueue(); }
         else ForgetRememberedSession();
@@ -51,7 +56,7 @@ public sealed partial class StarfallPlusGame
     // Opens the remembered account at startup. The server confirms it as soon as there is a connection.
     private void RestoreRememberedSession()
     {
-        if (!CanPersistProgress || !OnlineConfigured || !PlayerPrefs.HasKey(RememberedKey)) return;
+        if (!CanPersistProgress || !CanRememberAccount || !OnlineConfigured || !PlayerPrefs.HasKey(RememberedKey)) return;
         StarfallRememberedSession saved = null;
         try { saved = JsonUtility.FromJson<StarfallRememberedSession>(Unprotect(PlayerPrefs.GetString(RememberedKey))); }
         catch (Exception e) { Debug.LogWarning("Remembered sign-in could not be read: " + e.GetType().Name); }
@@ -139,6 +144,7 @@ public sealed partial class StarfallPlusGame
 
     private void DrawRememberAccount(Rect row)
     {
+        if (!CanRememberAccount) return;
         bool remember = AccountCheck("Remember me on this device. Leave this off if others use it too.", rememberAccount, row);
         if (remember != rememberAccount) SetRememberAccount(remember);
     }
