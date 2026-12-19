@@ -10,6 +10,18 @@ using System;
 [Serializable] public sealed class StarfallAccountReply { public StarfallSession session; public string message, error; }
 [Serializable] public sealed class StarfallLearner { public string id, nickname; public bool comparisons; }
 [Serializable] public sealed class StarfallAccountState { public string username; public bool student; public StarfallLearner[] learners; }
+// The sign-in a player asked this device to remember. The password is never part of it.
+[Serializable]
+public sealed class StarfallRememberedSession
+{
+    public string server = "", learner = "", username = "", refresh = "";
+    public bool student;
+
+    public bool IsFor(string url) => !string.IsNullOrEmpty(url) && server == url && !string.IsNullOrEmpty(learner) && !string.IsNullOrEmpty(refresh);
+
+    // Server answers that end a session. Anything else, such as 0 for no connection, is tried again.
+    public static bool Ended(long status) => status == 400 || status == 401 || status == 403;
+}
 [Serializable] public sealed class StarfallBoardRow { public string nickname; public int points, questions; }
 [Serializable] public sealed class StarfallBoard { public StarfallBoardRow[] rows; public string message; }
 [Serializable] public sealed class StarfallGameSnapshot { public int Night, Level, Kills, Upgrades, Health, Shield, Metal, Crystals; }

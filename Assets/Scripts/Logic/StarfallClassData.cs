@@ -101,5 +101,15 @@ public sealed class StarfallQueueItem
 
 [Serializable] public sealed class StarfallQueue { public StarfallQueueItem[] items; }
 
+// The queue and its progress as kept on a device for offline play.
+[Serializable]
+public sealed class StarfallSavedQueue
+{
+    public StarfallQueueItem[] items;
+    public string[] finished;
+    public int done;
+    public string run = "";
+}
+
 // The oldest game version the server still accepts for online play.
 [Serializable] public sealed class StarfallGameSupport { public string min_version = ""; }

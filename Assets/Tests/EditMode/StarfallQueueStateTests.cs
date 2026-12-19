@@ -108,6 +108,38 @@ public sealed class StarfallQueueStateTests
     }
 
     [Test]
+    public void ProgressMadeOfflineSurvivesARestart()
+    {
+        var before = new StarfallQueueState();
+        before.Apply(new[] { Topic("t", 1), Set("s"), Focus("f", 2) });
+        before.Advance("t"); before.Advance("s");
+        string json = JsonUtility.ToJson(before.Save());
+
+        var after = new StarfallQueueState();
+        after.Restore(JsonUtility.FromJson<StarfallSavedQueue>(json));
+        Assert.AreEqual("s", after.Front.id);
+        Assert.AreEqual(1, after.FrontStage, "The answered question must not be asked again.");
+        Assert.AreEqual(before.Run, after.Run, "Answers to one set stay in one run.");
+        Assert.AreEqual(before.QuestionsLeft, after.QuestionsLeft);
+        after.Apply(new[] { Topic("t", 1), Set("s"), Focus("f", 2) });
+        Assert.AreEqual("s", after.Front.id, "Finished work stays finished until its answers arrive.");
+        Assert.AreEqual(1, after.FrontStage);
+    }
+
+    [Test]
+    public void ADamagedSavedQueueIsIgnored()
+    {
+        var state = new StarfallQueueState();
+        state.Apply(new[] { Topic("t", 3) });
+        state.Restore(null);
+        Assert.IsTrue(state.IsEmpty);
+        state.Restore(new StarfallSavedQueue { items = new[] { null, new StarfallQueueItem { kind = "other", id = "x", remaining = 1 }, Topic("t", 2) }, done = 9 });
+        Assert.AreEqual(2, state.FrontLeft, "Progress counted for another item must not be used here.");
+        state.Restore(new StarfallSavedQueue { items = new[] { Topic("t", 2) }, done = 9 });
+        Assert.IsTrue(state.IsEmpty);
+    }
+
+    [Test]
     public void ClearForgetsEverything()
     {
         var state = new StarfallQueueState();

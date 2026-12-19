@@ -100,7 +100,7 @@ public sealed partial class StarfallPlusGame
         {
             if (!SignedIn || accountLearner.Length == 0)
             {
-                if (confirm) OpenStudentSignIn();
+                if (confirm && !HoldsAccount) OpenStudentSignIn();
                 return true;
             }
             if (!loadingActivities && classActivities?.Length > 0)
@@ -152,6 +152,7 @@ public sealed partial class StarfallPlusGame
         HubHeading("Group activities", "Play the questions your teacher picked for you.");
         if (!SignedIn || accountLearner.Length == 0)
         {
+            if (HoldsAccount) { UiText("Connect to the internet to see your activities.", new Rect(334, 300, 866, 75), 26, true); return; }
             UiText("Sign in with the username and password your grown-up gave you.", new Rect(334, 300, 866, 75), 26, true);
             if (MenuButton("Sign in", new Rect(334, 409, 420, 72), Cyan, true, true)) OpenStudentSignIn();
             return;
@@ -210,7 +211,7 @@ public sealed partial class StarfallPlusGame
 
     private void UpdatePlaySession()
     {
-        if (!CanPersistProgress || !SignedIn || string.IsNullOrEmpty(accountLearner)) return;
+        if (!CanPersistProgress || string.IsNullOrEmpty(accountLearner)) return;
         string mode = studySession ? "topic" :
             menuOpen && hubPage == HubPage.ClassActivities && currentActivity != null && !activityComplete ? "activity" :
             !menuOpen && phase != Phase.Victory && phase != Phase.Defeat ? (IsLessonExpedition && !PlayingAssignedWork ? "topic" : "expedition") : "";

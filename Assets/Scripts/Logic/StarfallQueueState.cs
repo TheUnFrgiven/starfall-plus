@@ -64,6 +64,28 @@ public sealed class StarfallQueueState
         return true;
     }
 
+    public StarfallSavedQueue Save()
+    {
+        var done = new string[finished.Count];
+        finished.CopyTo(done);
+        return new StarfallSavedQueue { items = Items, finished = done, done = LocalDone, run = Run };
+    }
+
+    // Brings back a queue kept on the device, so questions answered offline are not asked again.
+    public void Restore(StarfallSavedQueue saved)
+    {
+        Clear();
+        if (saved?.items == null) return;
+        foreach (string id in saved.finished ?? Array.Empty<string>()) finished.Add(id);
+        Items = Array.FindAll(saved.items, item => item != null && item.IsValid && !finished.Contains(item.id));
+        if (Front == null) return;
+        bool sameFront = Front == saved.items[0];
+        LocalDone = sameFront ? Math.Max(0, saved.done) : 0;
+        Run = sameFront && !string.IsNullOrEmpty(saved.run) ? saved.run : Front.run;
+        if (Front.kind == "set" && string.IsNullOrEmpty(Run)) Run = NewRun();
+        if (FrontLeft <= 0) FinishFront();
+    }
+
     public void Clear()
     {
         Items = Array.Empty<StarfallQueueItem>();

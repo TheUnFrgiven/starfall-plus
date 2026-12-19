@@ -15,7 +15,7 @@ public sealed partial class StarfallPlusGame
     private float queueCheckedAt = -QueueRefreshSeconds;
     private bool loadingQueue;
 
-    private bool HasAssignedWork => SignedIn && accountLearner.Length > 0 && !queueState.IsEmpty;
+    private bool HasAssignedWork => accountLearner.Length > 0 && !queueState.IsEmpty;
     private StarfallQueueItem QueueFront => queueState.Front;
     private bool PlayingAssignedWork => HasAssignedWork && !menuOpen && !studySession;
     private int QueueQuestionsLeft => queueState.QuestionsLeft;
@@ -32,7 +32,7 @@ public sealed partial class StarfallPlusGame
     private System.Collections.IEnumerator FetchAssignedQueue()
     {
         string learner = accountLearner;
-        // Failures keep the last known queue; the learner never sees a connection message for this.
+        // Failures keep the last known queue, also without internet; the learner never sees a connection message for this.
         yield return OnlineRequest("/rest/v1/rpc/student_queue", Body("learner", learner), text =>
         {
             if (learner != accountLearner) return;
@@ -46,6 +46,7 @@ public sealed partial class StarfallPlusGame
     private void ApplyAssignedQueue(StarfallQueueItem[] items)
     {
         queueState.Apply(items);
+        SaveAssignedQueue();
         // Work that arrives while the child browses practice pages brings them back to Play. A practice
         // round or activity already under way may finish first.
         if (HasAssignedWork && menuOpen && !studySession && currentActivity == null && IsPracticePage(hubPage)) NavigateHub(HubPage.Home);
@@ -114,6 +115,8 @@ public sealed partial class StarfallPlusGame
     // When an item finishes, the adventure simply carries on; the child is not told work has ended.
     private void AdvanceQueue(string itemId)
     {
-        if (queueState.Advance(itemId)) RefreshAssignedQueue(true);
+        bool finishedItem = queueState.Advance(itemId);
+        SaveAssignedQueue();
+        if (finishedItem) RefreshAssignedQueue(true);
     }
 }

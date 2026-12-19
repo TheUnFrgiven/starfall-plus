@@ -56,6 +56,19 @@ public sealed class StarfallSaveAndAccountTests
     }
 
     [Test]
+    public void ARememberedSessionBelongsToOneServerAndEndsOnlyWhenRefused()
+    {
+        var saved = JsonUtility.FromJson<StarfallRememberedSession>(JsonUtility.ToJson(
+            new StarfallRememberedSession { server = "https://a.test", learner = "l1", refresh = "r", student = true }));
+        Assert.IsTrue(saved.IsFor("https://a.test") && saved.student);
+        Assert.IsFalse(saved.IsFor("https://b.test"));
+        Assert.IsFalse(saved.IsFor(""));
+        Assert.IsFalse(new StarfallRememberedSession { server = "https://a.test", learner = "l1" }.IsFor("https://a.test"));
+        foreach (long status in new long[] { 400, 401, 403 }) Assert.IsTrue(StarfallRememberedSession.Ended(status));
+        foreach (long status in new long[] { 0, 408, 429, 500, 503 }) Assert.IsFalse(StarfallRememberedSession.Ended(status));
+    }
+
+    [Test]
     public void GeneratedQuestionsAreCorrectAndFair()
     {
         for (int topic = 0; topic < StarfallCurriculum.Names.Length; topic++)

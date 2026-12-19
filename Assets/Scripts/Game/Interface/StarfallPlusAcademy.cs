@@ -78,7 +78,7 @@ public sealed partial class StarfallPlusGame
             {
                 if (nicknamePrompt) SaveNickname();
                 else if (!OnlineConfigured) nicknamePrompt = true;
-                else if (!SignedIn && AccountFormHint().Length == 0) StartCoroutine(Authenticate());
+                else if (!HoldsAccount && AccountFormHint().Length == 0) StartCoroutine(Authenticate());
             }
             return true;
         }
