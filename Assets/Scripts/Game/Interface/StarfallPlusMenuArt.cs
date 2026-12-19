@@ -6,6 +6,8 @@ public sealed partial class StarfallPlusGame
 
     private void NavigateHub(HubPage page)
     {
+        // Practice pages wait until the child's teacher work is done; its questions are asked in Play.
+        if (HasAssignedWork && IsPracticePage(page)) page = HubPage.Home;
         hubPage = page; menuNavPending = false;
         if (page == HubPage.Home) homeChoice = 0;
         menuClearFocus = true;
@@ -31,21 +33,18 @@ public sealed partial class StarfallPlusGame
         }
     }
 
-    // Teacher work replaces Learn maths and Infinite with one Play button until the queue is empty.
+    // Teacher work replaces Learn maths with one Play button until the queue is empty.
     // Nothing on screen tells the child that the questions were set by an adult.
-    private int HomeChoiceCount => HasAssignedWork ? 3 : 4;
+    private static readonly string[] WorkHome = { "Play", "Collection", "Settings" }, UsualHome = InfiniteEnabled
+        ? new[] { "Learn maths", "Infinite", "Collection", "Settings" } : new[] { "Learn maths", "Collection", "Settings" };
+    private string[] HomeItems => HasAssignedWork ? WorkHome : UsualHome;
 
-    private void ChooseHomeAction()
+    private void OpenHomeItem(string item)
     {
         menuNavPending = false;
-        if (HasAssignedWork)
-        {
-            if (homeChoice == 0) StartAssignedPlay();
-            else NavigateHub(homeChoice == 1 ? HubPage.More : HubPage.Settings);
-            return;
-        }
-        if (homeChoice == 1) PlayExpedition(InfiniteExpedition);
-        else NavigateHub(homeChoice == 0 ? HubPage.Galaxy : homeChoice == 2 ? HubPage.More : HubPage.Settings);
+        if (item == "Play") StartAssignedPlay();
+        else if (item == "Infinite") PlayExpedition(InfiniteExpedition);
+        else NavigateHub(item == "Learn maths" ? HubPage.Galaxy : item == "Collection" ? HubPage.More : HubPage.Settings);
     }
 
     private void DrawRelayHome()
@@ -56,20 +55,13 @@ public sealed partial class StarfallPlusGame
         DrawMenuPilot(new Vector2(446, 413), -8, 2.6f);
         UiText(learningProfile.CadetName, new Rect(316, 562, 260, 40), 26, true, UiInk, TextAnchor.MiddleCenter);
         UiText("Level " + astronautLevel, new Rect(316, 606, 260, 30), 20, false, UiMuted, TextAnchor.MiddleCenter);
-        RefreshAssignedQueue();
-        if (HasAssignedWork)
+        string[] items = HomeItems;
+        homeChoice = Mathf.Min(homeChoice, items.Length - 1);
+        for (int i = 0; i < items.Length; i++)
         {
-            homeChoice = Mathf.Min(homeChoice, 2);
-            if (MenuButton("Play", new Rect(650, 295, 330, 82), Cyan, true, true)) StartAssignedPlay();
-            if (MenuButton("Collection", new Rect(650, 404, 330, 64), Cyan, true, menuNavPending && homeChoice == 1)) NavigateHub(HubPage.More);
-            if (MenuButton("Settings", new Rect(650, 484, 330, 64), Cyan, true, menuNavPending && homeChoice == 2)) NavigateHub(HubPage.Settings);
-            if (menuNavPending && homeChoice == 0) Fill(634, 327, 5, 18, UiBlue);
-            return;
+            Rect box = i == 0 ? new Rect(650, 295, 330, 82) : new Rect(650, 324 + i * 80, 330, 64);
+            if (MenuButton(items[i], box, Cyan, true, i == 0 || menuNavPending && homeChoice == i)) OpenHomeItem(items[i]);
         }
-        if (MenuButton("Learn maths", new Rect(650, 295, 330, 82), Cyan, true, true)) NavigateHub(HubPage.Galaxy);
-        if (MenuButton("Infinite", new Rect(650, 404, 330, 64), Cyan, true, menuNavPending && homeChoice == 1)) PlayExpedition(InfiniteExpedition);
-        if (MenuButton("Collection", new Rect(650, 484, 330, 64), Cyan, true, menuNavPending && homeChoice == 2)) NavigateHub(HubPage.More);
-        if (MenuButton("Settings", new Rect(650, 564, 330, 64), Cyan, true, menuNavPending && homeChoice == 3)) NavigateHub(HubPage.Settings);
         if (menuNavPending && homeChoice == 0) Fill(634, 327, 5, 18, UiBlue);
     }
 

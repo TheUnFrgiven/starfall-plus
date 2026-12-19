@@ -228,7 +228,8 @@ public sealed partial class StarfallPlusGame
             DrawMenuPilot(new Vector2(640, 326), 0, 1.5f);
             UiText(StarfallCurriculum.Names[expeditionLesson] + " · " + LessonNightCount + " nights protected",
                 new Rect(290, 426, 700, 70), 27, true, UiMuted, TextAnchor.MiddleCenter);
-            if (MenuButton("Back to lessons", new Rect(320, 554, 640, 76), Cyan, true, true)) OpenAcademyMenu(HubPage.Galaxy);
+            if (HasAssignedWork) { if (MenuButton("Keep playing", new Rect(320, 554, 640, 76), Cyan, true, true)) StartAssignedPlay(); }
+            else if (MenuButton("Back to lessons", new Rect(320, 554, 640, 76), Cyan, true, true)) OpenAcademyMenu(HubPage.Galaxy);
             return;
         }
         UiText(won ? "Your adventure keeps growing!" : "Let's try a new plan", new Rect(276, 154, 728, 78), 35, true, UiInk, TextAnchor.MiddleCenter);

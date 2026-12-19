@@ -9,6 +9,8 @@ public sealed partial class StarfallPlusGame
     private Vector2 guideMoveOrigin;
     private Action guideFinished;
 
+    private static string CollectorHelp => InfiniteEnabled ? " Collector brings in more supplies in Infinite." : "";
+
     private void InitializeGuide()
     {
         learningProfile.GuideStep = Mathf.Clamp(learningProfile.GuideStep, 0, 9);
@@ -77,7 +79,7 @@ public sealed partial class StarfallPlusGame
             case 2:
                 if (crystal > 0 || pilotJournal.Salvage > guideSalvageBaseline)
                     TutorialBot(3, "Now open Build & upgrade. Every tool shows its job, level and cost. You decide what to spend your Metal and Crystal on.",
-                        "Tower and Blaster shoot meteors. Repair heals the ship during a raid. Collector brings in more supplies in Infinite.");
+                        "Tower and Blaster shoot meteors. Repair heals the ship during a raid." + CollectorHelp);
                 break;
             case 3:
                 if (buildPanelOpen) TutorialBot(4, "Compare the cost with your counters. Start with a Tower if you do not have one. You can build more Towers as you earn supplies.",
@@ -114,7 +116,7 @@ public sealed partial class StarfallPlusGame
     {
         UpgradeCost(kind, out int metal, out int gems);
         OpenBot(new[] { UpgradeName(kind) + " costs " + metal + " Metal and " + gems + " Crystal. You have " + alloy + " Metal and " + crystal + " Crystal.",
-            "Solve a question for crystals. Defeated enemies drop metal that is pulled straight to you. Collector upgrades increase metal from each cache." });
+            "Solve a question for crystals. Defeated enemies drop metal that is pulled straight to you." + (InfiniteEnabled ? " Collector upgrades increase metal from each cache." : "") });
     }
 
     private void OpenContextHelp()
@@ -129,10 +131,10 @@ public sealed partial class StarfallPlusGame
                 OpenBot(collectionTab == 0 ? new[] { "These goals are progression tracks. Scroll to see them all. When a goal is ready, collect its credits. That same card then shows your next goal.", "For example: survive 1 night, collect the reward, then work toward 5 nights. Your progress and claimed rewards are saved." }
                     : new[] { "Scroll to see all eight colors. Earn color credits from goals and daily practice. Unlock a color once, then wear it whenever you like. Your astronaut, tools and lights will match." });
             else if (hubPage == HubPage.More) OpenBot(new[] { "Collection holds Unlockables, Statistics and Tools. Unlockables has your goals and colors. Statistics tracks your adventure and maths. Tools explains what each upgrade does." });
-            else if (hubPage == HubPage.Armory) OpenBot(new[] { "Tower and Blaster shoot meteors. Repair heals during a raid. Collector brings in more supplies in Infinite.", "Choose upgrades from Build & upgrade on your ship. This page explains their jobs." });
+            else if (hubPage == HubPage.Armory) OpenBot(new[] { "Tower and Blaster shoot meteors. Repair heals during a raid." + CollectorHelp, "Choose upgrades from Build & upgrade on your ship. This page explains their jobs." });
             else if (hubPage == HubPage.Progress) OpenBot(new[] { "Statistics shows your adventure, learning and activity. The tabs let you see what you have achieved and which maths to revisit." });
             else if (hubPage == HubPage.Settings) OpenBot(new[] { "Choose your name, sound, answer style and calmer motion here. Calmer motion also keeps me still so I am easier to tap." });
-            else OpenBot(new[] { "Learn maths has short missions and practice. Infinite is for longer adventures. Collection holds Unlockables, Statistics and Tools.", "I am Bot. I float nearby on every screen. Tap me when you need an explanation; I pause when you point at me." });
+            else OpenBot(new[] { (HasAssignedWork ? "Play starts your next mission. " : "Learn maths has short missions and practice. ") + (InfiniteEnabled ? "Infinite is for longer adventures. " : "") + "Collection holds Unlockables, Statistics and Tools.", "I am Bot. I float nearby on every screen. Tap me when you need an explanation; I pause when you point at me." });
             return;
         }
         if (phase == Phase.Quiz)

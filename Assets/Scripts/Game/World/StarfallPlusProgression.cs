@@ -24,6 +24,9 @@ public sealed partial class StarfallPlusGame
     private int CrowdLimit => Mathf.Min(900, 280 + night * 40);
     private int SalvageAmount(SalvageNode node) => node.Amount + UpgradeLevel(Upgrade.SalvageRig) + night / 3;
     private const int InfiniteExpedition = -1;
+    // Infinite is switched off for now: no menu or key leads to it. Its code, saves and unlocks stay,
+    // so setting this to true brings it back.
+    private static bool InfiniteEnabled => false;
     private const int LessonNightCount = 3;
     private int expeditionLesson = InfiniteExpedition;
     private bool IsLessonExpedition => expeditionLesson != InfiniteExpedition;
@@ -35,7 +38,6 @@ public sealed partial class StarfallPlusGame
     private void PlayExpedition(int lesson)
     {
         FinishPlaySession();
-        assignedPlay = false;
         bool restartingCompletedLesson = IsLessonExpedition && lesson == expeditionLesson && phase == Phase.Victory;
         if (lesson != expeditionLesson || restartingCompletedLesson)
         {

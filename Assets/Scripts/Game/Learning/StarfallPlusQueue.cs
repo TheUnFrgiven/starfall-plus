@@ -3,8 +3,9 @@ using UnityEngine;
 
 // Work that teachers or a parent set for this learner: question sets, topic work and quiet focus,
 // in one queue ordered by the server. While anything waits, the home menu offers Play instead of
-// Learn maths and Infinite. Play runs the adventure and its questions come from the front of the
-// queue; when the queue is empty the usual menu returns. The child is never told the questions are
+// Learn maths, and every question inside the game comes from the front of the queue, however the
+// child got into the game. Play runs a maths mission. Practice pages stay closed until the queue is
+// empty; then the usual menu returns. The child is never told the questions are
 // homework: no teacher names, counts or completion messages are shown in the game.
 // Order and counting live in StarfallQueueState (Logic); this file connects it to the game.
 public sealed partial class StarfallPlusGame
@@ -12,11 +13,11 @@ public sealed partial class StarfallPlusGame
     private const float QueueRefreshSeconds = 60f;
     private readonly StarfallQueueState queueState = new StarfallQueueState();
     private float queueCheckedAt = -QueueRefreshSeconds;
-    private bool loadingQueue, assignedPlay;
+    private bool loadingQueue;
 
     private bool HasAssignedWork => SignedIn && accountLearner.Length > 0 && !queueState.IsEmpty;
     private StarfallQueueItem QueueFront => queueState.Front;
-    private bool PlayingAssignedWork => assignedPlay && !menuOpen && QueueFront != null;
+    private bool PlayingAssignedWork => HasAssignedWork && !menuOpen && !studySession;
     private int QueueQuestionsLeft => queueState.QuestionsLeft;
 
     private void RefreshAssignedQueue(bool force = false)
@@ -45,20 +46,25 @@ public sealed partial class StarfallPlusGame
     private void ApplyAssignedQueue(StarfallQueueItem[] items)
     {
         queueState.Apply(items);
-        if (queueState.IsEmpty) assignedPlay = false;
+        // Work that arrives while the child browses practice pages brings them back to Play. A practice
+        // round or activity already under way may finish first.
+        if (HasAssignedWork && menuOpen && !studySession && currentActivity == null && IsPracticePage(hubPage)) NavigateHub(HubPage.Home);
     }
 
     private void ClearAssignedQueue()
     {
         queueState.Clear();
-        assignedPlay = false;
         queueCheckedAt = -QueueRefreshSeconds;
     }
 
+    private static bool IsPracticePage(HubPage page) => page == HubPage.Galaxy || page == HubPage.Lesson ||
+        page == HubPage.Difficulty || page == HubPage.ClassActivities;
+
+    // Continues the mission under way, or starts one on the topic of the next question.
     private void StartAssignedPlay()
     {
-        PlayExpedition(InfiniteExpedition);
-        assignedPlay = true;
+        if (IsLessonExpedition && phase != Phase.Victory) ResumeExpedition();
+        else PlayExpedition(queueState.PlayTopic);
         RefreshAssignedQueue(true);
     }
 
@@ -108,8 +114,6 @@ public sealed partial class StarfallPlusGame
     // When an item finishes, the adventure simply carries on; the child is not told work has ended.
     private void AdvanceQueue(string itemId)
     {
-        if (!queueState.Advance(itemId)) return;
-        if (queueState.IsEmpty) assignedPlay = false;
-        RefreshAssignedQueue(true);
+        if (queueState.Advance(itemId)) RefreshAssignedQueue(true);
     }
 }

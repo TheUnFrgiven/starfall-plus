@@ -213,7 +213,7 @@ public sealed partial class StarfallPlusGame
         if (!CanPersistProgress || !SignedIn || string.IsNullOrEmpty(accountLearner)) return;
         string mode = studySession ? "topic" :
             menuOpen && hubPage == HubPage.ClassActivities && currentActivity != null && !activityComplete ? "activity" :
-            !menuOpen && phase != Phase.Victory && phase != Phase.Defeat ? (IsLessonExpedition ? "topic" : "expedition") : "";
+            !menuOpen && phase != Phase.Victory && phase != Phase.Defeat ? (IsLessonExpedition && !PlayingAssignedWork ? "topic" : "expedition") : "";
         if (mode != playSessionMode) FinishPlaySession();
         if (mode.Length == 0 || !Application.isFocused || pauseOpen) return;
         if (playSessionId.Length == 0)

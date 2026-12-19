@@ -95,6 +95,19 @@ public sealed class StarfallQueueStateTests
     }
 
     [Test]
+    public void PlayUsesTheTopicOfTheNextQuestion()
+    {
+        var state = new StarfallQueueState();
+        Assert.AreEqual(0, state.PlayTopic);
+        state.Apply(new[] { Set("s"), Focus("f", 2) });
+        Assert.AreEqual(1, state.PlayTopic, "9 - 4 is subtraction.");
+        state.Advance("s");
+        Assert.AreEqual(3, state.PlayTopic, "3 x 4 is multiplication.");
+        state.Advance("s"); state.Advance("s");
+        Assert.AreEqual(1, state.PlayTopic, "The focus item's own topic.");
+    }
+
+    [Test]
     public void ClearForgetsEverything()
     {
         var state = new StarfallQueueState();

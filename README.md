@@ -20,7 +20,7 @@ A child-friendly pixel-art maths game: explore a spaceship as an astronaut, coll
 
 Move the astronaut, collect supplies by day, and defend the ship from meteor swarms at night. Health carries across raids, with up to 10 restored at dawn. The active tools are Tower, Blaster and Repair, plus Collector in Infinite. Shield and Drones are stored in the source and legacy saves for future use.
 
-The floating Bot provides a staged tutorial and contextual help. The home menu offers Learn maths, Infinite, Collection and Settings. Collection contains progressive claimable Unlockables, colors, Statistics and Tools.
+The floating Bot provides a staged tutorial and contextual help. The home menu offers Learn maths, Collection and Settings (Infinite is switched off for now). Collection contains progressive claimable Unlockables, colors, Statistics and Tools.
 
 Fourteen maths topics include Make ten, Make twenty, Make zero, doubles, near doubles, skip counting and missing numbers. Players choose Easy, Medium or Challenge. Worked examples animate the model, then ask a new similar question; a demonstration cannot purchase an upgrade. Learning evidence distinguishes independent answers, help, first-check accuracy, response time and spaced recall.
 

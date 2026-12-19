@@ -1,8 +1,10 @@
 # Starfall+ project status
 
-Updated 10 December 2026. The group account migration section below is current; older rollout notes on this page and dated reports in `history/` describe their own checkpoints.
+Updated 19 December 2026. The group account migration section below is current; older rollout notes on this page and dated reports in `history/` describe their own checkpoints.
 
 ## Group account migration
+
+On 19 December 2026 teacher work was routed into every in-game question, whichever way the child enters the game, and Infinite was switched off (`InfiniteEnabled`); see `DECISIONS.md`. No migration or portal change was needed. Checked locally: Unity tests 27/27, backend tests 16/16, the learning check with the new routing cases, the baseline, Android, desktop-auth and Collection checks, and a Windows build. The changed screens were viewed on desktop in a save-free preview with sample work. The economy and swarm checks still fail on "Legacy equipment should keep its saved ranks and charge", as they do without this change. Still open: a run with real hosted teacher and student accounts, phones, a new Android APK, and giving the new build to students, who only get the fix with it.
 
 On 10 December 2026 commit `9ed0aae` reached `main` and `eren`: game version 0.2.0 with the server version check, a learner queue without adult names, and the Logic/Game code layout from `CODE_STRUCTURE.md`. Migrations `20261210100000_student_queue_without_names.sql` and `20261210110000_game_support.sql` were applied first; the live `game_support` call answered HTTP 200 with `min_version` 0.1.1 without signing in, and the GitHub portal checks passed, including the new code structure check. Checked locally: backend tests 16/16, Unity EditMode tests 26/26, the baseline, learning, Android, desktop-auth and collection checks, and a Windows build. The economy and swarm-learning checks fail with "Legacy equipment should keep its saved ranks and charge" from commit `1a736fb` (map and gameplay revision) onwards; they pass on the commit before it. The 0.2.0 game build has not been given to players yet.
 

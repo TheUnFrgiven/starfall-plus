@@ -100,11 +100,17 @@ internal static class StarfallPlusLearningUpgradeChecks
                 var topicWork = new StarfallQueueItem { kind = "topic", id = "topic-check", topic = 3, difficulty = 1, remaining = 2 };
                 Require(set.IsValid && topicWork.IsValid && !new StarfallQueueItem { kind = "topic", id = "x", topic = 14, remaining = 1 }.IsValid &&
                     !new StarfallQueueItem { kind = "focus", id = "y", topic = 1, intensity = 0, remaining = 1 }.IsValid, "Queue item validation changed.");
-                Require((int)p.Call("get_HomeChoiceCount") == 4, "Home menu without teacher work changed.");
+                string Home() => string.Join(",", (string[])p.Call("get_HomeItems"));
+                const string usualHome = "Learn maths,Collection,Settings";
+                Require(Home() == usualHome, "Home menu without teacher work changed, or Infinite is still offered.");
+                // Leaving the menu with no mission under way must not open Infinite.
+                p.Set("menuOpen", true); p.Call("ContinueAdventure");
+                Require((bool)p.Get("menuOpen") && p.Get("hubPage").ToString() == "Galaxy", "Leaving the menu opened Infinite.");
+                // The child starts an ordinary mission first; work that arrives later must still reach the game.
+                p.Call("PlayExpedition", 0);
                 p.Call("ApplyAssignedQueue", (object)new[] { set, topicWork });
-                Require((bool)p.Call("get_HasAssignedWork") && (int)p.Call("get_HomeChoiceCount") == 3 && (int)p.Call("get_QueueQuestionsLeft") == 4,
+                Require((bool)p.Call("get_HasAssignedWork") && Home() == "Play,Collection,Settings" && (int)p.Call("get_QueueQuestionsLeft") == 4,
                     "Teacher work did not switch the home menu to Play.");
-                p.Set("assignedPlay", true); p.Set("menuOpen", false);
                 for (int stage = 0; stage < 2; stage++)
                 {
                     object q = p.Call("NextLearningQuestion"); Type type = q.GetType();
@@ -129,7 +135,7 @@ internal static class StarfallPlusLearningUpgradeChecks
                     p.Set("question", q); p.Set("questionAttempts", 0);
                     p.Call("RecordAttempt", 1, true, "answer", "keypad");
                 }
-                Require(!(bool)p.Call("get_HasAssignedWork") && !(bool)p.Get("assignedPlay") && (int)p.Call("get_HomeChoiceCount") == 4,
+                Require(!(bool)p.Call("get_HasAssignedWork") && Home() == usualHome,
                     "The usual menu did not return after the teacher's questions.");
                 // A server copy fetched before the last answers uploaded cannot bring finished work back.
                 p.Call("ApplyAssignedQueue", (object)new[] { topicWork });
@@ -140,6 +146,32 @@ internal static class StarfallPlusLearningUpgradeChecks
                 p.Call("ApplyAssignedQueue", (object)new[] { new StarfallQueueItem { kind = "topic", id = "new-work", topic = 0, remaining = 1 } });
                 p.Call("ClearAssignedQueue");
                 Require(!(bool)p.Call("get_HasAssignedWork"), "Signing out kept the teacher's queue.");
+
+                // Work that arrives on a practice page goes to Play, which runs a mission on the work's topic.
+                Type page = typeof(StarfallPlusGame).GetNestedType("HubPage", System.Reflection.BindingFlags.NonPublic);
+                var more = new StarfallQueueItem { kind = "topic", id = "more-work", topic = 4, difficulty = 2, remaining = 2 };
+                foreach (string name in new[] { "Galaxy", "Lesson", "Difficulty", "ClassActivities" })
+                {
+                    p.Call("ClearAssignedQueue"); p.Set("menuOpen", true); p.Call("NavigateHub", Enum.Parse(page, name));
+                    Require(p.Get("hubPage").ToString() == name, "Practice pages must open when no work waits.");
+                    p.Call("ApplyAssignedQueue", (object)new[] { more });
+                    Require(p.Get("hubPage").ToString() == "Home", name + " stayed open while work waits.");
+                    p.Call("NavigateHub", Enum.Parse(page, name));
+                    Require(p.Get("hubPage").ToString() == "Home", name + " can be opened while work waits.");
+                }
+                p.Enum("phase", "Victory"); p.Call("OpenHomeItem", "Play");
+                Require(p.Number("expeditionLesson") == 4 && p.Phase == "Day" && !(bool)p.Get("menuOpen"), "Play must start a mission on the work's topic, not Infinite.");
+                // Both ways of asking a question in the game use the teacher's work.
+                p.Set("night", 2); p.Call("StartResourceQuestion");
+                object asked = p.Get("question"); Type askedType = asked.GetType();
+                Require(p.Phase == "Quiz" && (string)askedType.GetField("QueueItem").GetValue(asked) == "more-work" && (int)askedType.GetField("Difficulty").GetValue(asked) == 2,
+                    "A crystal question did not come from the teacher's work.");
+                p.Call("SubmitLearningValue", (int)askedType.GetField("Answer").GetValue(asked));
+                Require((int)p.Call("get_QueueQuestionsLeft") == 1 && p.Phase == "Day", "A crystal question was not counted for the teacher's work.");
+                p.Set("menuOpen", true); p.Call("ContinueAdventure");
+                Require(p.Number("night") == 2 && !(bool)p.Get("menuOpen"), "Returning from the menu must continue the mission under way.");
+                p.Set("alloy", 9); p.Set("crystal", 5); p.StartUpgrade("IonTurret");
+                Require((string)askedType.GetField("QueueItem").GetValue(p.Get("question")) == "more-work", "An upgrade question did not come from the teacher's work.");
             }
             Debug.Log("STARFALL LEARNING UPGRADE CHECKS PASSED: 21,000 generated questions, target bonds, choices, save expansion, demonstrate-then-retry purchase guard, quiet focus mixing and the teacher work queue.");
             if (Application.isBatchMode) EditorApplication.Exit(0);

@@ -47,6 +47,7 @@ public sealed partial class StarfallPlusGame
         if (SignedIn && !signingOut && !refreshingSession && accountRefresh.Length > 0 && Time.unscaledTime >= retryRefreshAt &&
             Time.unscaledTime >= accountExpires - 60) StartCoroutine(RefreshGameSession());
         if (signingOut || gameOutdated) return;
+        RefreshAssignedQueue();
         if (SignedIn && pendingSnapshot != null && !sendingSnapshot) StartCoroutine(SendGameSnapshot());
         if (SignedIn && accountLearner.Length > 0 && cloudAttempts.Count > 0 && !sendingAttempt) StartCoroutine(SendAttempt());
     }

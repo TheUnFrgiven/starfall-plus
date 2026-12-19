@@ -49,6 +49,15 @@ public sealed partial class StarfallPlusGame
         SavePilotJournal();
     }
 
+    // Leaving the menu goes back into the game. With no mission under way and Infinite switched off,
+    // it opens the topics instead.
+    private void ContinueAdventure()
+    {
+        if (HasAssignedWork) StartAssignedPlay();
+        else if (IsLessonExpedition || InfiniteEnabled) ResumeExpedition();
+        else NavigateHub(HubPage.Galaxy);
+    }
+
     private bool UpdateAcademyNavigation()
     {
         if (menuOpen && hubPage == HubPage.Account)
@@ -79,25 +88,25 @@ public sealed partial class StarfallPlusGame
         if (Input.GetKeyDown(KeyCode.M) && !raidBriefOpen)
         {
             if (studySession) EndStudySession(false);
-            else { if (menuOpen && phase != Phase.Quiz) ResumeExpedition(); else OpenAcademyMenu(HubPage.Home); }
+            else { if (menuOpen && phase != Phase.Quiz) ContinueAdventure(); else OpenAcademyMenu(HubPage.Home); }
             return true;
         }
         if (phase == Phase.Quiz && studySession && Input.GetKeyDown(KeyCode.Escape))
         { EndStudySession(false); return true; }
         if (!menuOpen || phase == Phase.Quiz) return false;
-        if (Input.GetKeyDown(KeyCode.Escape)) { if (hubPage == HubPage.Home) { if (HasAssignedWork) StartAssignedPlay(); else ResumeExpedition(); } else NavigateHub(MenuParent); return true; }
+        if (Input.GetKeyDown(KeyCode.Escape)) { if (hubPage == HubPage.Home) ContinueAdventure(); else NavigateHub(MenuParent); return true; }
         if (hubPage == HubPage.Home || hubPage == HubPage.More)
         {
             int direction = Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S) ? 1 : Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W) ? -1 : 0;
             if (direction != 0)
             {
-                if (hubPage == HubPage.Home) homeChoice = (homeChoice + direction + HomeChoiceCount) % HomeChoiceCount;
+                if (hubPage == HubPage.Home) homeChoice = (homeChoice + direction + HomeItems.Length) % HomeItems.Length;
                 else moreChoice = (moreChoice + direction + 3) % 3;
                 menuNavPending = true;
             }
             if (Input.GetKeyDown(KeyCode.Return))
             {
-                if (hubPage == HubPage.Home) ChooseHomeAction();
+                if (hubPage == HubPage.Home) OpenHomeItem(HomeItems[Mathf.Min(homeChoice, HomeItems.Length - 1)]);
                 else NavigateHub(moreChoice == 0 ? HubPage.Achievements : moreChoice == 1 ? HubPage.Progress : HubPage.Armory);
             }
             return true;
@@ -132,7 +141,7 @@ public sealed partial class StarfallPlusGame
         {
             UpdateCollectionNavigation();
         }
-        if (hubPage == HubPage.Results && Input.GetKeyDown(KeyCode.Return)) { ResumeExpedition(); return true; }
+        if (hubPage == HubPage.Results && Input.GetKeyDown(KeyCode.Return)) { ContinueAdventure(); return true; }
         return true;
     }
 
@@ -217,9 +226,11 @@ public sealed partial class StarfallPlusGame
     private void DrawDefenderGuide()
     {
         HubHeading("Tools", "What each tool does.");
-        for (int i = 0; i < AvailableUpgrades.Length; i++)
+        // Collector belongs to Infinite, so it is not explained while Infinite is switched off.
+        Upgrade[] tools = InfiniteEnabled ? AvailableUpgrades : LessonUpgrades;
+        for (int i = 0; i < tools.Length; i++)
         {
-            Upgrade kind = AvailableUpgrades[i]; Rect card = new Rect(334 + i % 3 * 292, 240 + i / 3 * 228, 282, 210);
+            Upgrade kind = tools[i]; Rect card = new Rect(334 + i % 3 * 292, 240 + i / 3 * 228, 282, 210);
             UiCard(card, UpgradeColor(kind)); DrawMenuEquipmentArt(kind, new Vector2(card.x + 49, card.y + 48), 60);
             UiText(FriendlyUpgrade(kind), new Rect(card.x + 94, card.y + 14, 172, 68), 24, true);
             UiText(FriendlyBenefit(kind), new Rect(card.x + 18, card.y + 99, 246, 96), 20, false, UiMuted);
@@ -308,7 +319,7 @@ public sealed partial class StarfallPlusGame
         UiText(studySupported + " learned together", new Rect(364, 420, 570, 45), 27, true);
         UiText("Today: " + Mathf.Min(5, learningProfile.DailySolved) + " of 5 puzzles · " + MenuCount(learningProfile.Stars, "learning star"), new Rect(364, 506, 806, 65), 24, false, UiMuted);
         if (MenuButton("Try more puzzles", new Rect(334, 650, 415, 76), Cyan)) NavigateHub(HubPage.Difficulty);
-        if (MenuButton("Back to space", new Rect(767, 650, 433, 76), Gold, true, true)) ResumeExpedition();
+        if (MenuButton("Back to space", new Rect(767, 650, 433, 76), Gold, true, true)) ContinueAdventure();
         UiText("Learning with help counts too. Keep going at your own pace.", new Rect(334, 740, 866, 38), 20, false, UiMuted);
     }
 

@@ -18,6 +18,8 @@ public sealed class StarfallQueueState
     public bool IsEmpty => Items.Length == 0;
     public int FrontLeft => Front == null ? 0 : Math.Max(0, Front.remaining - LocalDone);
     public int FrontStage => Front == null ? 0 : Front.stage + LocalDone;
+    // The maths mission that suits the front item: its topic, or the topic of a set's next question.
+    public int PlayTopic => Front == null ? 0 : Front.kind == "set" ? Front.questions[Math.Min(FrontStage, Front.questions.Length - 1)].Topic : Front.topic;
 
     public int QuestionsLeft
     {
