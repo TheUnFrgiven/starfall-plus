@@ -9,8 +9,8 @@ public sealed partial class StarfallPlusGame
         new[] { new Vector2(1180, 230), new Vector2(1180, 540), new Vector2(1180, 70), new Vector2(940, 70), new Vector2(550, 70), new Vector2(940, 70), new Vector2(1180, 70) },
         new[] { new Vector2(1130, 51), new Vector2(1212, 51), new Vector2(1084, 51) },
         new[] { new Vector2(1225, 230), new Vector2(1225, 555), new Vector2(1225, 700) },
-        new[] { new Vector2(82, 250), new Vector2(94, 256), new Vector2(82, 262), new Vector2(70, 256) },
-        new[] { new Vector2(82, 250), new Vector2(94, 256), new Vector2(82, 262), new Vector2(70, 256) }
+        new[] { new Vector2(48, 250), new Vector2(56, 256), new Vector2(48, 262), new Vector2(48, 256) },
+        new[] { new Vector2(48, 250), new Vector2(56, 256), new Vector2(48, 262), new Vector2(48, 256) }
     };
     private Rect FloatingBotHit => new Rect(floatingBot.x - 44, floatingBot.y - 45, 88, 100);
 
@@ -62,7 +62,9 @@ public sealed partial class StarfallPlusGame
         DrawBotPortrait(new Rect(floatingBot.x - 42, floatingBot.y - 44, 84, 87));
         if (hover)
         {
-            Rect bubble = new Rect(Mathf.Clamp(floatingBot.x - 155, 12, 1100), Mathf.Clamp(floatingBot.y - 69, 8, 728), 148, 36);
+            // Keep the help label low and against the left edge so it cannot sit over
+            // the top HUD notices while the bot is in its gameplay position.
+            Rect bubble = new Rect(4, Mathf.Clamp(floatingBot.y + 48, 8, 728), 136, 36);
             PixelSurface(bubble, UiPaper, 4);
             UiText("Tap Bot for help", bubble, 17, true, UiBlue, TextAnchor.MiddleCenter);
         }
