@@ -63,8 +63,8 @@ public sealed partial class StarfallPlusGame
             case 0:
                 TutorialBot(1, "Hi! I'm Bot, your floating guide. Tap me whenever you need help with your ship, tools or maths. You stay in control of the astronaut.",
                     Application.isMobilePlatform ? (pilotJournal.ManualAim
-                        ? "Use the left stick to move and the right stick to aim and fire. Try moving a little now."
-                        : "Use the left stick to move. Your Blaster auto-fires; the right stick can aim and fire too.")
+                        ? "Use the left stick to move and the right stick to aim and fire. Shots get a little aim assist near an enemy. Try moving a little now."
+                        : "Use the left stick to move. Your Blaster automatically aims at the nearest enemy and fires.")
                         : pilotJournal.ManualAim ? "Use WASD to walk. Aim with your mouse and hold left click to fire. Try moving and aiming now."
                         : "Use WASD to walk. Your Blaster aims and shoots by itself. Try walking a little now."); break;
             case 1:
@@ -95,8 +95,8 @@ public sealed partial class StarfallPlusGame
                         "Health carries over between raids. The ship recovers up to 10 Health at dawn.");
                 break;
             case 6:
-                if (raidBriefOpen) TutorialBot(7, "Each night brings more meteors. This guide compares your tools with the next shower. Upgrading before it gets too hard is your choice.",
-                    "Day has no time limit. Check your resources, improve a tool if you can, then choose Start the shower when you are ready.");
+                if (raidBriefOpen) TutorialBot(7, "Each wave brings more meteors. This guide compares your tools with the next shower. Upgrading before it gets too hard is your choice.",
+                    "Preparation has no time limit. Check your resources, improve a tool if you can, then choose Start the wave when you are ready.");
                 break;
             case 7:
                 if (phase == Phase.Night) TutorialBot(8, "Here they come! Move with the stick. Your Blaster and Towers shoot automatically. Boost helps you move quickly.",
@@ -105,7 +105,7 @@ public sealed partial class StarfallPlusGame
             case 8:
                 if (phase == Phase.Dawn || night > guideStartNight)
                     TutorialBot(9, "You made it! Enemy metal caches are pulled to you, and solved questions make crystals. Your ship recovers up to 10 Health at dawn.",
-                        "Use your supplies to build or upgrade before the next night.",
+                        "Use your supplies to build or upgrade before the next wave.",
                         "You can practise in Learn maths, see your progress and earn colors. My tutorial is finished. Tap the floating Bot any time you need me.");
                 break;
         }
@@ -128,7 +128,7 @@ public sealed partial class StarfallPlusGame
             else if (hubPage == HubPage.Difficulty) OpenBot(new[] { "Choose Easy, Medium or Challenge. The examples show the kinds of numbers you will see. You can change your choice any time, and there is no timer." });
             else if (hubPage == HubPage.Galaxy) OpenBot(new[] { "Scroll to choose any of the fourteen maths topics. Make ten finds a missing part that makes exactly ten. Make zero takes a whole amount away from itself.", "Look at the short example, then choose a difficulty before you start." });
             else if (hubPage == HubPage.Achievements)
-                OpenBot(collectionTab == 0 ? new[] { "These goals are progression tracks. Scroll to see them all. When a goal is ready, collect its credits. That same card then shows your next goal.", "For example: survive 1 night, collect the reward, then work toward 5 nights. Your progress and claimed rewards are saved." }
+                OpenBot(collectionTab == 0 ? new[] { "These goals are progression tracks. Scroll to see them all. When a goal is ready, collect its credits. That same card then shows your next goal.", "For example: survive 1 wave, collect the reward, then work toward 5 waves. Your progress and claimed rewards are saved." }
                     : new[] { "Scroll to see all eight colors. Earn color credits from goals and daily practice. Unlock a color once, then wear it whenever you like. Your astronaut, tools and lights will match." });
             else if (hubPage == HubPage.More) OpenBot(new[] { "Collection holds Unlockables, Statistics and Tools. Unlockables has your goals and colors. Statistics tracks your adventure and maths. Tools explains what each upgrade does." });
             else if (hubPage == HubPage.Armory) OpenBot(new[] { "Tower and Blaster shoot meteors. Repair heals during a raid." + CollectorHelp, "Choose upgrades from Build & upgrade on your ship. This page explains their jobs." });
@@ -145,14 +145,14 @@ public sealed partial class StarfallPlusGame
         if (buildPanelOpen) { OpenResourceHelp(selectedUpgrade); return; }
         if (phase == Phase.UpgradeReveal) { OpenBot(new[] { UpgradeName(selectedUpgrade) + " has been upgraded. The new power is shown here. Choose Back to my spaceship to continue." }); return; }
         if (raidBriefOpen || phase == Phase.Warning)
-        { OpenBot(new[] { "More meteors need stronger tools. Use the preparation guide to decide whether to upgrade before the next night. Your ship starts the raid with its current Health." }); return; }
+        { OpenBot(new[] { "More meteors need stronger tools. Use the preparation guide to decide whether to upgrade before the next wave. Your ship starts the raid with its current Health." }); return; }
         if (phase == Phase.Night)
         { OpenBot(new[] { "Move with the stick. Your weapons fire automatically. Tap Boost to move quickly and Blast when it reaches 100%.",
             "Meteors that reach the ship damage its Health. Repair heals the ship during the raid." }); return; }
         if (phase == Phase.Dawn)
-        { OpenBot(new[] { "Collect these supplies once to start the next day. Health gains only 10. Tools, resources and learning continue into the next round." }); return; }
+        { OpenBot(new[] { "Collect these supplies once to start the next wave. Health gains only 10. Tools, resources and learning continue into the next round." }); return; }
         if (phase == Phase.Defeat)
-        { OpenBot(new[] { "You can prepare and try this night again. Your tools and completed maths are kept. The retry starts with the Health you had before this shower, not a free full heal.",
+        { OpenBot(new[] { "You can prepare and try this wave again. Your tools and completed maths are kept. The retry starts with the Health you had before this shower, not a free full heal.",
             "Build a Tower or upgrade your Blaster to stop more meteors. Repair helps heal the ship during the raid." }); return; }
         OpenBot(new[] { IsLessonExpedition ? "Your daily supplies arrive automatically. Tap a building's sign or Build & upgrade to use them."
                 : "Walk over Metal and Crystal to collect them. Tap a building's sign or Build & upgrade to inspect tools.",
@@ -169,7 +169,7 @@ public sealed partial class StarfallPlusGame
     private void DrawGuideTaskHint()
     {
         if (!FieldControlsAvailable || learningProfile.GuideVersion >= 1) return;
-        string[] tasks = { "Meet Bot", "Try moving", "Collect a resource", "Open Build & upgrade", "Choose an upgrade", "Finish the puzzle", "Prepare for night", "Start the shower", "Protect the ship", "Tutorial complete" };
+        string[] tasks = { "Meet Bot", "Try moving", "Collect a resource", "Open Build & upgrade", "Choose an upgrade", "Finish the puzzle", "Prepare for wave", "Start the wave", "Protect the ship", "Tutorial complete" };
         UiCard(new Rect(24, 112, 280, 65), Cyan);
         UiText(tasks[Mathf.Clamp(learningProfile.GuideStep, 0, 9)], new Rect(40, 121, 248, 47), 22, true);
     }

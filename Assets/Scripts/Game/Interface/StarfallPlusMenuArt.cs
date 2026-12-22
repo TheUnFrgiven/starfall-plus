@@ -54,7 +54,6 @@ public sealed partial class StarfallPlusGame
         DrawHomeArtwork();
         DrawMenuPilot(new Vector2(446, 413), -8, 2.6f);
         UiText(learningProfile.CadetName, new Rect(316, 562, 260, 40), 26, true, UiInk, TextAnchor.MiddleCenter);
-        UiText("Level " + astronautLevel, new Rect(316, 606, 260, 30), 20, false, UiMuted, TextAnchor.MiddleCenter);
         string[] items = HomeItems;
         homeChoice = Mathf.Min(homeChoice, items.Length - 1);
         for (int i = 0; i < items.Length; i++)

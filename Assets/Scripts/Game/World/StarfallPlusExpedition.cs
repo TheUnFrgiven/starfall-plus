@@ -245,8 +245,7 @@ public sealed partial class StarfallPlusGame
         if (profileTab == 2) { DrawCloudComparison(); return; }
         UiCard(new Rect(334, 320, 282, 390), Cyan); DrawMenuPilot(new Vector2(475, 473), 0, 2.1f);
         UiText(learningProfile.CadetName, new Rect(354, 594, 242, 45), 28, true, UiInk, TextAnchor.MiddleCenter);
-        UiText("Pilot level " + astronautLevel, new Rect(354, 646, 242, 40), 23, false, UiBlue, TextAnchor.MiddleCenter);
-        string[] labels = { "Nights protected", "Meteors stopped", "Tools upgraded", "Blast bursts", "Maths points", "Maths solved" };
+        string[] labels = { "Waves protected", "Meteors stopped", "Tools upgraded", "Blast bursts", "Maths points", "Maths solved" };
         int[] values = { pilotJournal.HighestNight, lifetimeKills, InstalledRanks, pilotJournal.Pulses, learningProfile.LearningXp, TotalLearning(true) + TotalLearning(false) };
         for (int i = 0; i < 6; i++)
         {
@@ -266,7 +265,7 @@ public sealed partial class StarfallPlusGame
             StarfallActivityDay day = pilotJournal.Days.Find(d => d.Date == key);
             Rect row = new Rect(334, 375 + i * 51, 866, 44); UiRound(row, i % 2 == 0 ? Hex("e4edfa") : UiPaper, 8);
             UiText(date.ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture), new Rect(352, row.y, 132, row.height), 21, true);
-            UiText(day == null ? "A new day to discover" : day.Solved + " puzzles · " + day.Builds + " upgrades · " + day.Kills + " meteors · " + day.Victories + " nights", new Rect(504, row.y, 676, row.height), 20, false, UiMuted);
+            UiText(day == null ? "A new day to discover" : day.Solved + " puzzles · " + day.Builds + " upgrades · " + day.Kills + " meteors · " + day.Victories + " waves", new Rect(504, row.y, 676, row.height), 20, false, UiMuted);
         }
         UiText("Little steps add up. Keep exploring at your own pace.", new Rect(334, 741, 866, 35), 21, false, UiMuted);
     }

@@ -9,25 +9,23 @@ public sealed partial class StarfallPlusGame
     private int rifleLevels, droneLevels, regenerationLevels;
     private int turretUpgrades, totalCalibrationAlloy; // Keep the historical rebate total in v1 saves.
     private int turretMastery, shieldMastery, salvageMastery, lastMilestoneNight;
-    private float droneTimer, regenerationCharge, ascensionFlash;
+    private float droneTimer, regenerationCharge;
     private int ExperienceNeeded => 35 + astronautLevel * 20;
     private int RifleDamage => 1 + rifleLevels + (astronautLevel - 1) / 3;
-    private int RifleStreams => Mathf.Min(7, 1 + rifleLevels / 3 + (astronautLevel - 1) / 8);
+    private int RifleStreams => Mathf.Min(5, 1 + rifleLevels);
     private int TurretDamage => 2 + turretMastery * 2 + (astronautLevel - 1) / 4;
     // New ranks rotate through the four Towers. Legacy shared ranks remain baked into old saves.
     private int TowerRank(int index) => turretMastery + turretUpgrades / turretPads.Count + (index < turretUpgrades % turretPads.Count ? 1 : 0);
     private int TowerDamage(int index) => TurretDamage + 2 * (TowerRank(index) - turretMastery);
     private float TowerFireInterval(int index) => Mathf.Max(.09f, .32f / (1 + TowerRank(index) * .1f));
     private int AscensionPower => astronautLevel + rifleLevels + (DronesEnabled ? droneLevels : 0) + regenerationLevels;
-    private string AscensionTitle => AscensionPower < 8 ? "BEGINNER" : AscensionPower < 18 ? "EXPLORER"
-        : AscensionPower < 35 ? "DEFENDER" : AscensionPower < 60 ? "HERO" : "SPACE HERO";
     private int CrowdLimit => Mathf.Min(900, 280 + night * 40);
     private int SalvageAmount(SalvageNode node) => node.Amount + UpgradeLevel(Upgrade.SalvageRig) + night / 3;
     private const int InfiniteExpedition = -1;
     // Infinite is switched off for now: no menu or key leads to it. Its code, saves and unlocks stay,
     // so setting this to true brings it back.
     private static bool InfiniteEnabled => false;
-    private const int LessonNightCount = 3;
+    private const int LessonNightCount = 5;
     private int expeditionLesson = InfiniteExpedition;
     private bool IsLessonExpedition => expeditionLesson != InfiniteExpedition;
     private int ExpeditionTopic => IsLessonExpedition ? expeditionLesson : learningProfile.ActiveLesson;
@@ -71,7 +69,7 @@ public sealed partial class StarfallPlusGame
         rifleLevels = droneLevels = regenerationLevels = lastMilestoneNight = tutorialStep = 0;
         dawnAlloyReward = dawnCrystalReward = waveMeteorsDestroyed = enemyCountToSpawn = 0;
         dawnRewardsPending = dawnCleanDefense = waveCoreHit = false;
-        dashCooldown = droneTimer = regenerationCharge = rewardHudFlash = ascensionFlash = hurtFlash = incomingBannerTimer = 0;
+        dashCooldown = droneTimer = regenerationCharge = rewardHudFlash = hurtFlash = incomingBannerTimer = 0;
         pulseAge = 10; pulseCharge = 35; pilotTargetId = 0; lastMoveDirection = Vector2.down;
         pilotPosition = NearestDeckPosition(DeckPoint(640, 537) - new Vector2(0, 30));
         if (IsLessonExpedition)
@@ -185,17 +183,11 @@ public sealed partial class StarfallPlusGame
         while (experience >= ExperienceNeeded)
         {
             experience -= ExperienceNeeded; astronautLevel++;
-            ascensionFlash = 3.5f;
-            notice = "LEVEL " + astronautLevel + " · " + AscensionTitle + " · power up + bigger dawn bounty";
-            noticeTimer = 3.5f;
-            // Kill rewards are banked into the single dawn claim, so a checkpoint retry cannot duplicate them.
-            SpawnBurst(pilotPosition, Gold, 25);
         }
     }
 
     private void UpdateAscension(float dt)
     {
-        ascensionFlash = Mathf.Max(0, ascensionFlash - dt);
         if (phase != Phase.Night) return;
         if (regenerationLevels > 0)
         {
@@ -235,25 +227,6 @@ public sealed partial class StarfallPlusGame
             DrawTrimmedSprite(droneArt, droneArtUv, at, 30, Color.white);
             if (droneTimer > .45f) PixelSpark(at + new Vector2(0, 10), 5, Cyan);
         }
-        if (AscensionPower < 18 && ascensionFlash <= 0) return;
-        Color aura = AscensionPower >= 60 ? Gold : LearnerAccent;
-        for (int i = 0; i < 24; i++)
-        {
-            float a = i * Mathf.PI * 2 / 24 + corePulse;
-            Vector2 at = pilotPosition + new Vector2(Mathf.Cos(a) * 43, Mathf.Sin(a) * 28);
-            Fill(at.x, at.y, 3, 3, new Color(aura.r, aura.g, aura.b, .6f));
-        }
-        if (ascensionFlash > 0) TextCentered("LEVEL " + astronautLevel + " · POWER UP", pilotPosition.x - 150, pilotPosition.y - 85, 300, 30,
-            new GUIStyle(labelStyle) { normal = { textColor = Gold } });
-    }
-
-    private void DrawAscensionHud()
-    {
-        if (phase != Phase.Day && phase != Phase.Night) return;
-        if (buildPanelOpen || learningPanelOpen || pauseOpen) return;
-        Fill(24, 93, 280, 42, new Color(.025f, .045f, .09f, .9f));
-        Text("LV " + astronautLevel + " · " + AscensionTitle, 34, 94, 260, 24, new GUIStyle(smallStyle) { normal = { textColor = Gold }, fontStyle = FontStyle.Bold });
-        ProgressBar(34, 123, 260, 5, experience / (float)ExperienceNeeded, Mint);
     }
 
     private void RecordContinuousMilestone()

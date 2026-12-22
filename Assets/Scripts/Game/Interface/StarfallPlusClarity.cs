@@ -83,6 +83,6 @@ public sealed partial class StarfallPlusGame
 
     private string FriendlyUpgrade(Upgrade upgrade) => UpgradeName(upgrade);
     private string FriendlyBenefit(Upgrade upgrade) => upgrade == Upgrade.IonTurret ? "Stops groups of meteors. More towers cover more of your ship." :
-        upgrade == Upgrade.CoreShield ? "Absorbs damage before Health. Recharges for each night." : upgrade == Upgrade.SalvageRig ? "Increases metal recovered from enemy drops." :
-        upgrade == Upgrade.PlasmaRifle ? "Makes your astronaut's automatic shots stronger." : upgrade == Upgrade.OrbitDrones ? "Little robots help you shoot nearby meteors." : "Slowly repairs your ship during each meteor shower.";
+        upgrade == Upgrade.CoreShield ? "Absorbs damage before Health. Recharges for each wave." : upgrade == Upgrade.SalvageRig ? "Increases metal recovered from enemy drops." :
+        upgrade == Upgrade.PlasmaRifle ? "Adds another bolt to each burst, up to five bolts." : upgrade == Upgrade.OrbitDrones ? "Little robots help you shoot nearby meteors." : "Slowly repairs your ship during each meteor shower.";
 }

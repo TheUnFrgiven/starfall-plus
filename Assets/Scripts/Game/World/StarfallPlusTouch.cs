@@ -99,9 +99,10 @@ public sealed partial class StarfallPlusGame
             return;
         }
         DrawGhostJoystick(StickCenter, touchMove);
-        if (phase == Phase.Night) DrawGhostJoystick(AimStickCenter, touchAim);
+        if (phase == Phase.Night && pilotJournal.ManualAim) DrawGhostJoystick(AimStickCenter, touchAim);
         UiText("Move", new Rect(70, 711, 108, 40), 23, true, UiInk, TextAnchor.MiddleCenter);
-        if (phase == Phase.Night) UiText("Aim / fire", new Rect(1089, 476, 134, 30), 18, true, UiInk, TextAnchor.MiddleCenter);
+        if (phase == Phase.Night) UiText(pilotJournal.ManualAim ? "Aim / fire" : "Auto aim / fire",
+            new Rect(1089, 476, 134, 30), 18, true, UiInk, TextAnchor.MiddleCenter);
         if (MenuButton(dashCooldown <= 0 ? "Boost" : dashCooldown.ToString("0.0") + "s", BoostAction, Cyan, dashCooldown <= 0)) touchBoost = true;
         if (phase == Phase.Night && MenuButton(pulseCharge >= 100 ? "Blast!" : Mathf.FloorToInt(pulseCharge) + "%", NovaAction, Gold, pulseCharge >= 100, pulseCharge >= 100)) touchNova = true;
         if (phase == Phase.Night) UiText("Blast", new Rect(1148, 652, 108, 26), 19, true, Color.white, TextAnchor.MiddleCenter);

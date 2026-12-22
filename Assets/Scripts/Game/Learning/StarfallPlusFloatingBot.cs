@@ -9,8 +9,8 @@ public sealed partial class StarfallPlusGame
         new[] { new Vector2(1180, 230), new Vector2(1180, 540), new Vector2(1180, 70), new Vector2(940, 70), new Vector2(550, 70), new Vector2(940, 70), new Vector2(1180, 70) },
         new[] { new Vector2(1130, 51), new Vector2(1212, 51), new Vector2(1084, 51) },
         new[] { new Vector2(1225, 230), new Vector2(1225, 555), new Vector2(1225, 700) },
-        new[] { new Vector2(1190, 234), new Vector2(1125, 354), new Vector2(1190, 466), new Vector2(1190, 320) },
-        new[] { new Vector2(1190, 200), new Vector2(1190, 470), new Vector2(1190, 620), new Vector2(1190, 340) }
+        new[] { new Vector2(148, 145), new Vector2(164, 154), new Vector2(150, 163), new Vector2(137, 153) },
+        new[] { new Vector2(148, 145), new Vector2(164, 154), new Vector2(150, 163), new Vector2(137, 153) }
     };
     private Rect FloatingBotHit => new Rect(floatingBot.x - 44, floatingBot.y - 45, 88, 100);
 
