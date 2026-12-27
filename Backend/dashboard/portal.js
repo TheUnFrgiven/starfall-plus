@@ -686,7 +686,7 @@ async function copyText(text, message) {
 }
 
 // Student checklist used by topic work, groups and targeted work.
-function studentPicker(learners, selected = [], {disabled = () => null} = {}) {
+function studentPicker(learners, selected = [], {disabled = () => null, onChange} = {}) {
   const chosen = new Set(selected);
   const list = h('div', {class: 'pick-list'});
   const boxes = [];
@@ -694,28 +694,29 @@ function studentPicker(learners, selected = [], {disabled = () => null} = {}) {
     const reason = disabled(l);
     const box = h('input', {type: 'checkbox', disabled: Boolean(reason)});
     box.checked = !reason && chosen.has(l.id);
-    box.addEventListener('change', () => { box.checked ? chosen.add(l.id) : chosen.delete(l.id); updateAll(); });
+    box.addEventListener('change', () => { box.checked ? chosen.add(l.id) : chosen.delete(l.id); updateAll(); onChange?.(); });
     boxes.push([box, l, reason]);
     list.append(h('label', {class: 'pick' + (reason ? ' off' : '')}, box, avatar(l.nickname), h('span', {text: l.nickname}), reason ? h('small', {text: reason}) : null));
   }
   const all = h('input', {type: 'checkbox'});
   const updateAll = () => { const usable = boxes.filter(b => !b[2]); all.checked = usable.length > 0 && usable.every(([b]) => b.checked); };
-  all.addEventListener('change', () => { for (const [b, l, reason] of boxes) if (!reason) { b.checked = all.checked; all.checked ? chosen.add(l.id) : chosen.delete(l.id); } });
+  all.addEventListener('change', () => { for (const [b, l, reason] of boxes) if (!reason) { b.checked = all.checked; all.checked ? chosen.add(l.id) : chosen.delete(l.id); } onChange?.(); });
   updateAll();
   const el = h('div', {class: 'stack', style: 'gap:8px'}, h('label', {class: 'check'}, all, h('span', {text: t('selectAll')})), list);
   return {el, value: () => [...chosen].filter(id => boxes.some(([b, l]) => l.id === id && b.checked))};
 }
-// Whole class, a saved group or chosen students.
-function targetPicker(room, initial = null) {
+// Whole class, a saved group or chosen students. onChange runs whenever the choice changes.
+function targetPicker(room, initial = null, onChange) {
   const learners = membersOf(room).map(findLearner).filter(Boolean);
   const inClass = new Set(learners.map(l => l.id));
   const groups = groupsOf(room).map(g => ({...g, learners: g.learners.filter(id => inClass.has(id))}));
   let mode = initial?.length ? 'students' : 'class';
-  const picker = studentPicker(learners, initial || []);
+  const picker = studentPicker(learners, initial || [], {onChange});
   const groupSelect = select(groups.map(g => [g.id, g.name + ' (' + g.learners.length + ')']), groups[0]?.id);
+  groupSelect.addEventListener('change', () => onChange?.());
   const holder = h('div');
   const show = () => holder.replaceChildren(mode === 'group' ? (groups.length ? groupSelect : h('p', {class: 'small', text: t('noGroupsYet')})) : mode === 'students' ? picker.el : h('p', {class: 'small', text: t('wholeClassHint', {n: learners.length})}));
-  const seg = segmented([['class', t('targetClass')], GROUPS_ENABLED ? ['group', t('targetGroup')] : null, ['students', t('targetStudents')]].filter(Boolean), mode, value => { mode = value; show(); }, t('whoGetsIt'));
+  const seg = segmented([['class', t('targetClass')], GROUPS_ENABLED ? ['group', t('targetGroup')] : null, ['students', t('targetStudents')]].filter(Boolean), mode, value => { mode = value; show(); onChange?.(); }, t('whoGetsIt'));
   show();
   return {
     el: h('div', {class: 'field'}, h('span', {text: t('whoGetsIt')}), seg, holder),
@@ -729,6 +730,12 @@ function targetPicker(room, initial = null) {
         return g.learners;
       }
       const ids = picker.value(); if (!ids.length) throw Error(t('chooseStudents')); return ids;
+    },
+    // The learners chosen right now, without complaining about an empty choice.
+    members() {
+      if (mode === 'class') return learners.map(l => l.id);
+      if (mode === 'group') return groups.find(x => x.id === groupSelect.value)?.learners || [];
+      return picker.value();
     }
   };
 }

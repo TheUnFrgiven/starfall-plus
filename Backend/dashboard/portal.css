@@ -145,6 +145,7 @@ tr.clickable{cursor:pointer}tr.clickable:hover td{background:var(--surface-2)}td
 
 /* Recommendation, class cards, child cards */
 .reco{border-radius:14px;padding:16px;background:linear-gradient(135deg,var(--gold-soft),var(--surface));border:1px solid color-mix(in srgb,var(--gold) 35%,var(--line));display:grid;gap:10px}
+.solved-rows{display:grid;gap:6px}.solved-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(110px,1fr) auto;gap:10px;align-items:center;font-size:.9rem}.solved-row>span{font-weight:700}.solved-rows details summary{cursor:pointer;font-size:.85rem;color:var(--primary);font-weight:700}.solved-rows details[open]{display:grid;gap:6px}@media (max-width:560px){.solved-row{grid-template-columns:minmax(0,1fr) 112px;gap:8px}.solved-row>small{display:none}}
 .reco h4{display:flex;gap:8px;align-items:center}.reco p{color:var(--ink);font-size:.92rem}.reco+.reco{margin-top:10px}
 /* Soft panel colours. Like the suggestion cards, a pale tint fades from the top-left corner into the surface
    and the border picks up the hue; text keeps the normal ink colours so it stays the focus. */
