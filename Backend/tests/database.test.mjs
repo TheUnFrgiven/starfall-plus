@@ -886,3 +886,54 @@ test('real Postgres: work without a due date, and question sets with one', async
  await call('withdraw_work','topic',own,[fox]);
  assert.equal((await ids()).includes(own),false);
 });
+
+test('real Postgres: queue order and set questions stay with their owners', async t => {
+ const db = await setup();
+ t.after(() => db.close());
+ const [teacherA,teacherB,parent] = [1,2,3].map(n => '00000000-0000-0000-0000-00000000060'+n);
+ const insertUser = (id,handle) => db.query('insert into auth.users values($1,$2,now(),$3,$4)',
+   [id,handle+'@example.test',JSON.stringify({username:handle,portal_account:true}),'{}']);
+ const actor = async id => {
+   await db.exec('reset role');
+   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);
+   await db.exec('set role authenticated');
+ };
+ const call = async (name,...args) => (await db.query(
+   'select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') result',args)).rows[0].result;
+ await insertUser(teacherA,'order_a'); await insertUser(teacherB,'order_b'); await insertUser(parent,'order_parent');
+ await actor(parent);
+ const fox = await call('add_learner','Moon fox'), cat = await call('add_learner','Sun cat');
+ await actor(teacherA); const roomA = await call('create_class','Group A');
+ await actor(teacherB); const roomB = await call('create_class','Group B');
+ await actor(parent);
+ for (const x of [fox,cat]) { await call('join_class',x,roomA); await call('join_class',x,roomB); }
+ const pool = JSON.stringify([{left:9,op:'-',right:4},{left:3,op:'+',right:4}]);
+ const order = async learner => { await actor(parent); return (await call('learner_queues',[learner]))[0].items.map(q => q.id); };
+
+ // A has work for the fox only; B's work for the cat comes later.
+ await actor(teacherA); const foxWork = await call('publish_activity',roomA,'Fox set',pool,[fox]);
+ await actor(teacherB); const catWork = await call('publish_activity',roomB,'Cat set',pool,[cat]);
+ // A's class-wide work put first has one place for both learners. In front of A's work it would pass
+ // B's work for the cat, so it goes just after B's work instead.
+ await actor(teacherA); const first = await call('publish_activity',roomA,'First',pool,null,null,true);
+ assert.deepEqual(await order(cat),[catWork,first]);
+ assert.deepEqual(await order(fox),[foxWork,first]);
+ // For the fox alone it goes in front of A's work.
+ await actor(teacherA);
+ const foxFirst = await call('publish_activity',roomA,'Fox first',pool,[fox],null,true);
+ assert.deepEqual(await order(fox),[foxFirst,foxWork,first]);
+
+ // Assignments can no longer be written directly, so their place cannot be changed by hand.
+ await actor(teacherA);
+ await assert.rejects(db.query("update public.assignments set queue_at='2000-01-01' where class_id=$1",[roomA]));
+ await assert.rejects(db.query("insert into public.assignments(class_id,topic,difficulty,target,due_on) values($1,1,0,5,current_date)",[roomA]));
+
+ // B sees A's set by its title only; A and the parent see its questions.
+ await actor(teacherB);
+ const seenByB = (await call('learner_queues',[fox]))[0].items.find(q => q.id === foxWork);
+ assert.equal(seenByB.title,'Fox set'); assert.equal(seenByB.questions,null);
+ await actor(teacherA);
+ assert.equal((await call('learner_queues',[fox]))[0].items.find(q => q.id === foxWork).questions.length,2);
+ await actor(parent);
+ assert.equal((await call('learner_queues',[fox]))[0].items.find(q => q.id === foxWork).questions.length,2);
+});
