@@ -517,7 +517,7 @@ function pageStudent(id, tab) {
   const classes = classesOf(id);
   const back = view === 'teacher' && room ? ['#/class/' + room.id + '/students', room.name] : ['#/home', view === 'teacher' ? t('navOverview') : t('navMyChildren')];
   const actions = [periodControl(),
-    canAssign(l, room) || room ? sendButton({room: room?.id, members: [id], learner: id, modes: [canAssign(l, room) ? 'topic' : null, room ? 'set' : null].filter(Boolean)}) : null];
+    canAssign(l, room) || room ? sendButton({room: room?.id, members: [id], learner: id, canTopic: canAssign(l, room)}) : null];
   const items = [['progress', t('tabProgress'), 'chart'], ['mistakes', t('tabMistakes'), 'x']], managed = isManaged(l);
   if (managed) items.push(['account', t('tabAccount'), 'key']);
   else if (l.owner) items.push(['access', t('tabAccess'), 'key'], ['classes', t('tabChildClasses'), 'users']);
@@ -607,7 +607,6 @@ function studentMistakes(l, room) {
     fill();
     const setAll = open => { for (const d of tree.querySelectorAll('details')) d.open = open; };
     const filters = segmented([['all', t('allContexts') + ' (' + items.length + ')'], ...keys.map(k => [k, t('ctxPlural_' + k) + ' (' + counts[k] + ')'])], filter, value => { filter = value; dayLimit = 7; fill(); }, t('filterBy'));
-    const facts = [...new Set(items.map(m => m.fact).filter(Boolean))];
     return [h('div', {class: 'kpis four'},
         kpi(t('kpiMistakes'), num(log.total), {tint: 'peach', iconName: 'x', sub: all ? t('allHistory') : periodText()}),
         kpi(t('distinctQuestions'), num(new Set(items.map(m => m.fact)).size), {tint: 'peach', iconName: 'layers'}),
@@ -618,7 +617,7 @@ function studentMistakes(l, room) {
           h('div', {class: 'row'},
             h('button', {type: 'button', class: 'btn ghost sm', text: t('expandAll'), on: {click: () => setAll(true)}}),
             h('button', {type: 'button', class: 'btn ghost sm', text: t('collapseAll'), on: {click: () => setAll(false)}}),
-            room ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: room.id, members: [l.id], topic: items[0].topic ?? 0, difficulty: items[0].difficulty ?? 0, facts})}}, icon('book'), t('makeFromMistakes')) : null)),
+            room ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openSendModal({room: room.id, members: [l.id], learner: l.id, canTopic: canAssign(l, room), topic: items[0].topic ?? 0, difficulty: items[0].difficulty ?? 0, mode: 'mistakes'})}}, icon('book'), t('makeFromMistakes')) : null)),
         tree, more,
         log.total > log.shown ? h('p', {class: 'small muted', text: t('showingLatest', {n: log.shown, total: log.total})}) : null))];
   }
@@ -702,9 +701,9 @@ function studentProgress(l, r, room) {
   const recoView = reco ? h('div', {class: 'reco'}, h('h4', null, icon('sparkle'), skillName(reco.topic, reco.difficulty)),
     h('p', {text: reco.kind === 'weak' ? t('recoLearnerWeak', {p: reco.accuracy, n: reco.questions}) : reco.kind === 'repeat' ? t('recoLearnerRepeat') : t('recoLearnerReady', {from: levelName(reco.from)})}),
     h('div', {class: 'row'},
-      canAssign(l, room) ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openAssignModal({room: room?.id, members: [l.id], topic: reco.topic, difficulty: reco.difficulty})}}, icon('layers'), t('assignTopic')) : null,
-      room ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: room.id, members: [l.id], topic: reco.topic, difficulty: reco.difficulty, facts: r.repeated.map(x => x.fact)})}}, icon('book'), t('makeFromMistakes')) : null,
-      canAssign(l, room) || room ? solvedButton({room: room?.id, members: [l.id], learner: l.id, topic: reco.topic, difficulty: reco.difficulty, modes: [canAssign(l, room) ? 'topic' : null, room ? 'set' : null].filter(Boolean)}) : null))
+      canAssign(l, room) ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openSendModal({room: room?.id, members: [l.id], learner: l.id, canTopic: true, topic: reco.topic, difficulty: reco.difficulty, mode: 'topic'})}}, icon('layers'), t('assignTopic')) : null,
+      room ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openSendModal({room: room.id, members: [l.id], learner: l.id, canTopic: canAssign(l, room), topic: reco.topic, difficulty: reco.difficulty, mode: 'mistakes'})}}, icon('book'), t('makeFromMistakes')) : null,
+      canAssign(l, room) || room ? solvedButton({room: room?.id, members: [l.id], learner: l.id, canTopic: canAssign(l, room), topic: reco.topic, difficulty: reco.difficulty}) : null))
     : h('div', {class: 'empty small', text: hasPlay ? t('noRecoGood') : t('noRecoYet')});
   if (!hasPlay) return [top, queue, card(t('nextStep'), null, recoView)];
   return [top, queue,
@@ -955,73 +954,121 @@ function openGroupModal({room, group, members, name}) {
 }
 
 // ---------- Dialogs: work ----------
-// The question-set form, shown alone or as a mode of the Send assignments dialog. In the "from what
-// they solved" mode the questions come only from the auto-fill, whose lists the dialog limits.
-function activityPane({room, members, topic = 0, difficulty = 0, facts = [], solved = false, fixed = null, onTarget}) {
-  const classes = ownedClasses();
-  room ||= classes[0].id;
-  const classPick = select(classes.map(c => [c.id, c.name]), room, {disabled: solved});
-  const title = h('input', {maxlength: 60, required: true, placeholder: t('activityPlaceholder'), value: facts.length ? t('practiceTitle', {skill: topicName(topic)}) : ''});
-  const targetBox = h('div');
-  let target = fixed ? fixedTarget(fixed) : targetPicker(room, members, onTarget);
-  targetBox.append(target.el);
-  classPick.addEventListener('change', () => { target = targetPicker(classPick.value, null, onTarget); targetBox.replaceChildren(target.el); onTarget?.(); });
-  const rows = h('div', {class: 'q-rows'});
-  const addButton = h('button', {type: 'button', class: 'btn secondary sm'}, icon('plus'), t('addQuestion'));
-  const number = () => { [...rows.children].forEach((row, i) => { row.firstChild.textContent = i + 1; row.lastChild.disabled = rows.children.length <= 1; }); addButton.disabled = rows.children.length >= 20; };
-  const addRow = (q = {left: '', op: '+', right: ''}) => {
-    if (rows.children.length >= 20) return;
-    const left = h('input', {type: 'number', min: 0, max: 999, step: 1, inputmode: 'numeric', required: true, readOnly: solved, value: String(q.left), 'aria-label': t('firstNumber')});
-    const right = h('input', {type: 'number', min: 0, max: 999, step: 1, inputmode: 'numeric', required: true, readOnly: solved, value: String(q.right), 'aria-label': t('secondNumber')});
-    const op = select(Object.entries(OPS).map(([v, s]) => [v, s]), q.op, {'aria-label': t('operation'), disabled: solved});
-    const clear = () => { right.removeAttribute('aria-invalid'); right.title = ''; };
-    left.addEventListener('input', clear); right.addEventListener('input', clear); op.addEventListener('change', clear);
-    const row = h('div', {class: 'q-row'}, h('span'), left, op, right, h('button', {type: 'button', class: 'btn ghost sm icon', 'aria-label': t('removeQuestion'), on: {click: () => { row.remove(); number(); }}}, icon('x')));
-    // The operation select is wrapped by the themed dropdown, so keep direct references instead of reading row.children.
-    row.fields = {left, op, right};
-    rows.append(row); number();
-  };
-  addButton.addEventListener('click', () => { addRow(); rows.lastChild.children[1].focus(); });
-  const fillTopic = topicSelect(topic), fillLevel = levelSelect(difficulty), fillCount = h('input', {type: 'number', min: 1, max: 20, value: '10', style: 'max-width:90px'});
-  // filledFrom is the topic and level the current questions were made from; a title the form wrote
-  // itself follows a new fill, a title the adult typed stays.
-  let filledFrom = null, autoTitle = title.value, pairs = null;
-  const fill = () => {
-    rows.replaceChildren(); filledFrom = fillTopic.value + ':' + fillLevel.value;
-    for (const q of generateQuestions(Number(fillTopic.value), Number(fillLevel.value), Math.min(20, Math.max(1, Number(fillCount.value) || 10)), facts)) addRow(q);
-    if (!title.value.trim() || title.value === autoTitle) title.value = autoTitle = t('practiceTitle', {skill: topicName(Number(fillTopic.value))});
-  };
-  if (!solved) { if (members?.length || facts.length || topic || difficulty) fill(); else addRow(); }
-  return {title: t('newActivity'), lead: t('activityLead'), wide: true, label: t('publish'), icon: 'send', body: [
-    h('div', {class: 'grid2'}, field(t('class'), classPick), field(t('activityName'), title)), targetBox,
-    h('div', {class: 'note'}, icon('sparkle'), h('div', {class: 'stack', style: 'gap:8px;flex:1'}, h('strong', {text: t('autoFill')}), h('div', {class: 'row'}, fillTopic, fillLevel, fillCount,
-      h('button', {type: 'button', class: 'btn secondary sm', on: {click: fill}}, icon('refresh'), t('fillQuestions'))), facts.length ? h('small', {text: t('includesMistakes')}) : null)),
-    h('div', {class: 'field'}, h('span', {text: t('questionsUpTo20')}), rows), solved ? h('p', {class: 'small', text: t('solvedSetHint')}) : h('div', null, addButton),
-    h('p', {class: 'small', text: t('activityFootnote')})],
-  members: () => target.members(),
-  limit(next) {
-    pairs = next; limitSkills(fillTopic, fillLevel, next);
-    if (!next.size) { rows.replaceChildren(); filledFrom = null; } else if (!next.has(filledFrom)) fill();
-  },
-  async submit() {
-    if (solved && (!rows.children.length || !pairs?.has(filledFrom))) throw Error(t('solvedOnly'));
-    if (!title.value.trim()) { title.focus(); throw Error(t('nameRequired')); }
-    const questions = [];
-    for (const row of rows.children) {
-      const {left, op, right} = row.fields;
-      const q = {left: Number(left.value), op: op.value, right: Number(right.value)};
-      const problem = left.value === '' || right.value === '' ? t('qWholeNumbers') : questionProblem(q);
-      if (problem) { right.setAttribute('aria-invalid', 'true'); right.title = problem; right.focus(); throw Error(t('questionN', {n: questions.length + 1}) + ': ' + problem); }
-      questions.push(q);
+// The Send assignments dialog. Every send button opens it, on its own tab and filled for where it
+// was pressed. The tabs never change: topic assignment, question set, a question set from mistakes,
+// and work from what they solved. Each tab has the same order: who gets it, a helper panel where
+// the tab has one, topic and level, then the details of the work. Who gets it and the topic are
+// shared, so switching tabs keeps them; each tab's own fields are built once and keep what was typed.
+const SEND_MODES = ['topic', 'set', 'mistakes', 'solved'];
+const sendModeName = mode => t({topic: 'assignTopic', set: 'questionSetShort', mistakes: 'fromMistakes', solved: 'fromSolved'}[mode]);
+// learner locks the dialog to one learner, as on a student's page; canTopic says whether topic work
+// may be set for them.
+function openSendModal({room = null, members = null, topic = 0, difficulty = 0, mode = 'topic', learner = null, canTopic = true} = {}) {
+  mode = SEND_MODES.includes(mode) ? mode : 'topic';
+  const owned = ownedClasses();
+  let send = null, token = 0, solvedKind = null;
+  const who = whoPicker({room, members, learner, onChange: () => update()});
+  const topicSel = topicSelect(topic), levelSel = levelSelect(difficulty);
+  const skills = skillPair(topicSel, levelSel, () => { if (mode === 'solved' && kind() === 'set') solvedSet.ensure(); });
+  const topicWork = topicDetails();
+  const plainSet = setDetails({skills, start: members?.length || topic || difficulty ? 'fill' : 'blank'});
+  const mistakesSet = setDetails({skills, start: 'none'});
+  const solvedSet = setDetails({skills, start: 'none', readOnly: true});
+  // Why a tab cannot be used here, or null when it can.
+  const setBlocked = () => !who.room || !owned.some(c => c.id === who.room) ? t(owned.length ? 'setNeedsOwnGroup' : 'setNeedsGroup') : null;
+  const topicBlocked = () => canTopic ? null : t('topicNotAllowed');
+  const blocked = m => m === 'topic' ? topicBlocked() : m === 'solved' ? (topicBlocked() && setBlocked()) : setBlocked();
+  const solvedKinds = () => ['topic', 'set'].filter(k => !(k === 'topic' ? topicBlocked() : setBlocked()));
+  const kind = () => mode === 'topic' ? 'topic' : mode === 'solved' ? (solvedKinds().includes(solvedKind) ? solvedKind : solvedKinds()[0]) : 'set';
+  const details = () => mode === 'topic' ? topicWork : mode === 'set' ? plainSet : mode === 'mistakes' ? mistakesSet : kind() === 'topic' ? topicWork : solvedSet;
+  const tabs = fillRow(segmented(SEND_MODES.map(m => [m, sendModeName(m)]), mode, value => { mode = value; update(); }, t('sendAssignments')));
+  tabs.classList.add('send-tabs');
+  const lead = h('p', {class: 'small send-lead'});
+  const helperSlot = h('div'), kindSlot = h('div'), detailsSlot = h('div', {class: 'stack', style: 'gap:14px'});
+  const skillSlot = h('div', {class: 'grid2'}, field(t('topic'), topicSel), field(t('difficulty'), levelSel));
+  const kindSeg = fillRow(segmented([['topic', t('assignTopic')], ['set', t('questionSetShort')]], 'topic', value => { solvedKind = value; update(); }, t('whatToSend')));
+  let pairs = null, factsKey = null, summaryFor = null, summary = null;
+  // Puts nodes in a slot only when they differ, so a control being clicked keeps its focus.
+  const put = (slot, nodes) => { if (nodes.length !== slot.children.length || nodes.some((n, i) => slot.children[i] !== n)) slot.replaceChildren(...nodes); };
+  async function update() {
+    const my = ++token, reason = blocked(mode);
+    [...tabs.children].forEach((b, i) => b.classList.toggle('off', Boolean(blocked(SEND_MODES[i]))));
+    lead.textContent = t('sendLead_' + mode);
+    skillSlot.hidden = detailsSlot.hidden = Boolean(reason);
+    const k = reason ? null : kind();
+    if (send) send.replaceChildren(...(k === 'topic' ? [t('assign')] : [icon('send'), t('publish')]));
+    put(kindSlot, mode === 'solved' && !reason && solvedKinds().length > 1 ? [kindSeg] : []);
+    for (const b of kindSeg.children) b.setAttribute('aria-pressed', String(b.textContent === t(k === 'set' ? 'questionSetShort' : 'assignTopic')));
+    if (reason) { helperSlot.dataset.mode = ''; helperSlot.replaceChildren(h('div', {class: 'note'}, icon('info'), h('span', {text: reason}))); if (send) send.disabled = true; return; }
+    put(detailsSlot, [details().el].flat());
+    if (mode === 'topic' || mode === 'set') { helperSlot.dataset.mode = ''; helperSlot.replaceChildren(); skills.all(); pairs = null; if (send) send.disabled = false; return; }
+    if (send) send.disabled = true;
+    const ids = who.members();
+    if (!helperSlot.firstChild || helperSlot.dataset.mode !== mode) helperSlot.replaceChildren(h('p', {class: 'small muted', text: t('loading')}));
+    helperSlot.dataset.mode = mode;
+    try {
+      if (mode === 'solved') {
+        const data = await yearSkills(who.room, learner);
+        if (ids.length === 1 && !data.repeated.has(ids[0])) data.repeated.set(ids[0], (await learnerYear(ids[0])).repeated || []);
+        if (my !== token) return;
+        if (summaryFor !== data) { summaryFor = data; summary = solvedSummary(data, () => update()); }
+        pairs = summary.update(ids);
+        put(helperSlot, [summary.el]);
+        skills.limit(pairs);
+        if (k === 'set') { if (pairs.size) solvedSet.ensure(); else solvedSet.clear(); }
+        if (send) send.disabled = !pairs.size;
+      } else {
+        const list = await yearMistakes(ids);
+        if (my !== token) return;
+        skills.all(); pairs = null;
+        helperSlot.replaceChildren(mistakesPanel(list, ids));
+        const key = list.map(f => f.fact).join('|');
+        if (key !== factsKey) { factsKey = key; mistakesSet.setFacts(list.map(f => f.fact)); if (list.length) mistakesSet.fill(); else mistakesSet.clear(); }
+        if (send) send.disabled = !list.length;
+      }
+    } catch (error) {
+      if (my === token) helperSlot.replaceChildren(h('p', {class: 'small', text: error.message}));
     }
-    await rpc('publish_activity', {room: classPick.value, title: title.value.trim(), questions, members: target.value()});
+  }
+  async function submit() {
+    const k = kind(), skill = Number(topicSel.value), level = Number(levelSel.value);
+    if (pairs && !pairs.has(skill + ':' + level)) throw Error(t('solvedOnly'));
+    if (k === 'topic') {
+      await rpc('assign_practice', {room: who.room || null, skill, level, amount: topicWork.amount(), due: topicWork.due(), members: who.value()});
+      return refreshAll(t('assignmentSaved'));
+    }
+    const work = details();
+    if (mode === 'solved' && !work.matches()) throw Error(t('solvedOnly'));
+    const title = work.title(), questions = work.questions();
+    await rpc('publish_activity', {room: who.room, title, questions, members: who.value()});
     await refreshAll(t('activityPublished'));
-  }};
+  }
+  const {dialog} = modal({title: t('sendAssignments'), body: [tabs, lead, ...[who.el].flat(), helperSlot, kindSlot, skillSlot, detailsSlot],
+    actions: [{label: t('cancel')}, {label: t('assign'), kind: 'primary', run: submit}]});
+  dialog.classList.add('tabbed');
+  send = dialog.querySelector('.modal-foot .btn.primary');
+  update();
+}
+// Who gets the work: a fixed learner, a group's students (with a choice of group when the adult owns
+// several), or without a group the adult's own children.
+function whoPicker({room, members, learner, onChange}) {
+  const owned = ownedClasses();
+  let current = room || null, target;
+  const holder = h('div');
+  const build = ids => {
+    target = learner ? fixedTarget([learner]) : current ? targetPicker(current, ids, onChange) : ownPicker(ids, onChange);
+    holder.replaceChildren(target.el);
+  };
+  const groupSel = !learner && current && owned.length > 1 && owned.some(c => c.id === current) ? select(owned.map(c => [c.id, c.name]), current) : null;
+  groupSel?.addEventListener('change', () => { current = groupSel.value; build(null); onChange(); });
+  build(members);
+  return {el: [groupSel ? field(t('class'), groupSel) : null, holder].filter(Boolean), get room() { return current; },
+    members: () => target.members(), value: () => target.value()};
 }
 // The adult's own children, for topic work set without a group.
 function ownPicker(members, onChange) {
   const picker = studentPicker(myLearners(), members || [], {onChange});
-  return {el: h('div', {class: 'field'}, h('span', {text: t('students')}), picker.el),
+  return {el: h('div', {class: 'field'}, h('span', {text: t('whoGetsIt')}), picker.el),
     value() { const ids = picker.value(); if (!ids.length) throw Error(t('chooseStudents')); return ids; },
     members: () => picker.value()};
 }
@@ -1030,84 +1077,91 @@ function fixedTarget(ids) {
   return {el: h('div', {class: 'field'}, h('span', {text: t('whoGetsIt')}), h('p', {class: 'small', text: ids.map(id => findLearner(id)?.nickname || '').join(', ')})),
     value: () => ids, members: () => ids};
 }
-// Topic work for a group's students, or without a group for the adult's own children.
-function assignPane({room, members, topic: startTopic = 0, difficulty = 0, solved = false, fixed = null, onTarget}) {
-  const topic = topicSelect(startTopic), level = levelSelect(difficulty);
+// The shared topic and level lists. limit(pairs) keeps them to "topic:level" pairs; all() gives every
+// topic and level back. onChange runs after the adult picks either.
+function skillPair(topicSel, levelSel, onChange) {
+  let limited = false;
+  const changed = () => queueMicrotask(onChange);
+  topicSel.addEventListener('change', changed); levelSel.addEventListener('change', changed);
+  return {
+    get value() { return topicSel.value + ':' + levelSel.value; },
+    limit(pairs) { limited = true; limitSkills(topicSel, levelSel, pairs); },
+    all() {
+      if (!limited) return;
+      limited = false;
+      const topic = topicSel.value, level = levelSel.value;
+      topicSel.onchange = null;
+      topicSel.replaceChildren(...TOPICS_EN.map((_, i) => h('option', {value: String(i), text: topicName(i)})));
+      levelSel.replaceChildren(...[0, 1, 2].map(i => h('option', {value: String(i), text: levelName(i)})));
+      topicSel.disabled = levelSel.disabled = false;
+      topicSel.value = topic || '0'; levelSel.value = level || '0';
+    }
+  };
+}
+// Number of questions and due date of a topic assignment.
+function topicDetails() {
   const amount = h('input', {type: 'number', min: 1, max: 100, value: '10', required: true});
   const today = isoDay(new Date());
   const due = datePicker(isoDay(dayDate(today, 7)), {min: today, max: isoDay(dayDate(today, 365)), label: t('dueDate')});
-  const target = fixed ? fixedTarget(fixed) : room ? targetPicker(room, members, onTarget) : ownPicker(members, onTarget);
-  let pairs = null;
-  return {title: t('assignTopic'), lead: t('assignTopicLead'), wide: false, label: t('assign'), icon: null,
-    members: () => target.members(),
-    limit(next) { pairs = next; limitSkills(topic, level, next); },
-    body: [h('div', {class: 'grid2'}, field(t('topic'), topic), field(t('difficulty'), level), field(t('numberOfQuestions'), amount), field(t('dueDate'), due.el)), target.el,
-      h('div', {class: 'note'}, icon('info'), h('span', {text: t('assignmentGameNote')}))],
-    async submit() {
-      if (solved && !pairs?.has(topic.value + ':' + level.value)) throw Error(t('solvedOnly'));
-      await rpc('assign_practice', {room: room || null, skill: Number(topic.value), level: Number(level.value), amount: Number(amount.value), due: due.value, members: target.value()});
-      await refreshAll(t('assignmentSaved'));
-    }};
+  return {el: [h('div', {class: 'grid2'}, field(t('numberOfQuestions'), amount), field(t('dueDate'), due.el)), h('div', {class: 'note'}, icon('info'), h('span', {text: t('assignmentGameNote')}))],
+    amount: () => Number(amount.value), due: () => due.value};
 }
-// One dialog for sending work. Its tabs are the kinds of work (topic assignment, and question set
-// when the adult owns a group) and "from what they solved", which sends the same kinds limited to
-// the topics and levels the learners have answered and shows where they struggle. Each form is built
-// once, so switching tabs keeps what was typed. A solved button opens the dialog on that tab alone;
-// learner locks the solved tab to one learner, as on a student's page.
-function openSendModal({room, members, topic = 0, difficulty = 0, facts = [], modes, mode, solved, only, learner, solvedTab = true} = {}) {
-  const kinds = modes || (room && ownedClasses().length ? ['topic', 'set'] : ['topic']);
-  if (kinds.includes('set') && !ownedClasses().length) return toast(t('createClassFirst'), true);
-  const tabs = only ? [only] : solvedTab ? [...kinds, 'solved'] : kinds;
-  mode = tabs.includes(mode) ? mode : tabs[0];
-  let kind = kinds.includes(mode) ? mode : kinds[0];
-  const fixed = learner ? [learner] : null;
-  const panes = {}, limitedPanes = {}, onTarget = () => refresh();
-  let data = solved || null, summary = solved ? solvedSummary(solved, onTarget) : null, loading = null, send = null;
-  const build = (key, limited) => {
-    const options = {room, members: limited && fixed ? fixed : members, topic, difficulty, solved: limited, fixed: limited ? fixed : null, onTarget};
-    return key === 'set' ? activityPane({...options, facts: limited ? [] : facts}) : assignPane(options);
+// The questions of a question set, filled from the shared topic and level. start says what a new form
+// holds: questions from the topic ('fill'), one empty row ('blank') or nothing until filled ('none').
+// setFacts gives mistakes that fill up to half of the questions; readOnly sets only come from the fill
+// and follow the topic.
+function setDetails({skills, start = 'blank', readOnly = false}) {
+  let mistakes = [], filledFrom = null, autoTitle = '';
+  const title = h('input', {maxlength: 60, required: true, placeholder: t('activityPlaceholder')});
+  const rows = h('div', {class: 'q-rows'});
+  const count = h('input', {type: 'number', min: 1, max: 20, value: '10', style: 'max-width:90px', 'aria-label': t('numberOfQuestions')});
+  const addButton = h('button', {type: 'button', class: 'btn secondary sm'}, icon('plus'), t('addQuestion'));
+  const number = () => { [...rows.children].forEach((row, i) => { row.firstChild.textContent = i + 1; row.lastChild.disabled = readOnly || rows.children.length <= 1; }); addButton.disabled = rows.children.length >= 20; };
+  const addRow = (q = {left: '', op: '+', right: ''}) => {
+    if (rows.children.length >= 20) return;
+    const left = h('input', {type: 'number', min: 0, max: 999, step: 1, inputmode: 'numeric', required: true, readOnly, value: String(q.left), 'aria-label': t('firstNumber')});
+    const right = h('input', {type: 'number', min: 0, max: 999, step: 1, inputmode: 'numeric', required: true, readOnly, value: String(q.right), 'aria-label': t('secondNumber')});
+    const op = select(Object.entries(OPS).map(([v, s]) => [v, s]), q.op, {'aria-label': t('operation'), disabled: readOnly});
+    const clear = () => { right.removeAttribute('aria-invalid'); right.title = ''; };
+    left.addEventListener('input', clear); right.addEventListener('input', clear); op.addEventListener('change', clear);
+    const row = h('div', {class: 'q-row'}, h('span'), left, op, right, h('button', {type: 'button', class: 'btn ghost sm icon', 'aria-label': t('removeQuestion'), on: {click: () => { row.remove(); number(); }}}, icon('x')));
+    // The operation select is wrapped by the themed dropdown, so keep direct references instead of reading row.children.
+    row.fields = {left, op, right};
+    rows.append(row); number();
   };
-  const pane = () => mode === 'solved' ? (limitedPanes[kind] ||= build(kind, true)) : (panes[mode] ||= build(mode, false));
-  const tabName = k => k === 'set' ? t('questionSetShort') : k === 'solved' ? t('fromSolved') : t('assignTopic');
-  const single = tabs.length === 1, plain = single && mode !== 'solved';
-  const holder = h('div', {class: 'stack', style: 'gap:14px'});
-  const lead = h('p', {class: 'small send-lead'});
-  const kindSeg = kinds.length > 1 ? fillRow(segmented(kinds.map(k => [k, tabName(k)]), kind, value => { kind = value; show(); }, t('sendAssignments'))) : null;
-  // The solved tab needs a year of answers, fetched the first time it opens.
-  const load = () => loading ||= loadSolved({room, members: fixed || members, learner}).then(d => {
-    data = d; summary = solvedSummary(d, onTarget);
-    if (mode === 'solved') show();
-  }, error => {
-    loading = null;
-    if (mode === 'solved') holder.replaceChildren(h('p', {class: 'small', text: error.message}));
-  });
-  function refresh() {
-    if (!send) return;
-    if (mode !== 'solved') { send.disabled = false; return; }
-    if (!data) { send.disabled = true; return; }
-    const current = pane(), pairs = summary.update(fixed || current.members());
-    current.limit(pairs);
-    send.disabled = !pairs.size;
-  }
-  function show() {
-    const current = pane();
-    if (send) send.replaceChildren(...[current.icon ? icon(current.icon) : null, current.label].filter(Boolean));
-    lead.textContent = current.lead;
-    if (mode === 'solved' && !data) {
-      holder.replaceChildren(h('p', {class: 'small muted', text: t('loading')}));
-      load();
-    } else holder.replaceChildren(...[mode === 'solved' ? summary.el : null, mode === 'solved' ? kindSeg : null, plain ? null : lead, current.body].flat().filter(Boolean));
-    refresh();
-  }
-  const first = pane();
-  const title = mode === 'solved' && single ? (kinds.length === 1 ? first.title : t('sendAssignments')) + ' · ' + t('fromSolved') : plain ? first.title : t('sendAssignments');
-  // With tabs the dialog keeps one size, so switching tabs does not make it jump.
-  const {dialog} = modal({title, subtitle: plain ? first.lead : null, wide: first.wide && single,
-    body: [single ? null : fillRow(segmented(tabs.map(k => [k, tabName(k)]), mode, value => { mode = value; show(); }, t('sendAssignments'))), holder],
-    actions: [{label: t('cancel')}, {label: first.label, kind: 'primary', icon: first.icon, run: () => pane().submit()}]});
-  if (!single) dialog.classList.add('tabbed');
-  send = dialog.querySelector('.modal-foot .btn.primary');
-  show();
+  addButton.addEventListener('click', () => { addRow(); rows.lastChild.children[1].focus(); });
+  // A title the form wrote itself follows a new fill; a title the adult typed stays.
+  const fill = () => {
+    rows.replaceChildren(); filledFrom = skills.value;
+    const [topic, level] = filledFrom.split(':').map(Number);
+    for (const q of generateQuestions(topic, level, Math.min(20, Math.max(1, Number(count.value) || 10)), mistakes)) addRow(q);
+    if (!title.value.trim() || title.value === autoTitle) title.value = autoTitle = t('practiceTitle', {skill: topicName(topic)});
+  };
+  if (start === 'fill') fill(); else if (start === 'blank') addRow();
+  return {
+    el: [field(t('activityName'), title),
+      h('div', {class: 'row'}, h('span', {class: 'small', text: t('numberOfQuestions')}), count,
+        h('button', {type: 'button', class: 'btn secondary sm', on: {click: fill}}, icon('refresh'), t('fillQuestions'))),
+      h('div', {class: 'field'}, h('span', {text: t('questionsUpTo20')}), rows), readOnly ? h('p', {class: 'small', text: t('solvedSetHint')}) : h('div', null, addButton),
+      h('p', {class: 'small', text: t('activityFootnote')})],
+    fill, setFacts(list) { mistakes = list; },
+    clear() { rows.replaceChildren(); filledFrom = null; },
+    ensure() { if (filledFrom !== skills.value) fill(); },
+    matches: () => rows.children.length > 0 && filledFrom === skills.value,
+    title() { if (!title.value.trim()) { title.focus(); throw Error(t('nameRequired')); } return title.value.trim(); },
+    questions() {
+      if (!rows.children.length) throw Error(t('addAQuestion'));
+      const list = [];
+      for (const row of rows.children) {
+        const {left, op, right} = row.fields;
+        const q = {left: Number(left.value), op: op.value, right: Number(right.value)};
+        const problem = left.value === '' || right.value === '' ? t('qWholeNumbers') : questionProblem(q);
+        if (problem) { right.setAttribute('aria-invalid', 'true'); right.title = problem; right.focus(); throw Error(t('questionN', {n: list.length + 1}) + ': ' + problem); }
+        list.push(q);
+      }
+      return list;
+    }
+  };
 }
 // A segmented control that spreads over one row on phones.
 function fillRow(seg) { seg.classList.add('fill'); return seg; }
@@ -1159,33 +1213,61 @@ function solvedSummary(data, onRule) {
     return pairs;
   }};
 }
-// A year of answers for the "from what they solved" dialog: the group's report, or each of the
-// adult's own children without a group. One learner's report also gives their repeated mistakes.
-async function loadSolved({room, members, learner}) {
+// A year of answers for the send dialog. learnerYear is one learner's report; yearSkills gives each
+// learner's answered topics and levels from the group's report, or without a group from each child's
+// own report; yearMistakes joins the chosen learners' mistakes.
+const yearStart = today => dayDate(today, -365);
+function learnerYear(id) {
   const today = isoDay(new Date());
-  const args = rangeArgs({from: isoDay(dayDate(today, -365)), to: today});
-  const byLearner = new Map(), repeated = new Map();
+  return cached(reports, 'year:' + id + ':' + today, () => rpc('learner_report', {learner: id, ...rangeArgs({from: isoDay(yearStart(today)), to: today})}));
+}
+function yearSkills(room, learner) {
+  const today = isoDay(new Date());
   const norm = s => ({topic: s.topic, difficulty: s.difficulty, first: s.first ?? s.questions ?? 0, first_correct: s.first_correct ?? 0, mistakes: s.mistakes ?? 0});
-  const one = async id => {
-    const r = await cached(reports, 'year:' + id + ':' + today, () => rpc('learner_report', {learner: id, ...args}));
-    byLearner.set(id, (r.skills || []).map(norm)); repeated.set(id, r.repeated || []);
-  };
-  if (room) {
-    const o = await cached(overviews, 'year:' + room + ':' + today, () => rpc('class_report', {room, ...args}));
-    for (const s of o.skills || []) { if (!byLearner.has(s.learner)) byLearner.set(s.learner, []); byLearner.get(s.learner).push(norm(s)); }
-    if (members?.length === 1) await one(members[0]);
-  } else await Promise.all((learner ? [learner] : myLearners().map(l => l.id)).map(one));
-  return {byLearner, repeated, multi: !learner && (room ? membersOf(room).length > 1 : myLearners().length > 1)};
+  return cached(overviews, 'yearSkills:' + (room || learner || 'own') + ':' + today, async () => {
+    const byLearner = new Map();
+    if (room) {
+      const o = await rpc('class_report', {room, ...rangeArgs({from: isoDay(yearStart(today)), to: today})});
+      for (const s of o.skills || []) { if (!byLearner.has(s.learner)) byLearner.set(s.learner, []); byLearner.get(s.learner).push(norm(s)); }
+    } else await Promise.all((learner ? [learner] : myLearners().map(l => l.id)).map(async id => byLearner.set(id, ((await learnerYear(id)).skills || []).map(norm))));
+    return {byLearner, repeated: new Map(), multi: !learner && (room ? membersOf(room).length > 1 : myLearners().length > 1)};
+  });
 }
+// Runs fn over items, at most size at a time, keeping the order.
+async function inBatches(items, size, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({length: Math.min(size, items.length)}, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]); } }));
+  return out;
+}
+// Each mistake that can become a question, with how many of the learners made it and how often:
+// the most shared first, then the most frequent.
+async function yearMistakes(ids) {
+  const today = isoDay(new Date());
+  const logs = await inBatches(ids, 6, id => cached(mistakeLogs, id + ':year:' + today, () => rpc('mistake_log', {learner: id, since: yearStart(today).toISOString(), until: null})));
+  const byFact = new Map();
+  for (const log of logs) {
+    const mine = new Map();
+    for (const m of log.items || []) if (m.fact && validQuestion(questionFromFact(m.fact))) mine.set(m.fact, (mine.get(m.fact) || 0) + 1);
+    for (const [fact, n] of mine) { const e = byFact.get(fact) || {fact, mistakes: 0, learners: 0}; e.mistakes += n; e.learners++; byFact.set(fact, e); }
+  }
+  return [...byFact.values()].sort((a, b) => b.learners - a.learners || b.mistakes - a.mistakes);
+}
+// The "frequent mistakes" panel of the From mistakes tab.
+function mistakesPanel(list, ids) {
+  const many = ids.length > 1, shown = list.slice(0, 12);
+  const note = !ids.length ? t('chooseStudents') : !list.length ? t('noMistakesToUse') : t(many ? 'mistakesLeadMany' : 'mistakesLead');
+  return h('div', {class: 'note solved'}, icon('alert'), h('div', {class: 'stack', style: 'gap:8px;flex:1;min-width:0'},
+    h('strong', {text: t('frequentMistakesTitle')}), h('p', {class: 'small muted', text: note}),
+    shown.length ? h('div', {class: 'chips'}, shown.map(f => badge(displayFact(f.fact) + ' · ' + (many ? t('mistakesStudents', {n: f.learners}) : t('nTimes', {n: f.mistakes})), 'bad'))) : null,
+    list.length > shown.length ? h('small', {class: 'muted', text: t('moreMistakes', {n: list.length - shown.length})}) : null));
+}
+// The buttons around the portal all open the same dialog, each on its own tab.
 function solvedButton(options) {
-  const button = h('button', {type: 'button', class: 'btn secondary sm', title: t('fromSolvedHint')}, icon('target'), t('fromSolved'));
-  button.addEventListener('click', () => busy(button, async () => openSendModal({...options, only: 'solved', solved: await loadSolved(options)})));
-  return button;
+  return h('button', {type: 'button', class: 'btn secondary sm', title: t('fromSolvedHint'), on: {click: () => openSendModal({...options, mode: 'solved'})}}, icon('target'), t('fromSolved'));
 }
-// Single-mode shortcuts for buttons that only make one kind of work.
-function openActivityModal(options) { openSendModal({...options, modes: ['set'], solvedTab: false}); }
-function openAssignModal(options) { openSendModal({...options, modes: ['topic'], solvedTab: false}); }
-// The button that opens the Send assignments dialog.
+function openActivityModal(options) { openSendModal({...options, mode: 'set'}); }
+function openAssignModal(options) { openSendModal({...options, mode: 'topic'}); }
 function sendButton(options, small = false) {
   return h('button', {type: 'button', class: 'btn ' + (small ? 'secondary sm' : 'primary'), on: {click: () => openSendModal(options)}}, icon('send'), t('sendAssignments'));
 }
