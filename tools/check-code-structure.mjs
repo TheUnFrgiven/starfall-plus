@@ -12,8 +12,8 @@ const newFileLimit = 400;
 // Files that were already longer than the limit on 9 December 2026. They may shrink but not grow;
 // lower a number here when a file gets shorter.
 const largeFiles = {
-  'Game/Core/StarfallPlusGame.cs': 938,
-  'Game/World/StarfallPlusCombat.cs': 528,
+  'Game/Core/StarfallPlusGame.cs': 884,
+  'Game/World/StarfallPlusCombat.cs': 452,
   'Game/World/StarfallPlusExpedition.cs': 468,
 };
 // The only top-level types allowed in game files besides the partial StarfallPlusGame. Plain data and

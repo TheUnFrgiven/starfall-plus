@@ -30,7 +30,7 @@ internal static class StarfallPlusCollectionChecks
         StarfallUnlockTrack night = StarfallUnlocks.Tracks[1];
         Require(!StarfallUnlocks.Claim(journal, night, 0) && journal.Tokens == 0, "An unfinished goal paid a reward.");
         Require(StarfallUnlocks.Claim(journal, night, 1) && journal.Tokens == 2, "First night reward was not paid exactly once.");
-        Require(night.Goal(StarfallUnlocks.Stage(journal, night)) == "Survive 5 nights", "Claim did not advance to the related next goal.");
+        Require(night.Goal(StarfallUnlocks.Stage(journal, night)) == "Survive 5 waves", "Claim did not advance to the related next goal.");
         Require(!StarfallUnlocks.Claim(journal, night, 1) && journal.Tokens == 2, "Repeating a completed milestone paid twice.");
         Require(!StarfallUnlocks.Claim(journal, night, 4), "Next goal paid before five nights.");
         Require(StarfallUnlocks.Claim(journal, night, 5) && journal.Tokens == 4, "Five-night reward did not advance correctly.");

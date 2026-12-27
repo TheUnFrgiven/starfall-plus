@@ -8,7 +8,7 @@ Rules for every new or changed Unity script, set on 9 December 2026. `node tools
 Assets/Scripts/
   Logic/               Starfall.Logic assembly: plain C#, no Unity
   Game/Core/           the StarfallPlusGame component, saving, music
-  Game/World/          ship, map, combat, upgrades, touch controls
+  Game/World/          ship, map, combat, pilot, upgrades, touch controls
   Game/Learning/       questions, help, worked examples, teacher queue
   Game/Online/         accounts, sign-in, sync, version check
   Game/Interface/      menus, collection, pixel-art drawing

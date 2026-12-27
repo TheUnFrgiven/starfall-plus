@@ -281,25 +281,6 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         worldCamera = pilotPosition;
     }
 
-    private void MovePilot(float dt)
-    {
-        Vector2 move = touchMove;
-        if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) move.y -= 1;
-        if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) move.y += 1;
-        if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) move.x -= 1;
-        if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) move.x += 1;
-        if (move.sqrMagnitude > 1) move.Normalize();
-        pilotWalking = move.sqrMagnitude > 0;
-        if (pilotWalking)
-        {
-            pilotWalkCycle += dt * 11;
-            if (phase != Phase.Night || pilotTargetId == 0) AimPilot(AimAngle(move), dt);
-        }
-        float speed = 330 + Mathf.Min(16, UpgradeLevel(Upgrade.SalvageRig)) * 10;
-        MoveOnDeck(move * speed * dt);
-        UpdatePilotAbilities(move, dt);
-    }
-
     private void CreateNodes()
     {
         nodes.Clear();
@@ -643,42 +624,6 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private void DrawTurrets() => DrawShipEquipment();
 
     private void DrawMeteorsAndBolts() => DrawSwarm();
-
-    private void DrawPilot()
-    {
-        DrawPixelEllipse(pilotPosition + new Vector2(0, 33), 22, 7, new Color(.01f, .02f, .04f, .65f));
-        float bob = PilotBob;
-        bool behind = pilotFacing == 1;
-        DrawPilotJetpack(bob);
-        if (behind) DrawPilotWeapon();
-        Vector2 spriteAt = pilotPosition + new Vector2(0, -11 + bob);
-        float lean = pilotWalking && !reducedMotion ? Mathf.Sin(pilotWalkCycle) * 2.2f : 0;
-        if (pilotTexture != null)
-        {
-            Matrix4x4 previous = GUI.matrix;
-            GUI.matrix = LocalRotation(previous, lean, spriteAt);
-            DrawTrimmedSprite(pilotTexture, pilotFrames[pilotFacing], spriteAt, 88, Color.white);
-            GUI.matrix = previous;
-        }
-        else { Fill(pilotPosition.x - 13, pilotPosition.y - 17, 26, 34, Cream); Fill(pilotPosition.x - 9, pilotPosition.y - 11, 18, 9, Cyan); }
-        if (!behind) DrawPilotWeapon();
-    }
-
-    private void DrawPilotJetpack(float bob)
-    {
-        float flicker = reducedMotion ? .6f : .45f + .55f * Mathf.Abs(Mathf.Sin(corePulse * (pilotWalking ? 24 : 9)));
-        float length = (pilotWalking ? 16 : 7) * flicker;
-        Vector2 pack = pilotPosition + new Vector2(0, 9 + bob);
-        Fill(pack.x - 11, pack.y - 7, 5, 15, Hex("627c8d"));
-        Fill(pack.x + 6, pack.y - 7, 5, 15, Hex("627c8d"));
-        Fill(pack.x - 9, pack.y - 5, 3, 10, Hex("d1dee4"));
-        Fill(pack.x + 8, pack.y - 5, 3, 10, Hex("d1dee4"));
-        if (length <= 1) return;
-        Fill(pack.x - 8, pack.y + 8, 3, length, new Color(1f, .43f, .16f, .9f));
-        Fill(pack.x + 7, pack.y + 8, 3, length, new Color(1f, .43f, .16f, .9f));
-        Fill(pack.x - 7, pack.y + 9, 1, Mathf.Max(2, length - 4), new Color(1f, .83f, .48f, .95f));
-        Fill(pack.x + 8, pack.y + 9, 1, Mathf.Max(2, length - 4), new Color(1f, .83f, .48f, .95f));
-    }
 
     private void DrawPickupEffects()
     {
