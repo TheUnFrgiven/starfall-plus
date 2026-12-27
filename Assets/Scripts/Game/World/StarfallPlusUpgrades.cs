@@ -39,7 +39,14 @@ public sealed partial class StarfallPlusGame
     private void UpgradeCost(Upgrade upgrade, out int alloyCost, out int crystalCost)
     {
         int level = UpgradeLevel(upgrade);
-        alloyCost = (upgrade == Upgrade.CoreShield ? 4 : 3) + level * 2;
+        if (upgrade == Upgrade.IonTurret && level == 0)
+        {
+            alloyCost = 3;
+            crystalCost = 1;
+            return;
+        }
+        long rank = Math.Min(level, 10000);
+        alloyCost = (int)Math.Min(1000000L, 8L + 6L * rank + 2L * rank * rank);
         crystalCost = (upgrade == Upgrade.IonTurret ? 1 : 2) + level / 2;
     }
 
@@ -64,8 +71,8 @@ public sealed partial class StarfallPlusGame
             return turretCount < turretPads.Count ? "Build Tower " + (NextTower + 1)
                 : IsLessonExpedition ? "All Towers built" : "Upgrade Tower " + (NextTower + 1) + " · +2 shot power";
         }
-        if (upgrade == Upgrade.CoreShield) return ShieldCapacityForRank(level) + " Shield each night";
-        if (upgrade == Upgrade.PlasmaRifle) return (RifleDamage + (next ? 1 : 0)) + " shot power";
+        if (upgrade == Upgrade.CoreShield) return ShieldCapacityForRank(level) + " Shield each wave";
+        if (upgrade == Upgrade.PlasmaRifle) return Mathf.Min(5, 1 + rifleLevels + (next ? 1 : 0)) + " shots per burst";
         if (upgrade == Upgrade.OrbitDrones) return Mathf.Min(8, level + 1) + " drones · " + (1 + level + astronautLevel / 5) + " shot power";
         if (upgrade == Upgrade.Regeneration) return "Repairs Health during raids · Level " + level;
         return "+" + level + " metal per enemy cache";
@@ -169,7 +176,7 @@ public sealed partial class StarfallPlusGame
         UiText("Solve a maths puzzle to build or upgrade.", new Rect(196, 57, 520, 30), 20, false, UiMuted);
         DrawClearMaterial(MaterialKind.Alloy, alloy, new Rect(720, 18, 240, 60));
         DrawClearMaterial(MaterialKind.Crystal, crystal, new Rect(976, 18, 280, 60));
-        UiText(IsLessonExpedition ? StarfallCurriculum.Names[expeditionLesson] + " · Day " + night + " of " + LessonNightCount : "Infinite",
+        UiText(IsLessonExpedition ? StarfallCurriculum.Names[expeditionLesson] + " · Wave " + night + " of " + LessonNightCount : "Infinite",
             new Rect(32, 120, 1100, 56), 23, true, UiBlue);
         for (int i = 0; i < AvailableUpgrades.Length; i++)
         {
@@ -205,7 +212,7 @@ public sealed partial class StarfallPlusGame
     {
         OverlayShade(.8f); UiCard(new Rect(200, 100, 880, 620), Mint);
         UiText("You kept the spaceship safe!", new Rect(232, 122, 816, 66), 36, true, UiInk, TextAnchor.MiddleCenter);
-        UiText("Night " + night + " complete · Your tools and learning are kept.", new Rect(232, 200, 816, 48), 24, false, UiMuted, TextAnchor.MiddleCenter);
+        UiText("Wave " + night + " complete · Your tools and learning are kept.", new Rect(232, 200, 816, 48), 24, false, UiMuted, TextAnchor.MiddleCenter);
         for (int i = 0; i < 2; i++)
         {
             Rect box = new Rect(250 + i * 402, 288, 378, 180); UiRound(box, i == 0 ? Hex("e5f3fc") : Hex("fff0d4"));
@@ -213,8 +220,8 @@ public sealed partial class StarfallPlusGame
             UiText(i == 0 ? "+" + dawnAlloyReward : "1–2", new Rect(box.x + 132, box.y + 35, 224, 56), i == 0 ? 42 : 38, true, UiBlue);
             UiText(i == 0 ? "Metal" : "Crystals per solve", new Rect(box.x + 132, box.y + 102, 224, 44), 22, true);
         }
-        UiText((dawnCleanDefense ? "Clean defense! " : "") + "Solve questions for crystals. Health +" + Mathf.Min(10, coreMaxHp - coreHp) + (ShieldEnabled ? ". Shield recharges before the next night." : "."), new Rect(250, 500, 780, 65), 23, false, UiMuted, TextAnchor.MiddleCenter);
-        if (MenuButton(IsLessonExpedition ? (night == LessonNightCount ? "Collect & finish mission" : "Collect & start the next day") : "Collect & keep exploring", new Rect(300, 610, 680, 76), Cyan, true, true)) ClaimWaveRewards();
+        UiText((dawnCleanDefense ? "Clean defense! " : "") + "Solve questions for crystals. Health +" + Mathf.Min(10, coreMaxHp - coreHp) + (ShieldEnabled ? ". Shield recharges before the next wave." : "."), new Rect(250, 500, 780, 65), 23, false, UiMuted, TextAnchor.MiddleCenter);
+        if (MenuButton(IsLessonExpedition ? (night == LessonNightCount ? "Collect & finish mission" : "Collect & start the next wave") : "Collect & keep exploring", new Rect(300, 610, 680, 76), Cyan, true, true)) ClaimWaveRewards();
     }
 
     private void ClaimWaveRewards()
@@ -233,7 +240,7 @@ public sealed partial class StarfallPlusGame
         else
         {
             BeginNextDay();
-            notice = IsLessonExpedition ? "Day " + night + " supplies delivered. Build or upgrade before the raid."
+            notice = IsLessonExpedition ? "Wave " + night + " supplies delivered. Build or upgrade before the raid."
                 : "Health +" + repaired + ". Raid supplies collected.";
             noticeTimer = 5;
         }

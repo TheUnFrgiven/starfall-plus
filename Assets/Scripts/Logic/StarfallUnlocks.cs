@@ -24,9 +24,9 @@ public sealed class StarfallUnlockTrack
         switch (Metric)
         {
             case 0: return stage == 0 ? "Build your first Tower" : "Make " + count + " upgrades";
-            case 1: return "Survive " + count + (n == 1 ? " night" : " nights");
+            case 1: return "Survive " + count + (n == 1 ? " wave" : " waves");
             case 3: return "Use Blast " + count + " times";
-            case 4: return "Protect all Health for " + count + " nights";
+            case 4: return "Protect all Health for " + count + " waves";
             case 5: return "Stop " + count + " meteors";
             case 6: return "Solve " + count + " puzzles with help";
             case 7: return "Solve " + count + " puzzles yourself";

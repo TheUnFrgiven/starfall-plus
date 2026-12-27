@@ -385,7 +385,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         meteors.Clear(); bolts.Clear();
         pulseCharge = Mathf.Max(35, pulseCharge); pulseAge = 10;
         activeEnemyCount = 0;
-        incomingText = "METEOR STORM  ·  NIGHT " + night;
+        incomingText = "METEOR STORM  ·  WAVE " + night;
         SaveExpedition();
     }
 
@@ -393,7 +393,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     {
         phase = Phase.Night;
         SeedOpeningSwarm();
-        notice = "Night " + night + " · keep the SHIP standing until dawn.";
+        notice = "Wave " + night + " · keep the SHIP standing until dawn.";
         noticeTimer = 4;
         SpawnBurst(corePosition, Cyan, 22);
     }
@@ -555,6 +555,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         GUI.enabled = controlsEnabled && !fieldBlocked;
         GUI.matrix = worldCanvasMatrix * Matrix4x4.TRS(new Vector3(WorldOrigin.x, WorldOrigin.y, 0), Quaternion.identity, new Vector3(WorldZoom, WorldZoom, 1));
         DrawWorld();
+        DrawReactorInflow();
         DrawSalvageNodes();
         DrawTurrets();
 
@@ -714,8 +715,9 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         Fill(GameHudX(738), 11, 2, 64, Hex("284357"));
         Fill(GameHudX(982), 11, 2, 64, Hex("284357"));
         if (MenuButton("Home", MenuAction, Cyan)) pauseOpen = true;
-        UiText((phase == Phase.Night || phase == Phase.Warning ? "NIGHT " : "DAY ") + night, GameHudRect(new Rect(162, 13, 150, 36)), 25, true, Hex("f0f7fb"));
-        UiText(IsLessonExpedition ? "MISSION · " + night + "/" + LessonNightCount : "PILOT LEVEL " + astronautLevel, GameHudRect(new Rect(164, 53, 160, 28)), 15, true, Hex("a7bdcc"));
+        UiText("WAVE " + night, GameHudRect(new Rect(162, 13, 150, 36)), 25, true, Hex("f0f7fb"));
+        if (IsLessonExpedition)
+            UiText("MISSION · " + night + "/" + LessonNightCount, GameHudRect(new Rect(164, 53, 160, 28)), 15, true, Hex("a7bdcc"));
         DrawHealthAndShield();
         DrawClearMaterial(MaterialKind.Alloy, alloy, GameHudRect(new Rect(752, 18, 225, 60)));
         DrawClearMaterial(MaterialKind.Crystal, crystal, GameHudRect(new Rect(993, 18, 263, 60)));
@@ -726,7 +728,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
             {
                 if (MenuButton("Build / upgrade", BuildAction, Cyan, true, true)) OpenEquipmentBay(RecommendedUpgrade);
                 if (MenuButton("Solve for crystals", QuestionAction, Gold, true, true)) StartResourceQuestion();
-                if (MenuButton("Start night " + night, LaunchAction, Gold)) RequestNightLaunch();
+                if (MenuButton("Start wave " + night, LaunchAction, Gold)) RequestNightLaunch();
             }
             else
             {

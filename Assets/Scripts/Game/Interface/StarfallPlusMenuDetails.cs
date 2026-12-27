@@ -49,8 +49,8 @@ public sealed partial class StarfallPlusGame
         { reducedMotion = !reducedMotion; learningProfile.ReducedMotion = reducedMotion; SaveLearningProfile(); }
         UiText("Blaster aim", new Rect(358, 496, 232, 32), 23, true);
         UiText(pilotJournal.ManualAim
-            ? Application.isMobilePlatform ? "Right stick to aim and fire" : "Mouse to aim · hold click to fire"
-            : Application.isMobilePlatform ? "Auto-fire · right stick overrides" : "Automatically tracks enemies",
+            ? Application.isMobilePlatform ? "Right stick aims · slight aim assist" : "Mouse to aim · hold click to fire"
+            : Application.isMobilePlatform ? "Auto-aim and auto-fire" : "Automatically tracks enemies",
             new Rect(358, 531, 242, 40), 18, false, UiMuted);
         if (MenuButton(pilotJournal.ManualAim ? "Manual" : "Auto", new Rect(616, 497, 118, 54), Cyan, true, pilotJournal.ManualAim))
         { pilotJournal.ManualAim = !pilotJournal.ManualAim; SavePilotJournal(); }

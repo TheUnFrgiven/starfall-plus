@@ -14,8 +14,8 @@ Shader "Hidden/Starfall/CalmDeck"
             fixed4 frag(v2f_img input) : SV_Target
             {
                 fixed4 source = tex2D(_MainTex, input.uv);
-                // Keep the new silver hull bright and preserve the map's colorful resource beds.
-                half3 color = lerp(source.rgb, half3(.91, .95, .98), .06);
+                // Preserve the art's original contrast and color, then lower its brightness evenly.
+                half3 color = source.rgb * .80;
                 // Feather the painting into a full-screen sky instead of repeating a cropped strip.
                 half2 edge = min(input.uv, 1 - input.uv);
                 half fade = smoothstep(0, .025, min(edge.x, edge.y));

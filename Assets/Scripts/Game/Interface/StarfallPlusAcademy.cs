@@ -220,7 +220,7 @@ public sealed partial class StarfallPlusGame
         UiText("An example", new Rect(358, 451, 818, 36), 24, true);
         UiText(StarfallCurriculum.Example(lesson), new Rect(358, 493, 818, 88), 48, true, UiBlue, TextAnchor.MiddleCenter);
         if (MenuButton("Choose difficulty", new Rect(334, 630, 866, 74), Cyan, true, true)) NavigateHub(HubPage.Difficulty);
-        UiText("Play a three-night mission or practise five questions.", new Rect(334, 721, 866, 55), 20, false, UiMuted);
+        UiText("Play a five-wave mission or practise five questions.", new Rect(334, 721, 866, 55), 20, false, UiMuted);
     }
 
     private void DrawDefenderGuide()
