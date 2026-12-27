@@ -71,6 +71,9 @@ function t(key, vars) {
   const entry = STRINGS[key];
   if (!entry) { console.warn('Missing text: ' + key); return key; }
   let text = entry[lang === 'tr' ? 1 : 0];
+  // English counts of one: "1 students are" reads "1 student is", "1 tries" reads "1 try".
+  if (vars && lang !== 'tr') for (const [name, value] of Object.entries(vars)) if (Number(value) === 1)
+    text = text.replace(new RegExp('\\{' + name + '\\} (\\w{2,}?)(ies|s)\\b( are| were)?', 'g'), (_, stem, end, verb) => '{' + name + '} ' + stem + (end === 'ies' ? 'y' : '') + (verb === ' are' ? ' is' : verb === ' were' ? ' was' : ''));
   if (vars) text = text.replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? '');
   return text;
 }
@@ -469,6 +472,70 @@ function closeDropdown(focusButton = false) {
   current.list.remove();
   if (focusButton) current.btn.focus();
 }
+// A date field that opens a month calendar under it, in the look of the report range picker but for
+// a single day from min to max. Shortcuts offer common due dates. value is the chosen "YYYY-MM-DD".
+function datePicker(value, {min, max, label}) {
+  let current = value;
+  const text = h('span', {class: 'dd-label'});
+  const btn = h('button', {type: 'button', class: 'dd-btn date-btn', 'aria-haspopup': 'dialog', 'aria-expanded': 'false'}, icon('calendar'), text, h('span', {class: 'dd-chev'}, icon('chevron')));
+  const sync = () => {
+    text.textContent = dayDate(current).toLocaleDateString(locale(), {weekday: 'short', day: 'numeric', month: 'long', year: 'numeric'});
+    btn.setAttribute('aria-label', [label, text.textContent].filter(Boolean).join(': '));
+  };
+  const picker = {el: h('div', {class: 'dd'}, btn), get value() { return current; }};
+  const daysFrom = day => Math.round((dayDate(day) - dayDate(isoDay(new Date()))) / 86400000);
+  const choose = day => { current = day; sync(); closeDropdown(true); btn.dispatchEvent(new Event('change', {bubbles: true})); };
+  function open() {
+    closeDropdown();
+    const today = isoDay(new Date());
+    let month = current.slice(0, 7);
+    const pop = h('div', {class: 'dd-pop date-pop', role: 'dialog', tabindex: '-1', 'aria-label': label || t('dueDate')});
+    const grid = h('div', {class: 'cal', role: 'grid'});
+    const summary = h('p', {class: 'cal-summary small'});
+    const endOfMonth = isoDay(new Date(dayDate(today).getFullYear(), dayDate(today).getMonth() + 1, 0));
+    const shortcuts = [[t('dueTomorrow'), isoDay(dayDate(today, 1))], [t('dueInDays', {n: 3}), isoDay(dayDate(today, 3))],
+      [t('dueInWeek'), isoDay(dayDate(today, 7))], [t('dueInTwoWeeks'), isoDay(dayDate(today, 14))], [t('dueEndOfMonth'), endOfMonth]]
+      .filter(([, day], i, all) => day >= min && day <= max && all.findIndex(x => x[1] === day) === i);
+    const chips = h('div', {class: 'chips cal-shortcuts'}, shortcuts.map(([name, day]) => h('button', {type: 'button', class: 'btn secondary sm', 'aria-pressed': String(day === current), text: name, on: {click: () => choose(day)}})));
+    const draw = () => {
+      // The days the learners have, from today to the due day, are shaded like a report range.
+      grid.replaceChildren(...monthCalendar({month, earliest: min, latest: max, pressed: day => day === current,
+        dayClass: day => [day >= today && day <= current ? 'in' : '', day === today ? 'start' : '', day === current ? 'edge end' : ''],
+        onDay: choose, onMonth: m => { month = m; draw(); place(); }}));
+      const n = daysFrom(current);
+      summary.textContent = t('dueSummary', {date: dayDate(current).toLocaleDateString(locale(), {dateStyle: 'full'})}) + ' · ' + (n === 0 ? t('dueTodayShort') : n === 1 ? t('dueTomorrow') : t('dueInDays', {n}));
+    };
+    draw();
+    pop.append(chips, grid, summary);
+    pop.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeDropdown(true); } });
+    pop.addEventListener('focusout', e => { if (e.relatedTarget && !pop.contains(e.relatedTarget) && e.relatedTarget !== btn) closeDropdown(); });
+    // Shown in the top layer like the themed dropdowns, so a dialog's scrolling body never clips it.
+    (btn.closest('dialog') || document.body).append(pop);
+    if (pop.showPopover) { pop.popover = 'manual'; pop.showPopover(); }
+    function place() {
+      const r = btn.getBoundingClientRect(), width = Math.min(340, innerWidth - 16);
+      pop.style.width = width + 'px';
+      pop.style.maxHeight = (innerHeight - 16) + 'px';
+      const height = pop.offsetHeight, below = innerHeight - r.bottom - 8, above = r.top - 8;
+      const top = height <= below ? r.bottom + 4 : height <= above ? r.top - 4 - height : Math.max(8, innerHeight - 8 - height);
+      pop.style.left = Math.max(8, Math.min(r.right - width, innerWidth - width - 8)) + 'px';
+      pop.style.top = top + 'px';
+    }
+    place();
+    const outside = e => { if (!pop.contains(e.target) && !btn.contains(e.target)) closeDropdown(); };
+    const scrolled = e => { if (e.target !== pop && !pop.contains(e.target)) closeDropdown(); };
+    document.addEventListener('pointerdown', outside, true);
+    addEventListener('scroll', scrolled, true);
+    addEventListener('resize', closeDropdown);
+    const cleanup = () => { document.removeEventListener('pointerdown', outside, true); removeEventListener('scroll', scrolled, true); removeEventListener('resize', closeDropdown); };
+    openDropdown = {sel: picker, btn, list: pop, cleanup};
+    btn.setAttribute('aria-expanded', 'true');
+    (pop.querySelector('.day[aria-pressed=true]') || pop).focus({preventScroll: true});
+  }
+  btn.addEventListener('click', () => { if (openDropdown?.sel === picker) closeDropdown(); else open(); });
+  sync();
+  return picker;
+}
 function openList(sel, btn, sync) {
   closeDropdown();
   const options = [...sel.options];
@@ -600,6 +667,26 @@ function periodControl() {
     on: {click: () => openRangePicker()}}, icon('calendar'), h('span', {text: custom ? rangeText(period) : t('chooseDates')})));
   return group;
 }
+// One month of day buttons, shared by the report range picker and the due date picker. Days outside
+// earliest..latest are disabled; dayClass adds classes and pressed marks chosen days.
+const shiftMonth = (ym, n) => { const d = dayDate(ym + '-01'); d.setMonth(d.getMonth() + n); return isoDay(d).slice(0, 7); };
+function monthCalendar({month, earliest, latest, dayClass = () => [], pressed = () => false, onDay, onMonth}) {
+  const today = isoDay(new Date());
+  const first = dayDate(month + '-01'), offset = (first.getDay() + 6) % 7, length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const weekdays = Array.from({length: 7}, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), {weekday: 'short'}));
+  const prev = h('button', {type: 'button', class: 'btn ghost icon sm', 'aria-label': t('prevMonth'), disabled: month <= earliest.slice(0, 7), on: {click: () => onMonth(shiftMonth(month, -1))}}, icon('left'));
+  const next = h('button', {type: 'button', class: 'btn ghost icon sm', 'aria-label': t('nextMonth'), disabled: month >= latest.slice(0, 7), on: {click: () => onMonth(shiftMonth(month, 1))}}, icon('right'));
+  const cells = [];
+  for (let i = 0; i < offset; i++) cells.push(h('span'));
+  for (let d = 1; d <= length; d++) {
+    const day = month + '-' + String(d).padStart(2, '0');
+    cells.push(h('button', {type: 'button', class: ['day', ...dayClass(day), day === today ? 'today' : ''].filter(Boolean).join(' '),
+      disabled: day > latest || day < earliest, 'aria-pressed': String(pressed(day)), 'aria-label': dayDate(day).toLocaleDateString(locale(), {dateStyle: 'full'}), text: d,
+      on: {click: () => onDay(day)}}));
+  }
+  return [h('div', {class: 'cal-head'}, prev, h('strong', {text: first.toLocaleDateString(locale(), {month: 'long', year: 'numeric'})}), next),
+    h('div', {class: 'cal-grid'}, weekdays.map(w => h('span', {class: 'wd', text: w})), cells)];
+}
 // A month calendar: the first click picks the start day, the second the end day. Shortcuts fill common ranges.
 function openRangePicker() {
   const today = isoDay(new Date()), earliest = isoDay(dayDate(today, -730));
@@ -607,29 +694,20 @@ function openRangePicker() {
   let picking = false, month = range.to.slice(0, 7);
   const summary = h('p', {class: 'cal-summary', 'aria-live': 'polite'});
   const grid = h('div', {class: 'cal', role: 'grid'});
-  const monthStart = ym => dayDate(ym + '-01');
-  const shiftMonth = (ym, n) => { const d = monthStart(ym); d.setMonth(d.getMonth() + n); return isoDay(d).slice(0, 7); };
   const spanDays = r => Math.round((dayDate(r.to) - dayDate(r.from)) / 86400000) + 1;
-  const weekdays = Array.from({length: 7}, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), {weekday: 'short'}));
   function draw() {
-    const first = monthStart(month), offset = (first.getDay() + 6) % 7, length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
-    const prev = h('button', {type: 'button', class: 'btn ghost icon sm', 'aria-label': t('prevMonth'), disabled: shiftMonth(month, -1) < earliest.slice(0, 7), on: {click: () => { month = shiftMonth(month, -1); draw(); }}}, icon('left'));
-    const next = h('button', {type: 'button', class: 'btn ghost icon sm', 'aria-label': t('nextMonth'), disabled: month >= today.slice(0, 7), on: {click: () => { month = shiftMonth(month, 1); draw(); }}}, icon('right'));
-    const cells = [];
-    for (let i = 0; i < offset; i++) cells.push(h('span'));
-    for (let d = 1; d <= length; d++) {
-      const day = month + '-' + String(d).padStart(2, '0');
-      const inRange = day >= range.from && day <= range.to, edge = day === range.from || day === range.to;
-      cells.push(h('button', {type: 'button', class: ['day', inRange ? 'in' : '', edge ? 'edge' : '', day === range.from ? 'start' : '', day === range.to ? 'end' : '', day === today ? 'today' : ''].filter(Boolean).join(' '),
-        disabled: day > today || day < earliest, 'aria-pressed': String(inRange), 'aria-label': dayDate(day).toLocaleDateString(locale(), {dateStyle: 'full'}), text: d,
-        on: {click: () => {
-          if (!picking) { range = {from: day, to: day}; picking = true; }
-          else { range = day < range.from ? {from: day, to: range.from} : {from: range.from, to: day}; picking = false; }
-          draw();
-        }}}));
-    }
-    grid.replaceChildren(h('div', {class: 'cal-head'}, prev, h('strong', {text: first.toLocaleDateString(locale(), {month: 'long', year: 'numeric'})}), next),
-      h('div', {class: 'cal-grid'}, weekdays.map(w => h('span', {class: 'wd', text: w})), cells));
+    grid.replaceChildren(...monthCalendar({month, earliest, latest: today,
+      dayClass: day => {
+        const inRange = day >= range.from && day <= range.to;
+        return [inRange ? 'in' : '', day === range.from || day === range.to ? 'edge' : '', day === range.from ? 'start' : '', day === range.to ? 'end' : ''];
+      },
+      pressed: day => day >= range.from && day <= range.to,
+      onDay: day => {
+        if (!picking) { range = {from: day, to: day}; picking = true; }
+        else { range = day < range.from ? {from: day, to: range.from} : {from: range.from, to: day}; picking = false; }
+        draw();
+      },
+      onMonth: m => { month = m; draw(); }}));
     summary.textContent = (range.from === range.to ? t('singleDay') : t('nDays', {n: spanDays(range)})) + ': ' + rangeText(range) + (picking ? ' · ' + t('pickEndDay') : '');
   }
   const monday = isoDay(dayDate(today, -((new Date().getDay() + 6) % 7)));
@@ -690,7 +768,8 @@ function studentPicker(learners, selected = [], {disabled = () => null, onChange
   const chosen = new Set(selected);
   const list = h('div', {class: 'pick-list'});
   const boxes = [];
-  for (const l of learners) {
+  // The students chosen when the picker opens come first; the order then stays put while boxes change.
+  for (const l of [...learners].sort((a, b) => chosen.has(b.id) - chosen.has(a.id))) {
     const reason = disabled(l);
     const box = h('input', {type: 'checkbox', disabled: Boolean(reason)});
     box.checked = !reason && chosen.has(l.id);

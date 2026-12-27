@@ -472,7 +472,8 @@ function classWork(c, o) {
         h('span', {class: 'grow', text: names[id] || '?'}), h('span', {class: 'small muted', text: (p?.done || 0) + ' / ' + a.target}), p?.done ? badge(fmtPct(pct(p.correct, p.done)), tone(pct(p.correct, p.done))) : null,
         p?.mistakes ? badge(t('nMistakes', {n: p.mistakes}), 'bad') : null); })),
         a.progress.some(p => p.mistakes) ? h('button', {type: 'button', class: 'btn secondary sm', style: 'margin-top:8px', on: {click: () => openAssignmentMistakes(a, names)}}, icon('search'), t('seeWrongAnswers')) : null)),
-      h('div', {class: 'stack', style: 'gap:6px;justify-items:end'}, overdue ? badge(t('dueDone'), '') : badge(t('dueOn', {date: dateText(a.due_on)}), 'info'),
+      // An assignment ends when everyone reaches the number of questions, or when the due date passes.
+      h('div', {class: 'stack', style: 'gap:6px;justify-items:end'}, finished === targets.length ? badge(t('done'), 'good', 'check') : overdue ? badge(t('dueDone'), '') : badge(t('dueOn', {date: dateText(a.due_on)}), 'info'),
         h('button', {type: 'button', class: 'btn ghost sm', on: {click: e => busy(e.currentTarget, async () => {
           if (!await confirmDialog(t('removeAssignmentConfirm'), {confirmLabel: t('remove')})) return;
           await rpc('remove_assignment', {assignment: a.id}); await refreshAll(t('assignmentRemoved'));
@@ -1033,13 +1034,14 @@ function fixedTarget(ids) {
 function assignPane({room, members, topic: startTopic = 0, difficulty = 0, solved = false, fixed = null, onTarget}) {
   const topic = topicSelect(startTopic), level = levelSelect(difficulty);
   const amount = h('input', {type: 'number', min: 1, max: 100, value: '10', required: true});
-  const due = h('input', {type: 'date', min: addDays(0), value: addDays(7), required: true});
+  const today = isoDay(new Date());
+  const due = datePicker(isoDay(dayDate(today, 7)), {min: today, max: isoDay(dayDate(today, 365)), label: t('dueDate')});
   const target = fixed ? fixedTarget(fixed) : room ? targetPicker(room, members, onTarget) : ownPicker(members, onTarget);
   let pairs = null;
   return {title: t('assignTopic'), lead: t('assignTopicLead'), wide: false, label: t('assign'), icon: null,
     members: () => target.members(),
     limit(next) { pairs = next; limitSkills(topic, level, next); },
-    body: [h('div', {class: 'grid2'}, field(t('topic'), topic), field(t('difficulty'), level), field(t('numberOfQuestions'), amount), field(t('dueDate'), due)), target.el,
+    body: [h('div', {class: 'grid2'}, field(t('topic'), topic), field(t('difficulty'), level), field(t('numberOfQuestions'), amount), field(t('dueDate'), due.el)), target.el,
       h('div', {class: 'note'}, icon('info'), h('span', {text: t('assignmentGameNote')}))],
     async submit() {
       if (solved && !pairs?.has(topic.value + ':' + level.value)) throw Error(t('solvedOnly'));
@@ -1133,7 +1135,7 @@ function solvedSummary(data, onRule) {
   const note = h('p', {class: 'small muted'}), body = h('div', {class: 'solved-rows'});
   const ruleSeg = data.multi ? fillRow(segmented([['all', t('solvedByAll')], ['any', t('solvedByAny')]], rule, value => { rule = value; onRule(); }, t('solvedRule'))) : null;
   const el = h('div', {class: 'note solved'}, icon('target'), h('div', {class: 'stack', style: 'gap:8px;flex:1;min-width:0'},
-    h('div', {class: 'row', style: 'justify-content:space-between'}, h('strong', {text: t('whereTheyStruggle')}), ruleSeg), note, body));
+    h('div', {class: 'row', style: 'justify-content:space-between'}, h('strong', {text: data.multi ? t('whereTheyStruggle') : t('whereTheyStruggleOne')}), ruleSeg), note, body));
   const row = (e, many) => h('div', {class: 'solved-row'}, h('span', {text: skillName(e.topic, e.difficulty)}), meter(pct(e.correct, e.first), e.correct + '/' + e.first),
     h('small', {class: 'muted', text: [t('solvedStats', {n: e.first, m: e.mistakes}), many ? t('solvedStudents', {n: e.learners, total: many}) : null].filter(Boolean).join(' · ')}));
   return {el, update(ids) {

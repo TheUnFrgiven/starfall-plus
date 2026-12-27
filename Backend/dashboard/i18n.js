@@ -252,7 +252,7 @@ const STRINGS = {
   editGroupNamed: ['Edit {name}', '{name} grubunu düzenle'], deleteGroupNamed: ['Delete {name}', '{name} grubunu sil'],
   questionSetShort: ['Question set', 'Soru seti'], sendAssignments: ['Send assignments', 'Ödev gönder'],
   fromSolved: ['From what they solved', 'Çözdüklerinden'], fromSolvedHint: ['Send work only from topics and levels they have answered', 'Yalnızca cevapladıkları konu ve zorluklardan ödev gönderin'],
-  whereTheyStruggle: ['Where they struggle', 'Zorlandıkları yerler'],
+  whereTheyStruggle: ['Where they struggle', 'Zorlandıkları yerler'], whereTheyStruggleOne: ['Where they struggle', 'Zorlandığı yerler'],
   solvedLead: ['Topics and levels answered in the last year, weakest first by first-try answers. Only these can be chosen below.', 'Son bir yılda cevaplanan konu ve zorluklar, ilk denemeye göre en zayıftan başlayarak. Aşağıda yalnızca bunlar seçilebilir.'],
   solvedRule: ['Which topics', 'Hangi konular'], solvedByAll: ['Solved by all', 'Hepsinin çözdükleri'], solvedByAny: ['Solved by any', 'En az birinin çözdükleri'],
   noSharedSolved: ['The chosen students have no topic and level they have all answered. Choose "Solved by any" or fewer students.', 'Seçili öğrencilerin hepsinin cevapladığı bir konu ve zorluk yok. "En az birinin çözdükleri"ni seçin ya da daha az öğrenci seçin.'],
@@ -267,6 +267,8 @@ const STRINGS = {
   // Date range calendar
   chooseDates: ['Choose dates', 'Tarih seç'], chooseDatesLead: ['Pick a start day, then an end day. Pick the same day twice for a single-day report.', 'Önce başlangıç gününü, sonra bitiş gününü seçin. Tek günlük rapor için aynı güne iki kez tıklayın.'],
   prevMonth: ['Previous month', 'Önceki ay'], nextMonth: ['Next month', 'Sonraki ay'], singleDay: ['Single day', 'Tek gün'], nDays: ['{n} days', '{n} gün'],
+  dueTomorrow: ['Tomorrow', 'Yarın'], dueInDays: ['In {n} days', '{n} gün sonra'], dueInWeek: ['In a week', '1 hafta sonra'], dueInTwoWeeks: ['In 2 weeks', '2 hafta sonra'],
+  dueEndOfMonth: ['End of the month', 'Ay sonu'], dueSummary: ['Due {date}', 'Son gün: {date}'], dueTodayShort: ['today', 'bugün'],
   pickEndDay: ['now pick the end day', 'şimdi bitiş gününü seçin'], today: ['Today', 'Bugün'], yesterday: ['Yesterday', 'Dün'],
   thisWeek: ['This week', 'Bu hafta'], lastWeek: ['Last week', 'Geçen hafta'], thisMonth: ['This month', 'Bu ay'], lastMonth: ['Last month', 'Geçen ay'],
   showReport: ['Show report', 'Raporu göster'], rangeTooLong: ['Choose a period of at most one year.', 'En fazla bir yıllık bir dönem seçin.'],
