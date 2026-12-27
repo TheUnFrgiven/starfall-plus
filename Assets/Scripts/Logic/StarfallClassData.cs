@@ -55,29 +55,14 @@ public sealed class StarfallActivityQuestion
 [Serializable] public sealed class StarfallActivity { public string id, title, room; public StarfallActivityQuestion[] questions; }
 [Serializable] public sealed class StarfallActivityList { public StarfallActivity[] activities; }
 
-// Quiet focus chosen by a teacher or parent: a share of regular questions comes from one topic.
-[Serializable]
-public sealed class StarfallFocusPlan
-{
-    public string id = "", ends_on = "";
-    public int topic, difficulty, intensity, remaining;
-
-    public bool IsValid => !string.IsNullOrEmpty(id) && id.Length <= 40 && topic >= 0 && topic < StarfallCurriculum.Names.Length &&
-        difficulty >= 0 && difficulty <= 2 && intensity >= 1 && intensity <= 3 && remaining > 0;
-
-    public float Share => ShareFor(intensity);
-
-    // Light, medium and strong focus: the share of questions that come from the focus topic.
-    public static float ShareFor(int intensity) => intensity == 1 ? .25f : intensity == 3 ? .6f : .4f;
-}
-
-// One waiting piece of work in the learner's queue: a question set, topic work or quiet focus.
-// The learner's copy carries no adult names or titles.
+// One waiting piece of work in the learner's queue: a question set or topic work. The learner's copy
+// carries no adult names or titles. Quiet focus items, which older saved queues may still hold, are
+// no longer valid and are dropped.
 [Serializable]
 public sealed class StarfallQueueItem
 {
     public string kind = "", id = "", run = "";
-    public int topic, difficulty, intensity, remaining, stage;
+    public int topic, difficulty, remaining, stage;
     public StarfallActivityQuestion[] questions;
 
     public bool IsValid
@@ -88,15 +73,11 @@ public sealed class StarfallQueueItem
             if (kind == "set")
                 return questions != null && questions.Length >= 1 && questions.Length <= 20 && stage >= 0 && stage < questions.Length &&
                     Array.TrueForAll(questions, q => q != null && q.IsValid) && (string.IsNullOrEmpty(run) || run.Length == 32);
-            if (kind == "topic" || kind == "focus")
-                return topic >= 0 && topic < StarfallCurriculum.Names.Length && difficulty >= 0 && difficulty <= 2 &&
-                    (kind == "topic" || intensity >= 1 && intensity <= 3);
+            if (kind == "topic")
+                return topic >= 0 && topic < StarfallCurriculum.Names.Length && difficulty >= 0 && difficulty <= 2;
             return false;
         }
     }
-
-    // Quiet focus keeps its light, medium or strong share of questions while it is at the front.
-    public float Share => StarfallFocusPlan.ShareFor(intensity);
 }
 
 [Serializable] public sealed class StarfallQueue { public StarfallQueueItem[] items; }

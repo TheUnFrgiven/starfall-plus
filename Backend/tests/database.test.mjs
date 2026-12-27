@@ -7,14 +7,14 @@ const migrationDir = new URL('../supabase/migrations/', import.meta.url);
 const classroomMigration = '20261202083950_classroom_portal.sql';
 const applyMigration = async (db, file) => db.exec(await readFile(new URL(file, migrationDir), 'utf8'));
 
-async function setup({ beforeClassroom = false } = {}) {
+async function setup({ beforeClassroom = false, before = beforeClassroom ? classroomMigration : null } = {}) {
  const db = new PGlite();
  await db.exec(`create role anon; create role authenticated; create role service_role bypassrls; create schema auth;
  create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb,raw_app_meta_data jsonb);
  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
  grant usage on schema public,auth to anon,authenticated,service_role; grant execute on function auth.uid() to public;`);
  for (const file of (await readdir(migrationDir)).filter(x => x.endsWith('.sql')).sort()) {
-   if (beforeClassroom && file === classroomMigration) break;
+   if (file === before) break;
    await applyMigration(db, file);
  }
  return db;
@@ -213,7 +213,7 @@ test('real Postgres: student logins, class activities, replay and private report
  await assert.rejects(call('student_activities',learner));
 });
 
-test('real Postgres: teacher dashboard roles, groups, targeted work, overview and quiet focus', async t => {
+test('real Postgres: teacher dashboard roles, groups, targeted work, overview and parent topic work', async t => {
  const db = await setup();
  t.after(() => db.close());
  const [parent,teacher,other,student,parent2] = [1,2,3,4,5].map(n => '00000000-0000-0000-0000-00000000010'+n);
@@ -275,24 +275,14 @@ test('real Postgres: teacher dashboard roles, groups, targeted work, overview an
  const assignment = await call('assign_practice',room,1,1,10,today,[fox]);
  await actor(parent2); await assert.rejects(call('remove_assignment',assignment));
 
- // Focus practice needs the parent's permission before a teacher can assign it.
- await actor(teacher);
- await assert.rejects(call('assign_focus',[fox],1,1,2,10,today));
- await actor(parent2); await assert.rejects(call('set_focus_allowed',fox,true));
- await actor(parent); await call('set_focus_allowed',fox,true);
- await actor(teacher);
- await assert.rejects(call('assign_focus',[fox],1,1,9,10,today));
- await assert.rejects(call('assign_focus',[fox],1,1,2,10,'2000-01-01'));
- assert.equal(await call('assign_focus',[fox],1,1,2,10,today),1);
+ // Quiet focus is gone: its calls no longer exist, and older game builds asking for a plan get none.
+ await assert.rejects(call('assign_focus',[fox],1,1,2,10,today,false));
  await actor(student);
- const focus = await call('student_focus',fox);
- assert.equal(focus.topic,1); assert.equal(focus.difficulty,1); assert.equal(focus.intensity,2); assert.equal(focus.remaining,10);
- await actor(parent); assert.equal((await call('student_focus',owl)).id,'');
+ assert.deepEqual(await call('student_focus',fox),{id:''});
 
- // The game tags quiet focus answers; reports count them without revealing anything to the learner.
- await actor(student);
+ // Answers that older builds tagged with a focus plan are still accepted and count as regular answers.
  const record = (n,event) => call('record_device_attempt',String(n).padStart(32,'f'),fox,JSON.stringify(event));
- const base = {Topic:1,Difficulty:1,Kind:'answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:8,Fact:'1:9-4',Focus:focus.id};
+ const base = {Topic:1,Difficulty:1,Kind:'answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:8,Fact:'1:9-4',Focus:'c'.repeat(32)};
  for (let i=0;i<4;i++) await record(i,base);
  await record(4,{...base,Correct:false});
  await record(5,{...base,Fact:'0:3+4',Topic:0,Focus:''});
@@ -300,38 +290,50 @@ test('real Postgres: teacher dashboard roles, groups, targeted work, overview an
  const run = {Topic:1,Difficulty:0,Kind:'activity_answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:5,
    Activity:forFox,Session:'e'.repeat(32),Value:5};
  await record(7,{...run,Stage:0}); await record(8,{...run,Stage:1,Value:7});
- assert.equal((await call('student_focus',fox)).remaining,5);
  await actor(teacher);
  const overview = await call('class_overview',room,30);
  assert.deepEqual(overview.students.map(s=>s.nickname),['Comet cat','Moon fox','Star owl']);
  const foxRow = overview.students.find(s=>s.id===fox);
- assert.equal(foxRow.first,8); assert.equal(foxRow.first_correct,7); assert.equal(foxRow.sessions,1); assert.equal(foxRow.focus_allowed,true);
+ assert.equal(foxRow.first,8); assert.equal(foxRow.first_correct,7); assert.equal(foxRow.sessions,1); assert.equal('focus_allowed' in foxRow,false);
  assert.equal(overview.operations.find(o=>o.learner===fox && o.op==='-').first,6);
  assert.equal(overview.skills.find(s=>s.learner===fox && s.topic===1 && s.difficulty===1).first_correct,4);
  const foxActivity = overview.activities.find(a=>a.id===forFox);
  assert.deepEqual(foxActivity.learners,[fox]); assert.equal(foxActivity.results[0].correct,2);
  assert.equal(overview.assignments[0].progress[0].done,5);
- assert.equal(overview.focus[0].done,5); assert.equal(overview.focus[0].status,'active');
+ assert.equal('focus' in overview,false);
  assert.deepEqual(overview.groups[0],{id:group,name:'Subtraction crew',learners:[fox]});
  assert.ok(overview.feed.some(f=>f.kind==='activity' && f.value===2 && f.total===2));
  const report = await call('learning_report',fox,30);
  assert.equal(report.operations.find(o=>o.op==='-').questions,6);
- assert.equal(report.focus[0].done,5);
+ assert.equal('focus' in report,false);
  assert.equal(report.daily.length,1);
 
- // A parent who withdraws permission stops plans set by teachers, and can still set their own.
- await actor(parent); await call('set_focus_allowed',fox,false);
- await actor(student); assert.equal((await call('student_focus',fox)).id,'');
- await actor(teacher); await assert.rejects(call('assign_focus',[fox],1,1,2,10,today));
+ // Parents set topic work for their own children without a group. It joins the child's queue after
+ // older work, every adult who can see the child sees it, and only its creator or the parent removes it.
  await actor(parent);
- assert.equal(await call('assign_focus',[owl],3,0,1,5,today),1);
- const own = (await call('portal_state')).focus.find(f=>f.learner===owl);
- assert.equal(own.status,'active');
- await actor(teacher); await assert.rejects(call('stop_focus',own.id));
- await actor(parent); await call('stop_focus',own.id);
- assert.equal((await call('portal_state')).focus.find(f=>f.id===own.id).status,'stopped');
+ await assert.rejects(call('assign_practice',null,3,0,5,today,[]));
+ await assert.rejects(call('assign_practice',null,3,0,5,today,[cat]));
+ await assert.rejects(call('assign_practice',null,3,0,500,today,[fox]));
+ const own = await call('assign_practice',null,3,0,5,today,[fox]);
+ await actor(teacher); await assert.rejects(call('assign_practice',null,3,0,5,today,[fox]));
+ await actor(student);
+ assert.deepEqual((await call('student_queue',fox)).items.map(q=>[q.kind,q.topic,q.remaining]),[['set',0,2],['topic',1,5],['topic',3,5]]);
+ await actor(teacher);
+ const [teacherView] = await call('learner_queues',[fox]);
+ assert.deepEqual(teacherView.items.filter(q=>q.kind==='topic').map(q=>[q.kind,q.topic,q.teacher,q.mine]),[['topic',1,'teacher_one',true],['topic',3,'parent_one',false]]);
+ assert.equal((await call('class_overview',room,30)).assignments.some(a=>a.id===own),false);
+ await assert.rejects(call('remove_assignment',own));
+ await actor(student);
+ await record(20,{...base,Topic:3,Difficulty:0,Fact:'3:4*3',Correct:false,Value:7,Focus:''});
+ await actor(parent);
+ const parentQueue = (await call('learner_queues',[fox]))[0].items.filter(q=>q.kind==='topic');
+ assert.deepEqual(parentQueue.map(q=>[q.kind,q.mine,q.done]),[['topic',false,5],['topic',true,1]]);
+ assert.equal((await call('mistake_log',fox,null,null)).items.find(m=>m.fact==='3:4*3').assignment,own);
+ assert.equal((await call('assignment_mistakes',own)).length,1);
+ await actor(parent2); await assert.rejects(call('remove_assignment',own)); await assert.rejects(call('assignment_mistakes',own));
+ await actor(parent); await call('remove_assignment',own);
+ assert.equal((await call('learner_queues',[fox]))[0].items.filter(q=>q.kind==='topic').length,1);
  await actor(student,'anon'); await assert.rejects(call('student_focus',fox));
- await assert.rejects(db.query('select private.focus_rows($1)',[[fox]]));
 });
 
 test('real Postgres: existing adults receive a portal role from their classes and learners', async t => {
@@ -400,10 +402,10 @@ test('real Postgres: teacher-created student accounts, parent codes and one-grou
  await db.exec('reset role; set role service_role');
  assert.equal((await call('student_provision',teacher,ada)).username,'ada_star');
 
- // Quiet focus by the managing teacher counts as the permission a parent later sees.
+ // While the teacher manages the profile, the teacher can set topic work for it without a group.
  await actor(teacher);
- assert.equal(await call('assign_focus',[ada],1,0,2,20,new Date(Date.now()+7*864e5).toISOString().slice(0,10)),1);
- assert.equal((await call('portal_state')).learners.find(l => l.id===ada).focus_allowed,true);
+ assert.ok(await call('assign_practice',null,1,0,20,new Date(Date.now()+7*864e5).toISOString().slice(0,10),[ada]));
+ assert.equal('focus_allowed' in (await call('portal_state')).learners.find(l => l.id===ada),false);
 
  // One group per student: saving or moving takes the student out of every other group.
  const red = await call('save_group',room,null,'Red',[ada,bora]);
@@ -432,7 +434,7 @@ test('real Postgres: teacher-created student accounts, parent codes and one-grou
  await assert.rejects(call('claim_learner',made[0].claim_code));
  const parentView = await call('portal_state');
  const claimed = parentView.learners.find(l => l.id===ada);
- assert.deepEqual([claimed.owner,claimed.managed,claimed.claim_code,claimed.focus_allowed,claimed.login],[true,false,null,true,'ada_star']);
+ assert.deepEqual([claimed.owner,claimed.managed,claimed.claim_code,claimed.login],[true,false,null,'ada_star']);
  assert.equal((await call('account_state')).learners.some(l => l.id===ada),true);
  await db.exec('reset role; set role service_role');
  assert.equal((await call('student_provision',parent,ada)).username,'ada_star');
@@ -524,11 +526,11 @@ test('real Postgres: date-range reports, wrong-answer evidence and parent invita
  // Every wrong answer keeps the submitted value and its context.
  const log = await call('mistake_log',ada,null,null);
  assert.deepEqual([log.total,log.shown],[4,4]);
- assert.deepEqual(log.contexts,{topic:1,focus:1,adventure:2});
+ assert.deepEqual(log.contexts,{topic:1,adventure:3});
  const byFact = Object.fromEntries(log.items.map(i => [i.fact,i]));
  assert.equal(byFact['1:9-4'].value,3);
  assert.equal(byFact['1:9-4'].assignment,assignment);
- assert.equal(byFact['3:4*3'].focus,true);
+ assert.equal('focus' in byFact['3:4*3'],false);
  assert.equal(byFact['5:2+2'].assignment,null);
  assert.equal(byFact['0:6+7'].hint,true);
  assert.equal((await call('mistake_log',ada,today.toISOString(),tomorrow.toISOString())).total,3);
@@ -637,7 +639,7 @@ test('real Postgres: a student login is linked when Auth adds app_metadata after
  assert.equal(await count('select count(*)::int n from public.learners where id=$1',[own]),1);
 });
 
-test('real Postgres: one queue of teacher work per learner, with front placement limited to the same adult', async t => {
+test('real Postgres: one queue of teacher and parent work per learner, oldest first', async t => {
  const db = await setup();
  t.after(() => db.close());
  const [teacherA,teacherB,parent,login,stranger] = [1,2,3,4,5].map(n => '00000000-0000-0000-0000-00000000030'+n);
@@ -653,10 +655,9 @@ test('real Postgres: one queue of teacher work per learner, with front placement
  const at = async (sql,stamp,id) => { await db.exec('reset role'); await db.query(sql,[stamp,id]); };
  await insertUser(teacherA,'ayse_hoca'); await insertUser(teacherB,'ali_hoca'); await insertUser(parent,'fox_parent'); await insertUser(stranger,'stranger');
 
- // The learner is in a group of each teacher, and the parent allows quiet focus.
+ // The learner is in a group of each teacher.
  await actor(parent);
  const fox = await call('add_learner','Moon fox');
- await call('set_focus_allowed',fox,true);
  await db.exec('reset role'); await insertUser(login,'moon_fox',{starfall_learner:fox});
  await actor(teacherA); const roomA = await call('create_class','Group A');
  await actor(teacherB); const roomB = await call('create_class','Group B');
@@ -674,24 +675,22 @@ test('real Postgres: one queue of teacher work per learner, with front placement
  await at('update public.assignments set created_at=$1 where id=$2','2026-12-01T10:00:00Z',topicA);
  await at('update private.class_activities set created_at=$1 where id=$2','2026-12-01T11:00:00Z',setB);
 
- // A plain focus waits at the end. A front focus goes before the same adult's earliest item only.
- await actor(teacherA);
- assert.equal(await call('assign_focus',[fox],8,1,2,10,today),1);
- assert.equal(await call('assign_focus',[fox],1,0,3,5,today,true),1);
- await actor(teacherB);
- assert.equal(await call('assign_focus',[fox],4,0,1,6,today,true),1);
+ // The parent's own topic work, set later, waits at the end. A teacher cannot set work outside a group.
+ await actor(parent);
+ const topicP = await call('assign_practice',null,8,1,10,today,[fox]);
+ await actor(teacherB); await assert.rejects(call('assign_practice',null,4,0,6,today,[fox]));
 
  await actor(login);
  let queue = (await call('student_queue',fox)).items;
  assert.deepEqual(queue.map(q => q.kind === 'set' ? q.id : q.kind + ':' + q.topic),
-   ['focus:1',setA,'topic:3','focus:4',setB,'focus:8']);
+   [setA,'topic:3',setB,'topic:8']);
+ assert.equal(queue[3].id,topicP);
  // The learner's copy names no adult and carries no adult-written title.
  assert.ok(queue.every(q => !('teacher' in q) && !('title' in q)));
- assert.equal(queue[0].remaining,5); assert.equal(queue[0].intensity,3);
- assert.equal(queue[1].remaining,2); assert.equal(queue[1].questions.length,2); assert.equal(queue[1].run,''); assert.equal(queue[1].stage,0);
- assert.equal(queue[2].remaining,10);
- // Older game builds still get one focus: the one at the front.
- assert.equal((await call('student_focus',fox)).topic,1);
+ assert.equal(queue[0].remaining,2); assert.equal(queue[0].questions.length,2); assert.equal(queue[0].run,''); assert.equal(queue[0].stage,0);
+ assert.equal(queue[1].remaining,10); assert.equal(queue[3].remaining,10); assert.equal(queue[3].intensity,0);
+ // Older game builds still ask for a focus plan and get none.
+ assert.equal((await call('student_focus',fox)).id,'');
 
  // A question set resumes its run at the next stage and leaves the queue once every question is answered.
  const record = (n,event) => call('record_device_attempt',String(n).padStart(32,'c'),fox,JSON.stringify(event));
@@ -699,7 +698,7 @@ test('real Postgres: one queue of teacher work per learner, with front placement
    Activity:setA,Session:'a'.repeat(32),Value:5};
  await record(1,{...run,Stage:0});
  queue = (await call('student_queue',fox)).items;
- assert.equal(queue[1].remaining,1); assert.equal(queue[1].run,'a'.repeat(32)); assert.equal(queue[1].stage,1);
+ assert.equal(queue[0].remaining,1); assert.equal(queue[0].run,'a'.repeat(32)); assert.equal(queue[0].stage,1);
  // In the adventure a hint can be opened before the one graded try: still correct, not independent.
  await record(2,{...run,Stage:1,Value:7,Hint:true});
  await db.exec('reset role');
@@ -708,18 +707,18 @@ test('real Postgres: one queue of teacher work per learner, with front placement
  await actor(login);
  queue = (await call('student_queue',fox)).items;
  assert.equal(queue.some(q => q.id === setA),false);
- // Focus answers count down the plan at the front.
- for (let i = 0; i < 5; i++) await record(10+i,{Topic:1,Difficulty:0,Kind:'answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:4,Focus:queue[0].id});
+ // First-try answers in its topic and difficulty count down the parent's topic work.
+ for (let i = 0; i < 5; i++) await record(10+i,{Topic:8,Difficulty:1,Kind:'answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:4});
  queue = (await call('student_queue',fox)).items;
- assert.deepEqual(queue.map(q => q.kind), ['topic','focus','set','focus']);
+ assert.deepEqual(queue.map(q => [q.kind,q.remaining]), [['topic',10],['set',2],['topic',5]]);
 
  // Each adult who can see the learner sees the whole queue with names; others see nothing.
  await actor(teacherB);
  const [view] = await call('learner_queues',[fox]);
  assert.equal(view.learner,fox); assert.equal(view.pace,0.5);
  assert.deepEqual(view.items.map(q => [q.kind,q.teacher,q.mine]),
-   [['topic','ayse_hoca',false],['focus','ali_hoca',true],['set','ali_hoca',true],['focus','ayse_hoca',false]]);
- assert.deepEqual(view.items[2].ops.sort(),['+','-']);
+   [['topic','ayse_hoca',false],['set','ali_hoca',true],['topic','fox_parent',false]]);
+ assert.deepEqual(view.items[1].ops.sort(),['+','-']);
  await actor(stranger); assert.deepEqual(await call('learner_queues',[fox]),[]);
  await actor(login,'anon'); await assert.rejects(call('student_queue',fox));
  await assert.rejects(db.query('select * from private.learner_queue($1)',[fox]));
@@ -740,4 +739,52 @@ test('real Postgres: the oldest supported game version is public and only change
  await db.exec('reset role');
  await assert.rejects(db.query("update private.game_settings set min_version='latest'"));
  await assert.rejects(db.query('insert into private.game_settings values(false)'));
+});
+
+test('real Postgres: removing quiet focus keeps learners, answers and topic work', async t => {
+ const removal = '20261227090000_remove_quiet_focus.sql';
+ const db = await setup({ before: removal });
+ t.after(() => db.close());
+ const [parent,teacher,login] = [1,2,3].map(n => '00000000-0000-0000-0000-00000000040'+n);
+ const insertUser = (id,handle,app = {}) => db.query('insert into auth.users values($1,$2,now(),$3,$4)',
+   [id,handle+'@example.test',JSON.stringify({username:handle,portal_account:true}),JSON.stringify(app)]);
+ const actor = async (id,role='authenticated') => {
+   await db.exec('reset role');
+   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);
+   await db.exec('set role '+role);
+ };
+ const call = async (name,...args) => (await db.query(
+   'select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') result',args)).rows[0].result;
+ await insertUser(parent,'focus_parent'); await insertUser(teacher,'focus_teacher');
+ await actor(parent);
+ const fox = await call('add_learner','Moon fox');
+ await call('set_focus_allowed',fox,true);
+ await db.exec('reset role'); await insertUser(login,'moon_fox',{starfall_learner:fox});
+ await actor(teacher); const room = await call('create_class','Focus class');
+ await actor(parent); await call('join_class',fox,room);
+ const today = (await db.query('select current_date::text d')).rows[0].d;
+ await actor(teacher);
+ const assignment = await call('assign_practice',room,2,0,10,today,null);
+ assert.equal(await call('assign_focus',[fox],1,0,2,10,today),1);
+ await actor(login);
+ const plan = (await call('student_focus',fox)).id;
+ await call('record_device_attempt','9'.repeat(32),fox,JSON.stringify({Topic:1,Difficulty:0,Kind:'answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:4,Focus:plan}));
+
+ await db.exec('reset role');
+ await applyMigration(db, removal);
+ const count = async sql => Number((await db.query(sql)).rows[0].n);
+ assert.equal(await count("select count(*) n from information_schema.tables where table_name='focus_plans'"),0);
+ assert.equal(await count("select count(*) n from information_schema.columns where table_name='learners' and column_name='focus_allowed'"),0);
+ assert.equal(await count("select count(*) n from pg_proc where proname in ('assign_focus','stop_focus','set_focus_allowed','focus_rows')"),0);
+ assert.equal(await count('select count(*) n from public.learners'),1);
+ assert.equal(await count("select count(*) n from public.device_attempts where event->>'Focus' is not null"),1);
+ const [kept] = (await db.query('select class_id, learner_id, created_by from public.assignments where id=$1',[assignment])).rows;
+ assert.deepEqual([kept.class_id,kept.learner_id,kept.created_by],[room,null,teacher]);
+ await assert.rejects(db.query('insert into public.assignments(topic,difficulty,target,due_on) values(1,0,5,current_date)'));
+ await actor(login);
+ assert.deepEqual(await call('student_focus',fox),{id:''});
+ assert.deepEqual((await call('student_queue',fox)).items.map(q => [q.kind,q.topic]),[['topic',2]]);
+ await actor(teacher);
+ const overview = await call('class_overview',room,30);
+ assert.equal(overview.students[0].first,1); assert.equal('focus' in overview,false);
 });

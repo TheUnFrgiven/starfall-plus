@@ -15,15 +15,17 @@ public sealed class StarfallQueueStateTests
     };
 
     private static StarfallQueueItem Topic(string id, int remaining) => new StarfallQueueItem { kind = "topic", id = id, topic = 3, difficulty = 1, remaining = remaining };
-    private static StarfallQueueItem Focus(string id, int remaining) => new StarfallQueueItem { kind = "focus", id = id, topic = 1, intensity = 2, remaining = remaining };
+    private static StarfallQueueItem Other(string id, int remaining) => new StarfallQueueItem { kind = "topic", id = id, topic = 1, difficulty = 0, remaining = remaining };
+    // Quiet focus was removed; a queue saved by an older build may still hold one.
+    private static StarfallQueueItem OldFocus(string id) => new StarfallQueueItem { kind = "focus", id = id, topic = 1, remaining = 3 };
 
     [Test]
     public void KeepsServerOrderAndDropsInvalidItems()
     {
         var state = new StarfallQueueState();
         var broken = new StarfallQueueItem { kind = "topic", id = "bad", topic = 99, remaining = 2 };
-        state.Apply(new[] { Focus("f", 4), null, broken, Set("s"), Topic("t", 2) });
-        Assert.AreEqual(new[] { "f", "s", "t" }, System.Array.ConvertAll(state.Items, i => i.id));
+        state.Apply(new[] { Other("o", 4), null, broken, OldFocus("f"), Set("s"), Topic("t", 2) });
+        Assert.AreEqual(new[] { "o", "s", "t" }, System.Array.ConvertAll(state.Items, i => i.id));
         Assert.AreEqual(4 + 3 + 2, state.QuestionsLeft);
     }
 
@@ -85,12 +87,12 @@ public sealed class StarfallQueueStateTests
     public void FinishedWorkDoesNotComeBackFromAStaleCopy()
     {
         var state = new StarfallQueueState();
-        state.Apply(new[] { Topic("t", 1), Focus("f", 2) });
+        state.Apply(new[] { Topic("t", 1), Other("f", 2) });
         Assert.IsTrue(state.Advance("t"));
-        state.Apply(new[] { Topic("t", 1), Focus("f", 2) });
+        state.Apply(new[] { Topic("t", 1), Other("f", 2) });
         Assert.AreEqual("f", state.Front.id);
-        state.Apply(new[] { Focus("f", 2) });
-        state.Apply(new[] { Topic("t", 1), Focus("f", 2) });
+        state.Apply(new[] { Other("f", 2) });
+        state.Apply(new[] { Topic("t", 1), Other("f", 2) });
         Assert.AreEqual("t", state.Front.id, "Once the server has dropped an item, a new item with that id is shown again.");
     }
 
@@ -99,19 +101,19 @@ public sealed class StarfallQueueStateTests
     {
         var state = new StarfallQueueState();
         Assert.AreEqual(0, state.PlayTopic);
-        state.Apply(new[] { Set("s"), Focus("f", 2) });
+        state.Apply(new[] { Set("s"), Other("f", 2) });
         Assert.AreEqual(1, state.PlayTopic, "9 - 4 is subtraction.");
         state.Advance("s");
         Assert.AreEqual(3, state.PlayTopic, "3 x 4 is multiplication.");
         state.Advance("s"); state.Advance("s");
-        Assert.AreEqual(1, state.PlayTopic, "The focus item's own topic.");
+        Assert.AreEqual(1, state.PlayTopic, "The topic item's own topic.");
     }
 
     [Test]
     public void ProgressMadeOfflineSurvivesARestart()
     {
         var before = new StarfallQueueState();
-        before.Apply(new[] { Topic("t", 1), Set("s"), Focus("f", 2) });
+        before.Apply(new[] { Topic("t", 1), Set("s"), Other("f", 2) });
         before.Advance("t"); before.Advance("s");
         string json = JsonUtility.ToJson(before.Save());
 
@@ -121,7 +123,7 @@ public sealed class StarfallQueueStateTests
         Assert.AreEqual(1, after.FrontStage, "The answered question must not be asked again.");
         Assert.AreEqual(before.Run, after.Run, "Answers to one set stay in one run.");
         Assert.AreEqual(before.QuestionsLeft, after.QuestionsLeft);
-        after.Apply(new[] { Topic("t", 1), Set("s"), Focus("f", 2) });
+        after.Apply(new[] { Topic("t", 1), Set("s"), Other("f", 2) });
         Assert.AreEqual("s", after.Front.id, "Finished work stays finished until its answers arrive.");
         Assert.AreEqual(1, after.FrontStage);
     }
@@ -157,13 +159,15 @@ public sealed class StarfallQueueStateTests
         // The shape public.student_queue returns; the learner's copy has no adult names or titles.
         const string reply = "{\"items\":[{\"kind\":\"set\",\"id\":\"0b1c\",\"topic\":0,\"difficulty\":0,\"intensity\":0,\"remaining\":2," +
             "\"questions\":[{\"left\":9,\"op\":\"-\",\"right\":4},{\"left\":3,\"op\":\"+\",\"right\":4}],\"run\":\"\",\"stage\":0}," +
-            "{\"kind\":\"focus\",\"id\":\"9f2e\",\"topic\":4,\"difficulty\":2,\"intensity\":3,\"remaining\":5,\"questions\":[],\"run\":\"\",\"stage\":0}]}";
+            "{\"kind\":\"topic\",\"id\":\"9f2e\",\"topic\":4,\"difficulty\":2,\"intensity\":0,\"remaining\":5,\"questions\":[],\"run\":\"\",\"stage\":0}," +
+            "{\"kind\":\"focus\",\"id\":\"77aa\",\"topic\":1,\"difficulty\":0,\"intensity\":2,\"remaining\":5,\"questions\":[],\"run\":\"\",\"stage\":0}]}";
         var parsed = JsonUtility.FromJson<StarfallQueue>(reply);
         var state = new StarfallQueueState();
         state.Apply(parsed.items);
         Assert.AreEqual(2, state.Items.Length);
         Assert.AreEqual(5, state.Items[0].questions[0].Answer);
-        Assert.AreEqual(.6f, state.Items[1].Share, .0001f);
+        Assert.AreEqual(4, state.Items[1].topic);
+        Assert.AreEqual(2, state.Items[1].difficulty);
         Assert.AreEqual("0.2.0", JsonUtility.FromJson<StarfallGameSupport>("{\"min_version\":\"0.2.0\"}").min_version);
     }
 }

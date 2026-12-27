@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-// Work that teachers or a parent set for this learner: question sets, topic work and quiet focus,
+// Work that teachers or a parent set for this learner: question sets and topic work,
 // in one queue ordered by the server. While anything waits, the home menu offers Play instead of
 // Learn maths, and every question inside the game comes from the front of the queue, however the
 // child got into the game. Play runs a maths mission. Practice pages stay closed until the queue is
@@ -85,9 +85,8 @@ public sealed partial class StarfallPlusGame
             learningQuestion = source;
             return true;
         }
-        if (front.kind == "focus" && UnityEngine.Random.value >= front.Share) return false;
         learningQuestion = StarfallCurriculum.NextPractice(learningProfile, front.topic, front.difficulty, UnityEngine.Random.Range(0, int.MaxValue), previousFactKey);
-        next = LearningQuestionData(learningQuestion, front.difficulty, front.kind == "focus" ? front.id : "");
+        next = LearningQuestionData(learningQuestion, front.difficulty);
         next.QueueItem = front.id;
         return true;
     }
@@ -106,7 +105,7 @@ public sealed partial class StarfallPlusGame
         return true;
     }
 
-    // Topic work and focus count first-try answers to their own questions.
+    // Topic work counts first-try answers to its own questions.
     private void CountQueueAnswer(MathQuestion answered, bool firstTry)
     {
         if (firstTry && !string.IsNullOrEmpty(answered.QueueItem)) AdvanceQueue(answered.QueueItem);

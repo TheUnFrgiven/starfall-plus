@@ -9,7 +9,7 @@ Assets/Scripts/
   Logic/               Starfall.Logic assembly: plain C#, no Unity
   Game/Core/           the StarfallPlusGame component, saving, music
   Game/World/          ship, map, combat, upgrades, touch controls
-  Game/Learning/       questions, help, worked examples, focus, teacher queue
+  Game/Learning/       questions, help, worked examples, teacher queue
   Game/Online/         accounts, sign-in, sync, version check
   Game/Interface/      menus, collection, pixel-art drawing
 Assets/Tests/EditMode/ NUnit tests for Logic
@@ -26,7 +26,7 @@ Assets/Editor/         build script and the play-through checks
 ## Saves and the server
 
 7. **Field names are formats.** Classes in `Logic/StarfallSaveData.cs` are the device save format; classes for server replies use the server's JSON names. Renaming a field loses data unless a tested migration comes with it.
-8. **Released games are clients we cannot update.** Do not remove or change database functions, or reply fields, that a released build uses (`record_device_attempt`, `student_activities`, `student_focus`, `student_queue`, `game_support`, `account_state` and the others the game calls). Add new functions or optional fields instead.
+8. **Released games are clients we cannot update.** Do not remove or change database functions, or reply fields, that a released build uses (`record_device_attempt`, `student_activities`, `student_focus`, `student_queue`, `game_support`, `account_state` and the others the game calls). Add new functions or optional fields instead. When a feature goes away, keep its function answering "nothing" as `student_focus` does since quiet focus was removed.
 9. **Versions.** Raise `bundleVersion` in Project Settings (and the Android version code in `StarfallPlusBuild.cs`) for every build given to players. When a server change would break older builds, raise `min_version` in `private.game_settings` after the new build is out: older builds then keep playing offline, keep answers on the device and ask for an update.
 
 ## Before merging to `main`

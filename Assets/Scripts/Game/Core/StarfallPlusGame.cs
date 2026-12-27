@@ -72,7 +72,6 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         public char Operation;
         public string FactKey, Hint, Explanation;
         public int Difficulty;
-        public string Focus;
         // Set when the question comes from the learner's queue of teacher work.
         public string Activity, Run, QueueItem;
         public int Stage;

@@ -52,20 +52,16 @@ public sealed partial class StarfallPlusGame
     private MathQuestion NextLearningQuestion()
     {
         if (TakeQueueQuestion(out MathQuestion queued)) { previousFactKey = queued.FactKey; return queued; }
-        RefreshFocusPlan();
-        // While playing teacher work, focus comes from the queue rather than the single-plan mix.
-        bool focus = !PlayingAssignedWork && TakeFocusTurn();
-        int lesson = focus ? focusPlan.topic : ExpeditionTopic;
-        int level = focus ? focusPlan.difficulty : learningProfile.PracticeDifficulty;
-        learningQuestion = StarfallCurriculum.NextPractice(learningProfile, lesson, level, UnityEngine.Random.Range(0, int.MaxValue), previousFactKey);
+        int level = learningProfile.PracticeDifficulty;
+        learningQuestion = StarfallCurriculum.NextPractice(learningProfile, ExpeditionTopic, level, UnityEngine.Random.Range(0, int.MaxValue), previousFactKey);
         previousFactKey = learningQuestion.Key;
-        return LearningQuestionData(learningQuestion, level, focus ? focusPlan.id : "");
+        return LearningQuestionData(learningQuestion, level);
     }
 
-    private MathQuestion LearningQuestionData(StarfallQuestion source, int difficulty, string focus = "") => new MathQuestion { Difficulty = difficulty, Focus = focus ?? "", Text = source.Prompt, Answer = source.Answer, Choices = source.Choices,
+    private MathQuestion LearningQuestionData(StarfallQuestion source, int difficulty) => new MathQuestion { Difficulty = difficulty, Text = source.Prompt, Answer = source.Answer, Choices = source.Choices,
         First = source.First, Second = source.Second, Operation = source.Operation, FactKey = source.Key,
         Lesson = source.Lesson, Result = source.Result, MissingNumber = source.MissingNumber, Hint = source.Hint, Explanation = source.Explanation };
-    private void AssignLearningQuestion(StarfallQuestion source, int difficulty, string focus = "") { question = LearningQuestionData(source, difficulty, focus); }
+    private void AssignLearningQuestion(StarfallQuestion source, int difficulty) { question = LearningQuestionData(source, difficulty); }
 
     private void ResetLearningQuestion(bool practice)
     {

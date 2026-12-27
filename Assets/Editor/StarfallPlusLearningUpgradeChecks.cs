@@ -63,32 +63,14 @@ internal static class StarfallPlusLearningUpgradeChecks
             }
             using (var p = new StarfallPlusEconomyChecks.Probe())
             {
-                // Quiet focus practice mixes a share of focus questions into regular questions.
+                // Without teacher work, regular questions use the mission topic and the learner's practice difficulty.
                 var learning = (StarfallLearningProfile)p.Get("learningProfile"); learning.PracticeDifficulty = 0; learning.Validate();
-                Require(!new StarfallFocusPlan { id = "x", topic = 14, difficulty = 0, intensity = 2, remaining = 5 }.IsValid, "Invalid focus topic accepted.");
-                Require(!new StarfallFocusPlan { id = "", topic = 1, difficulty = 0, intensity = 2, remaining = 5 }.IsValid, "Empty focus accepted.");
-                var plan = new StarfallFocusPlan { id = "focus-check", topic = 4, difficulty = 2, intensity = 3, remaining = 1000 };
-                Require(plan.IsValid && Math.Abs(plan.Share - .6f) < .001f, "Strong focus share changed.");
-                p.Set("focusPlan", plan);
-                int focused = 0;
-                for (int i = 0; i < 400; i++)
+                for (int i = 0; i < 100; i++)
                 {
                     object q = p.Call("NextLearningQuestion"); Type type = q.GetType();
-                    string focus = (string)type.GetField("Focus").GetValue(q);
-                    int lesson = (int)type.GetField("Lesson").GetValue(q), level = (int)type.GetField("Difficulty").GetValue(q);
-                    if (focus == plan.id) { focused++; Require(lesson == 4 && level == 2, "Focus question used the wrong topic or difficulty."); }
-                    else Require(focus == "" && level == 0, "Regular question carried a focus tag or the wrong difficulty.");
+                    Require((int)type.GetField("Difficulty").GetValue(q) == 0 && string.IsNullOrEmpty((string)type.GetField("QueueItem").GetValue(q)),
+                        "A regular question used the wrong difficulty or carried a queue tag.");
                 }
-                Require(focused > 180 && focused < 300, "Strong focus share is far from 60%: " + focused + "/400.");
-                object tagged = p.Call("NextLearningQuestion");
-                while ((string)tagged.GetType().GetField("Focus").GetValue(tagged) != plan.id) tagged = p.Call("NextLearningQuestion");
-                p.Set("question", tagged); p.Set("questionAttempts", 0);
-                p.Call("RecordAttempt", 1, true, "answer", "keypad");
-                var attempt = learning.Attempts.Last();
-                Require(attempt.Focus == plan.id && attempt.Difficulty == 2 && attempt.Topic == 4, "Focus answer was not tagged for the report.");
-                Require(p.Number("focusAnswered") == 1, "Focus progress was not counted.");
-                p.Set("focusAnswered", plan.remaining);
-                for (int i = 0; i < 50; i++) { object q = p.Call("NextLearningQuestion"); Require((string)q.GetType().GetField("Focus").GetValue(q) == "", "A finished focus kept adding questions."); }
             }
             using (var p = new StarfallPlusEconomyChecks.Probe())
             {
@@ -99,7 +81,7 @@ internal static class StarfallPlusLearningUpgradeChecks
                     questions = new[] { new StarfallActivityQuestion { left = 9, op = "-", right = 4 }, new StarfallActivityQuestion { left = 3, op = "*", right = 4 } } };
                 var topicWork = new StarfallQueueItem { kind = "topic", id = "topic-check", topic = 3, difficulty = 1, remaining = 2 };
                 Require(set.IsValid && topicWork.IsValid && !new StarfallQueueItem { kind = "topic", id = "x", topic = 14, remaining = 1 }.IsValid &&
-                    !new StarfallQueueItem { kind = "focus", id = "y", topic = 1, intensity = 0, remaining = 1 }.IsValid, "Queue item validation changed.");
+                    !new StarfallQueueItem { kind = "focus", id = "y", topic = 1, remaining = 1 }.IsValid, "Queue item validation changed.");
                 string Home() => string.Join(",", (string[])p.Call("get_HomeItems"));
                 const string usualHome = "Learn maths,Collection,Settings";
                 Require(Home() == usualHome, "Home menu without teacher work changed, or Infinite is still offered.");
@@ -173,7 +155,7 @@ internal static class StarfallPlusLearningUpgradeChecks
                 p.Set("alloy", 9); p.Set("crystal", 5); p.StartUpgrade("IonTurret");
                 Require((string)askedType.GetField("QueueItem").GetValue(p.Get("question")) == "more-work", "An upgrade question did not come from the teacher's work.");
             }
-            Debug.Log("STARFALL LEARNING UPGRADE CHECKS PASSED: 21,000 generated questions, target bonds, choices, save expansion, demonstrate-then-retry purchase guard, quiet focus mixing and the teacher work queue.");
+            Debug.Log("STARFALL LEARNING UPGRADE CHECKS PASSED: 21,000 generated questions, target bonds, choices, save expansion, demonstrate-then-retry purchase guard, regular question difficulty and the teacher work queue.");
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
         catch (Exception e) { Debug.LogException(e); if (Application.isBatchMode) EditorApplication.Exit(1); else throw; }

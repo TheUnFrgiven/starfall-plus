@@ -60,7 +60,7 @@ const room = await call(teacher, 'create_class', {name: '4-A Matematik'});
 const room2 = await call(teacher, 'create_class', {name: '4-B Matematik'});
 const profiles = [
   ['Ada', room, {skill: .88, play: .7}], ['Bora', room, {skill: .8, play: .55}], ['Can', room, {skill: .75, play: .5, inactive: 12}],
-  ['Defne', room, {skill: .78, play: .6, weak: [1, 1, .32], focus: true}], ['Ece', room, {skill: .92, play: .75}], ['Efe', room, {never: true}],
+  ['Defne', room, {skill: .78, play: .6, weak: [1, 1, .32]}], ['Ece', room, {skill: .92, play: .75}], ['Efe', room, {never: true}],
   ['Elif', room, {skill: .7, play: .45, weak: [1, 1, .45]}], ['Emir', room, {skill: .83, play: .6}], ['Lina', room, {skill: .66, play: .5, weak: [4, 0, .4]}],
   ['Mert', room, {skill: .85, play: .6, drop: true}], ['Nehir', room, {skill: .72, play: .55, help: .45}], ['Ozan', room, {skill: .8, play: .35, weak: [1, 1, .5]}],
   ['Yağmur', room2, {skill: .86, play: .6}], ['Zeynep', room2, {skill: .74, play: .5}]
@@ -72,7 +72,6 @@ for (const [i, [name, klass, profile]] of profiles.entries()) {
   const owner = managed.has(name) ? teacher : i < 2 ? parent : await adult('veli_' + (i + 1), 'parent');
   const id = managed.get(name) ?? await call(owner, 'add_learner', {nickname: name});
   if (!managed.has(name)) await call(owner, 'join_class', {learner: id, code: klass});
-  if (profile.focus || i % 3 === 0) await call(owner, 'set_focus_allowed', {learner: id, enabled: true});
   if (i % 2 === 0) await call(owner, 'set_comparisons', {learner: id, enabled: true});
   learners[name] = {id, owner, room: klass, ...profile};
 }
@@ -126,7 +125,7 @@ for (const [name, l] of Object.entries(learners)) {
   }
 }
 
-// Groups, question sets with runs, a topic assignment and quiet focus.
+// Groups, question sets with runs, topic assignments for the class, for one student and from a parent.
 const struggling = ['Defne', 'Elif', 'Ozan'].map(n => learners[n].id);
 await call(teacher, 'save_group', {room, grp: null, label: 'Çıkarma destek', members: struggling});
 const fridaySet = [{left: 7, op: '+', right: 5}, {left: 12, op: '-', right: 4}, {left: 3, op: '*', right: 4}, {left: 15, op: '/', right: 3}, {left: 9, op: '+', right: 8}, {left: 18, op: '-', right: 9}];
@@ -144,14 +143,13 @@ const runActivity = (name, id, questions, accuracy, daysAgo) => {
 for (const [name, accuracy, ago] of [['Ada', 1, 2], ['Bora', .8, 3], ['Ece', 1, 1], ['Emir', .7, 2], ['Mert', .6, 1], ['Nehir', .6, 4], ['Lina', .5, 3]]) runActivity(name, friday, fridaySet, accuracy, ago);
 runActivity('Defne', subtraction, [{left: 14, op: '-', right: 6}, {left: 11, op: '-', right: 7}, {left: 16, op: '-', right: 9}, {left: 13, op: '-', right: 5}], .5, 1);
 await call(teacher, 'assign_practice', {room, skill: 1, level: 0, amount: 15, due: new Date(now + 5 * 86400000).toISOString().slice(0, 10), members: null});
+await call(teacher, 'assign_practice', {room, skill: 1, level: 1, amount: 30, due: new Date(now + 10 * 86400000).toISOString().slice(0, 10), members: [learners.Defne.id]});
 await db.exec("update public.assignments set created_at=now()-interval '9 days'");
-await call(teacher, 'assign_focus', {members: [learners.Defne.id], skill: 1, level: 1, strength: 2, amount: 30, until: new Date(now + 10 * 86400000).toISOString().slice(0, 10)});
-const plan = (await db.query('select id from private.focus_plans limit 1')).rows[0].id;
 for (let i = 0; i < 17; i++) {
   const fact = factFor(1, '-', 1), correct = random() < .6;
-  event(learners.Defne.id, new Date(now - (i % 5) * 86400000 - 3600000), {Kind: 'answer', Topic: 1, Difficulty: 1, Fact: fact, FirstTry: true, Correct: correct, Value: typed(fact, correct), Hint: false, Model: false, Seconds: 11, Focus: plan, Mode: 'expedition'});
+  event(learners.Defne.id, new Date(now - (i % 5) * 86400000 - 3600000), {Kind: 'answer', Topic: 1, Difficulty: 1, Fact: fact, FirstTry: true, Correct: correct, Value: typed(fact, correct), Hint: false, Model: false, Seconds: 11, Mode: 'expedition'});
 }
-await call(parent, 'assign_focus', {members: [learners.Bora.id], skill: 3, level: 0, strength: 1, amount: 20, until: new Date(now + 7 * 86400000).toISOString().slice(0, 10)});
+await call(parent, 'assign_practice', {room: null, skill: 3, level: 0, amount: 20, due: new Date(now + 7 * 86400000).toISOString().slice(0, 10), members: [learners.Bora.id]});
 for (let i = 0; i < rows.length; i += 400) {
   const chunk = rows.slice(i, i + 400);
   await db.query('insert into public.device_attempts(id,learner_id,recorded_at,event) values ' + chunk.map((_, j) => `($${j * 4 + 1},$${j * 4 + 2},$${j * 4 + 3},$${j * 4 + 4})`).join(','), chunk.flat());

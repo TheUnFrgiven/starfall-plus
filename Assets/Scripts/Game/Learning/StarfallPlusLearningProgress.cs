@@ -61,12 +61,12 @@ public sealed partial class StarfallPlusGame
     private void RecordAttempt(int value, bool correct, string kind = "answer", string inputMode = "")
     {
         if (kind == "answer" && RecordQueueActivityAnswer(value, correct, inputMode)) return;
-        var record = new StarfallAttempt { Fact = question.FactKey, Topic = question.Lesson, Difficulty = question.Difficulty, Focus = question.Focus,
+        var record = new StarfallAttempt { Fact = question.FactKey, Topic = question.Lesson, Difficulty = question.Difficulty,
             Value = value, Correct = correct, FirstTry = questionAttempts == 0, Hint = questionHintVisible, Model = modelUsed,
             Demonstrated = demonstrationPending, Independent = correct && questionAttempts == 0 && !questionSupported,
             Seconds = Mathf.Round(Mathf.Clamp(Time.unscaledTime - questionStarted, 0, 3600) * 10) / 10,
             Kind = kind, InputMode = inputMode, Session = playSessionId, Mode = playSessionMode };
-        if (kind == "answer") { CountFocusAnswer(question, record.FirstTry); CountQueueAnswer(question, record.FirstTry); }
+        if (kind == "answer") CountQueueAnswer(question, record.FirstTry);
         learningProfile.Attempts.Add(record);
         if (learningProfile.Attempts.Count > 5000) learningProfile.Attempts.RemoveAt(0);
         QueueCloudAttempt(record);
@@ -82,12 +82,12 @@ public sealed partial class StarfallPlusGame
     private void TrySimilarQuestion()
     {
         if (!questionExplained || visualSteps < VisualStepTarget) return;
-        int lesson = question.Lesson, level = question.Difficulty; string old = question.FactKey, focus = question.Focus;
+        int lesson = question.Lesson, level = question.Difficulty; string old = question.FactKey;
         // Demonstration is useful evidence of support, never a completed answer or a purchase.
         RecordAttempt(0, false, "demonstration");
         var fact = learningProfile.Fact(old); fact.Supported++; fact.LastAnsweredDay = LocalDay; fact.ReviewOn = DateTime.Now.AddDays(1).ToString("yyyy-MM-dd");
         learningQuestion = StarfallCurriculum.NextPractice(learningProfile, lesson, level, UnityEngine.Random.Range(0, int.MaxValue), old);
-        previousFactKey = learningQuestion.Key; AssignLearningQuestion(learningQuestion, level, focus);
+        previousFactKey = learningQuestion.Key; AssignLearningQuestion(learningQuestion, level);
         bool practice = learningPractice; ResetLearningQuestion(practice);
         answerFeedback = "Your turn! Try this similar question. Help is here if you need it."; SaveLearningProfile();
     }

@@ -1,8 +1,10 @@
 # Starfall+ project status
 
-Updated 19 December 2026. The group account migration section below is current; older rollout notes on this page and dated reports in `history/` describe their own checkpoints.
+Updated 27 December 2026. The group account migration section below is current; older rollout notes on this page and dated reports in `history/` describe their own checkpoints.
 
 ## Group account migration
+
+On 27 December 2026 quiet focus was removed and parents gained topic assignments for their own children without a group: migration `20261227090000_remove_quiet_focus.sql`, game version 0.2.1. **Not yet deployed:** the migration is not applied to the hosted database and nothing is pushed. A read-only look at the hosted database beforehand found 2 focus plans, both finished, none open; 2 learners with the focus permission on; and 56 answers tagged with a plan, which stay as regular answers. Checked locally: backend tests 17/17, including an upgrade from a database holding focus data, the code structure check, and the portal in the fixture as a teacher and as a parent (topic work given and removed from a child's queue; no focus text left on any page). Unity EditMode tests 30/30, the learning, baseline, desktop-auth, Android and Collection checks, and a Windows build of 0.2.1. The economy and swarm checks still fail on "Legacy equipment should keep its saved ranks and charge", as before this change.
 
 On 19 December 2026 the Windows build of `1c1c74b` was played against the live server with a temporary student and a three-question set. Remembered sign-in, Play, and the set's questions in Tower builds worked. With the game's connection cut, a restart opened the same account and kept an answer on the device; after a restart with the connection back, the waiting records were sent. The portal showed all three answers, including a deliberate wrong one, and the menu returned to Learn maths when the set ended. The student was deleted and the set archived afterwards. Not covered: Android, and the other upgrades and crystal purchases on the live server. The portal's question-set texts were then corrected to say that students play sets with Play.
 

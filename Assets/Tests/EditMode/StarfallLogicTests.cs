@@ -47,12 +47,10 @@ public sealed class StarfallLogicTests
     }
 
     [Test]
-    public void FocusSharesStayLightMediumAndStrong()
+    public void QueueItemsAreQuestionSetsOrTopicWorkOnly()
     {
-        Assert.AreEqual(.25f, StarfallFocusPlan.ShareFor(1), .0001f);
-        Assert.AreEqual(.4f, StarfallFocusPlan.ShareFor(2), .0001f);
-        Assert.AreEqual(.6f, StarfallFocusPlan.ShareFor(3), .0001f);
-        Assert.IsFalse(new StarfallFocusPlan { id = "x", topic = 14, intensity = 2, remaining = 5 }.IsValid);
-        Assert.IsFalse(new StarfallQueueItem { kind = "focus", id = "y", topic = 1, intensity = 0, remaining = 1 }.IsValid);
+        Assert.IsTrue(new StarfallQueueItem { kind = "topic", id = "y", topic = 1, difficulty = 2, remaining = 1 }.IsValid);
+        Assert.IsFalse(new StarfallQueueItem { kind = "topic", id = "y", topic = 14, remaining = 1 }.IsValid);
+        Assert.IsFalse(new StarfallQueueItem { kind = "focus", id = "y", topic = 1, remaining = 1 }.IsValid, "Quiet focus was removed.");
     }
 }

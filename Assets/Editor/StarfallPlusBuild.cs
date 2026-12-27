@@ -34,7 +34,7 @@ internal static class StarfallPlusBuild
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARMv7 | AndroidArchitecture.ARM64;
         PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)26;
         PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)36;
-        PlayerSettings.Android.bundleVersionCode = 3;
+        PlayerSettings.Android.bundleVersionCode = 4;
         PlayerSettings.Android.useCustomKeystore = false;
         PlayerSettings.Android.forceInternetPermission = true;
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;

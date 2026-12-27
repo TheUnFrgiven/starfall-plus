@@ -77,7 +77,6 @@ function t(key, vars) {
 const topicName = i => (lang === 'tr' ? TOPICS_TR : TOPICS_EN)[i] ?? '?';
 const levelName = i => t(['levelEasy', 'levelMedium', 'levelChallenge'][i] ?? 'levelEasy');
 const skillName = (topic, level) => topicName(topic) + ' · ' + levelName(level);
-const intensityName = i => t(['', 'intensityLight', 'intensityMedium', 'intensityStrong'][i] || 'intensityMedium');
 const OPS = {'+': '+', '-': '−', '*': '×', '/': '÷'};
 const locale = () => lang === 'tr' ? 'tr-TR' : 'en-GB';
 function setLang(next) {
@@ -362,8 +361,8 @@ const groupsOf = room => (state.groups || []).filter(g => g.class_id === room);
 const classesOf = learner => state.classes.filter(c => state.members.some(m => m.class_id === c.id && m.learner_id === learner));
 const teacherClassOf = learner => ownedClasses().find(c => membersOf(c.id).includes(learner));
 const sharedLearners = () => state.learners.filter(l => !l.owner && !ownedClasses().some(c => membersOf(c.id).includes(l.id)));
-const activeFocus = learner => (state.focus || []).find(f => f.learner === learner && (f.status === 'active' || f.status === 'paused'));
-const canFocus = learner => learner && (learner.owner || learner.focus_allowed);
+// Topic work goes through a group the adult teaches, or without a group to the adult's own child.
+const canAssign = (learner, room) => Boolean(room) || Boolean(learner?.owner && !learner?.managed);
 
 // ---------- Feedback ----------
 function toast(message, error = false) {
@@ -660,7 +659,7 @@ function badge(text, kind = '', iconName) { return h('span', {class: 'badge ' + 
 function emptyState(title, text, action) {
   return h('div', {class: 'empty'}, h('img', {class: 'pixel', src: botArt, alt: ''}), h('h3', {text: title}), text ? h('p', {text}) : null, action || null);
 }
-// tone picks one of the soft panel colours (sky, mint, lilac, sun, peach, aqua) defined in portal.css.
+// tone picks one of the soft panel colours (sky, mint, sun, peach, aqua) defined in portal.css.
 function card(title, subtitle, content, actions, tone) {
   return h('section', {class: 'card' + (tone ? ' tint-' + tone : '')}, (title || actions) ? h('div', {class: 'card-head'}, h('div', null, title ? h('h3', {text: title}) : null, subtitle ? h('p', {text: subtitle}) : null), actions || null) : null, content);
 }
@@ -686,7 +685,7 @@ async function copyText(text, message) {
   try { await navigator.clipboard.writeText(text); toast(message); } catch { toast(t('copyFailed'), true); }
 }
 
-// Student checklist used by focus, groups and targeted work.
+// Student checklist used by topic work, groups and targeted work.
 function studentPicker(learners, selected = [], {disabled = () => null} = {}) {
   const chosen = new Set(selected);
   const list = h('div', {class: 'pick-list'});

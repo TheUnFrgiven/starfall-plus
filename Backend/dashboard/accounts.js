@@ -258,8 +258,6 @@ function managedAccount(l) {
     h('div', {class: 'stack'},
       card(t('studentName'), t('studentNameLead'), nameForm),
       card(t('privacyTitle'), t('managedPrivacyLead'), h('div', {class: 'stack'},
-        h('div', {class: 'toggle-row'}, h('div', null, h('strong', {text: t('focusPermissionTeacher')}), h('p', {text: t('focusPermissionTeacherLead')})),
-          toggle(l.focus_allowed, async value => { await rpc('set_focus_allowed', {learner: l.id, enabled: value}); await refreshAll(value ? t('focusAllowedSaved') : t('focusBlockedSaved')); }, t('focusPermissionTeacher'))),
         h('div', {class: 'toggle-row'}, h('div', null, h('strong', {text: t('comparisons')}), h('p', {text: t('comparisonsLead')})),
           toggle(l.comparisons, async value => { await rpc('set_comparisons', {learner: l.id, enabled: value}); await refreshAll(t('saved')); }, t('comparisons'))))),
       card(t('deleteAccount'), t('deleteAccountLead'), h('div', null, remove))));
@@ -318,7 +316,7 @@ function classGroups(c, o) {
           })}}, icon('trash')) : null),
         h('div', {class: 'board-body'}, list.length ? list.map(l => mover(l, g)) : h('div', {class: 'board-empty', text: g ? t('dropHere') : t('everyoneGrouped')})),
         g && list.length ? h('div', {class: 'board-foot'},
-          h('button', {type: 'button', class: 'btn focus sm', on: {click: () => openFocusModal({room: c.id, members: list.map(l => l.id)})}}, icon('target'), t('assignFocus')),
+          h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openAssignModal({room: c.id, members: list.map(l => l.id)})}}, icon('layers'), t('assignTopic')),
           h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: c.id, members: list.map(l => l.id)})}}, icon('book'), t('questionSetShort'))) : null);
       col.addEventListener('dragover', e => { if (!dragging) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; col.classList.add('drop'); });
       col.addEventListener('dragleave', e => { if (!col.contains(e.relatedTarget)) col.classList.remove('drop'); });
