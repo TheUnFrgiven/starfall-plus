@@ -344,11 +344,11 @@ function chooseView() {
   else if (role === 'parent') view = 'parent';
   else view = store.get('starfall.view') === 'parent' ? 'parent' : 'teacher';
 }
-async function refreshAll(message) {
+async function refreshAll(message, action = null) {
   invalidate();
   await loadState();
   render();
-  if (message) toast(message);
+  if (message) toast(message, false, action);
 }
 const ownedClasses = () => state.classes.filter(c => c.owner);
 // A parent's own children. Accounts a teacher created and still manages belong to the class instead.
@@ -368,15 +368,17 @@ const sharedLearners = () => state.learners.filter(l => !l.owner && !ownedClasse
 const canAssign = (learner, room) => Boolean(room) || Boolean(learner?.owner && !learner?.managed);
 
 // ---------- Feedback ----------
-function toast(message, error = false) {
+// action {label, run} adds a button to the message, such as a link to what was just sent.
+function toast(message, error = false, action = null) {
   const item = h('div', {class: 'toast' + (error ? ' error' : ''), role: error ? 'alert' : 'status'},
     icon(error ? 'alert' : 'check'), h('span', {text: message}),
+    action ? h('button', {type: 'button', class: 'toast-action', text: action.label, on: {click: () => { item.remove(); action.run(); }}}) : null,
     h('button', {type: 'button', 'aria-label': t('close'), on: {click: () => item.remove()}}, icon('x')));
   const box = $('toasts');
   box.append(item);
   // Messages live inside the open dialog, if any, so they stay visible and clickable above it.
   placeToasts([...document.querySelectorAll('dialog[open]')].pop() || document.body);
-  setTimeout(() => item.remove(), error ? 8000 : 4500);
+  setTimeout(() => item.remove(), error ? 8000 : action ? 8000 : 4500);
 }
 function placeToasts(host) {
   const box = $('toasts');
@@ -474,21 +476,22 @@ function closeDropdown(focusButton = false) {
 }
 // A date field that opens a month calendar under it, in the look of the report range picker but for
 // a single day from min to max. Shortcuts offer common due dates. value is the chosen "YYYY-MM-DD".
-function datePicker(value, {min, max, label}) {
-  let current = value;
+// optional adds a "no due date" choice, whose value is ''.
+function datePicker(value, {min, max, label, optional = false}) {
+  let current = value || '';
   const text = h('span', {class: 'dd-label'});
   const btn = h('button', {type: 'button', class: 'dd-btn date-btn', 'aria-haspopup': 'dialog', 'aria-expanded': 'false'}, icon('calendar'), text, h('span', {class: 'dd-chev'}, icon('chevron')));
   const sync = () => {
-    text.textContent = dayDate(current).toLocaleDateString(locale(), {weekday: 'short', day: 'numeric', month: 'long', year: 'numeric'});
+    text.textContent = current ? dayDate(current).toLocaleDateString(locale(), {weekday: 'short', day: 'numeric', month: 'long', year: 'numeric'}) : t('noDueDate');
     btn.setAttribute('aria-label', [label, text.textContent].filter(Boolean).join(': '));
   };
-  const picker = {el: h('div', {class: 'dd'}, btn), get value() { return current; }};
+  const picker = {el: h('div', {class: 'dd'}, btn), get value() { return current; }, set value(day) { current = day || ''; sync(); }};
   const daysFrom = day => Math.round((dayDate(day) - dayDate(isoDay(new Date()))) / 86400000);
   const choose = day => { current = day; sync(); closeDropdown(true); btn.dispatchEvent(new Event('change', {bubbles: true})); };
   function open() {
     closeDropdown();
     const today = isoDay(new Date());
-    let month = current.slice(0, 7);
+    let month = (current || today).slice(0, 7);
     const pop = h('div', {class: 'dd-pop date-pop', role: 'dialog', tabindex: '-1', 'aria-label': label || t('dueDate')});
     const grid = h('div', {class: 'cal', role: 'grid'});
     const summary = h('p', {class: 'cal-summary small'});
@@ -496,6 +499,7 @@ function datePicker(value, {min, max, label}) {
     const shortcuts = [[t('dueTomorrow'), isoDay(dayDate(today, 1))], [t('dueInDays', {n: 3}), isoDay(dayDate(today, 3))],
       [t('dueInWeek'), isoDay(dayDate(today, 7))], [t('dueInTwoWeeks'), isoDay(dayDate(today, 14))], [t('dueEndOfMonth'), endOfMonth]]
       .filter(([, day], i, all) => day >= min && day <= max && all.findIndex(x => x[1] === day) === i);
+    if (optional) shortcuts.unshift([t('noDueDate'), '']);
     const chips = h('div', {class: 'chips cal-shortcuts'}, shortcuts.map(([name, day]) => h('button', {type: 'button', class: 'btn secondary sm', 'aria-pressed': String(day === current), text: name, on: {click: () => choose(day)}})));
     const draw = () => {
       // The days the learners have, from today to the due day, are shaded like a report range.
@@ -503,6 +507,7 @@ function datePicker(value, {min, max, label}) {
         dayClass: day => [day >= today && day <= current ? 'in' : '', day === today ? 'start' : '', day === current ? 'edge end' : ''],
         onDay: choose, onMonth: m => { month = m; draw(); place(); }}));
       const n = daysFrom(current);
+      if (!current) { summary.textContent = t('noDueSummary'); return; }
       summary.textContent = t('dueSummary', {date: dayDate(current).toLocaleDateString(locale(), {dateStyle: 'full'})}) + ' · ' + (n === 0 ? t('dueTodayShort') : n === 1 ? t('dueTomorrow') : t('dueInDays', {n}));
     };
     draw();

@@ -788,3 +788,101 @@ test('real Postgres: removing quiet focus keeps learners, answers and topic work
  const overview = await call('class_overview',room,30);
  assert.equal(overview.students[0].first,1); assert.equal('focus' in overview,false);
 });
+
+test('real Postgres: work without a due date, and question sets with one', async t => {
+ const db = await setup();
+ t.after(() => db.close());
+ const [parent,teacher,login] = [1,2,3].map(n => '00000000-0000-0000-0000-00000000050'+n);
+ const insertUser = (id,handle,app = {}) => db.query('insert into auth.users values($1,$2,now(),$3,$4)',
+   [id,handle+'@example.test',JSON.stringify({username:handle,portal_account:true}),JSON.stringify(app)]);
+ const actor = async (id,role='authenticated') => {
+   await db.exec('reset role');
+   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);
+   await db.exec('set role '+role);
+ };
+ const call = async (name,...args) => (await db.query(
+   'select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') result',args)).rows[0].result;
+ await insertUser(parent,'due_parent'); await insertUser(teacher,'due_teacher');
+ await actor(parent);
+ const fox = await call('add_learner','Moon fox');
+ await db.exec('reset role'); await insertUser(login,'moon_fox',{starfall_learner:fox});
+ await actor(teacher); const room = await call('create_class','Due class');
+ await actor(parent); await call('join_class',fox,room);
+ const today = (await db.query('select current_date::text d')).rows[0].d;
+ const pool = JSON.stringify([{left:9,op:'-',right:4},{left:3,op:'+',right:4}]);
+
+ // A topic assignment and a parent's work may have no due date; a past one is still refused.
+ await actor(teacher);
+ const open = await call('assign_practice',room,2,0,10,null,null);
+ await assert.rejects(call('assign_practice',room,2,0,10,'2000-01-01',null));
+ await actor(parent);
+ const own = await call('assign_practice',null,3,0,5,null,[fox]);
+ // A question set takes an optional due date from today onwards; older callers send none.
+ await actor(teacher);
+ const dated = await call('publish_activity',room,'Due today',pool,null,today);
+ const plain = await call('publish_activity',room,'No due date',pool);
+ await assert.rejects(call('publish_activity',room,'Too late',pool,null,'2000-01-01'));
+
+ await actor(login);
+ let queue = (await call('student_queue',fox)).items;
+ assert.deepEqual(queue.map(q => q.id).sort(),[open,own,dated,plain].sort());
+ // First-try answers count toward work without a due date.
+ await call('record_device_attempt','8'.repeat(32),fox,JSON.stringify({Topic:2,Difficulty:0,Kind:'answer',FirstTry:true,Correct:false,Hint:false,Model:false,Seconds:4,Fact:'2+2',Value:5}));
+ queue = (await call('student_queue',fox)).items;
+ assert.equal(queue.find(q => q.id === open).remaining,9);
+
+ // Once its due date passes, a question set leaves the queue and the older list, as an archived one does.
+ await db.exec('reset role');
+ await db.query("update private.class_activities set due_on=current_date-1 where id=$1",[dated]);
+ await actor(login);
+ queue = (await call('student_queue',fox)).items;
+ assert.equal(queue.some(q => q.id === dated),false);
+ assert.equal(queue.some(q => q.id === plain),true);
+ assert.deepEqual((await call('student_activities',fox)).activities.map(a => a.id),[plain]);
+
+ // The teacher sees both due dates, the progress and the mistakes of work without a due date.
+ await actor(teacher);
+ const overview = await call('class_overview',room,30);
+ assert.equal(overview.assignments.find(a => a.id === open).due_on,null);
+ assert.equal(overview.assignments.find(a => a.id === open).progress[0].done,1);
+ assert.equal(overview.activities.find(a => a.id === plain).due_on,null);
+ assert.ok(overview.activities.find(a => a.id === dated).due_on);
+ assert.equal((await call('assignment_mistakes',open)).length,1);
+ const [view] = await call('learner_queues',[fox]);
+ assert.equal(view.items.find(q => q.id === open).ends_on,null);
+ assert.equal(view.items.find(q => q.id === plain).questions.length,2);
+ assert.equal(view.items.find(q => q.id === open).questions,null);
+ const log = await call('mistake_log',fox,'2000-01-01T00:00:00Z','2100-01-01T00:00:00Z');
+ assert.equal(log.items[0].assignment,open);
+
+ // New work can go first: just in front of this adult's earliest waiting work; otherwise at the end.
+ const ids = async () => { await actor(login); return (await call('student_queue',fox)).items.map(q => q.id); };
+ const before = await ids();
+ await actor(teacher);
+ const front = await call('assign_practice',room,5,0,5,null,null,true);
+ assert.deepEqual(await ids(),[front,...before]);
+ await actor(teacher);
+ const frontSet = await call('publish_activity',room,'First set',pool,null,null,true);
+ const last = await call('publish_activity',room,'Last set',pool,null,null,false);
+ assert.deepEqual(await ids(),[frontSet,front,...before,last]);
+
+ // Waiting work can be taken away from some learners only; with nobody left it is removed or archived.
+ await actor(parent);
+ const cat = await call('add_learner','Sun cat'); await call('join_class',cat,room);
+ await assert.rejects(call('withdraw_work','topic',open,[fox]));
+ await actor(teacher);
+ await call('withdraw_work','topic',open,[fox]);
+ await call('withdraw_work','set',plain,[fox]);
+ await call('withdraw_work','set',last,[fox,cat]);
+ assert.equal((await ids()).some(id => [open,plain,last].includes(id)),false);
+ await actor(teacher);
+ const [catView] = await call('learner_queues',[cat]);
+ assert.ok(catView.items.some(q => q.id === open) && catView.items.some(q => q.id === plain));
+ const after = await call('class_overview',room,30);
+ assert.deepEqual(after.assignments.find(a => a.id === open).learners,[cat]);
+ assert.equal(after.activities.find(a => a.id === last).archived,true);
+ await assert.rejects(call('withdraw_work','topic',own,[fox]));
+ await actor(parent);
+ await call('withdraw_work','topic',own,[fox]);
+ assert.equal((await ids()).includes(own),false);
+});
