@@ -1089,10 +1089,7 @@ function openSendModal({room, members, topic = 0, difficulty = 0, facts = [], mo
   }
   function show() {
     const current = pane();
-    if (send) {
-      send.replaceChildren(...[current.icon ? icon(current.icon) : null, current.label].filter(Boolean));
-      dialog.style.width = current.wide ? 'min(780px, calc(100vw - 24px))' : '';
-    }
+    if (send) send.replaceChildren(...[current.icon ? icon(current.icon) : null, current.label].filter(Boolean));
     lead.textContent = current.lead;
     if (mode === 'solved' && !data) {
       holder.replaceChildren(h('p', {class: 'small muted', text: t('loading')}));
@@ -1102,9 +1099,11 @@ function openSendModal({room, members, topic = 0, difficulty = 0, facts = [], mo
   }
   const first = pane();
   const title = mode === 'solved' && single ? (kinds.length === 1 ? first.title : t('sendAssignments')) + ' · ' + t('fromSolved') : plain ? first.title : t('sendAssignments');
-  const {dialog} = modal({title, subtitle: plain ? first.lead : null, wide: first.wide,
+  // With tabs the dialog keeps one size, so switching tabs does not make it jump.
+  const {dialog} = modal({title, subtitle: plain ? first.lead : null, wide: first.wide && single,
     body: [single ? null : fillRow(segmented(tabs.map(k => [k, tabName(k)]), mode, value => { mode = value; show(); }, t('sendAssignments'))), holder],
     actions: [{label: t('cancel')}, {label: first.label, kind: 'primary', icon: first.icon, run: () => pane().submit()}]});
+  if (!single) dialog.classList.add('tabbed');
   send = dialog.querySelector('.modal-foot .btn.primary');
   show();
 }

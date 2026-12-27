@@ -188,6 +188,7 @@ details.fold{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}d
 
 /* Dialog and toast */
 dialog.modal{border:0;padding:0;border-radius:20px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow-lg);width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 32px)}
+dialog.modal.tabbed{width:min(780px,calc(100vw - 24px));height:min(780px,calc(100vh - 32px))}dialog.modal.tabbed .modal-inner{height:100%}dialog.modal.tabbed .modal-body{flex:1;align-content:start;scrollbar-gutter:stable}
 dialog.modal::backdrop{background:rgba(8,14,30,.55);backdrop-filter:blur(2px)}
 .modal-inner{display:flex;flex-direction:column;max-height:calc(100vh - 32px)}.modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 22px 10px}
 .modal-head p{margin-top:4px;font-size:.9rem}.modal-body{padding:8px 22px 18px;overflow-y:auto;display:grid;gap:14px}.modal-foot{display:flex;justify-content:flex-end;gap:10px;padding:14px 22px;border-top:1px solid var(--line);flex-wrap:wrap}
