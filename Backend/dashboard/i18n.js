@@ -250,7 +250,7 @@ const STRINGS = {
   everyoneGrouped: ['Everyone is in a group', 'Herkes bir grupta'],
   moveStudent: ['Move {name} to', '{name} öğrencisini taşı'], moveTo: ['Move to', 'Taşı'],
   editGroupNamed: ['Edit {name}', '{name} grubunu düzenle'], deleteGroupNamed: ['Delete {name}', '{name} grubunu sil'],
-  questionSetShort: ['Question set', 'Soru seti'], firstTryShort: ['{p}% first try', 'ilk denemede %{p}'], noAnswersShort: ['No answers yet', 'Henüz cevap yok'],
+  questionSetShort: ['Question set', 'Soru seti'], sendAssignments: ['Send assignments', 'Ödev gönder'], firstTryShort: ['{p}% first try', 'ilk denemede %{p}'], noAnswersShort: ['No answers yet', 'Henüz cevap yok'],
   groupsNeedStudents: ['Add students to the class first, then sort them into groups.', 'Önce sınıfa öğrenci ekleyin, sonra onları gruplara ayırın.'],
   oneGroupNote: ['A student is in one group at most. Students you pick here leave their other group.', 'Bir öğrenci en fazla bir grupta olur. Burada seçtiğiniz öğrenciler diğer gruplarından çıkar.'],
   groupIsEmpty: ['This group has no students yet.', 'Bu grupta henüz öğrenci yok.'],

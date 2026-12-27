@@ -316,8 +316,7 @@ function classGroups(c, o) {
           })}}, icon('trash')) : null),
         h('div', {class: 'board-body'}, list.length ? list.map(l => mover(l, g)) : h('div', {class: 'board-empty', text: g ? t('dropHere') : t('everyoneGrouped')})),
         g && list.length ? h('div', {class: 'board-foot'},
-          h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openAssignModal({room: c.id, members: list.map(l => l.id)})}}, icon('layers'), t('assignTopic')),
-          h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: c.id, members: list.map(l => l.id)})}}, icon('book'), t('questionSetShort'))) : null);
+          sendButton({room: c.id, members: list.map(l => l.id)}, true)) : null);
       col.addEventListener('dragover', e => { if (!dragging) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; col.classList.add('drop'); });
       col.addEventListener('dragleave', e => { if (!col.contains(e.relatedTarget)) col.classList.remove('drop'); });
       col.addEventListener('drop', e => { e.preventDefault(); col.classList.remove('drop'); const id = dragging || e.dataTransfer.getData('text/plain'); dragging = null; if (id) move(id, g?.id || null); });

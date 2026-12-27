@@ -288,8 +288,7 @@ function pageClass(id, tab) {
   const c = findClass(id);
   if (!c || !c.owner) return notFound();
   const actions = [periodControl(),
-    h('button', {type: 'button', class: 'btn secondary', on: {click: () => openAssignModal({room: id})}}, icon('layers'), t('assignTopic')),
-    h('button', {type: 'button', class: 'btn primary', on: {click: () => openActivityModal({room: id})}}, icon('plus'), t('newActivity'))];
+    sendButton({room: id})];
   const base = '#/class/' + id;
   return [...pageHead({title: c.name, subtitle: t('classSubtitle', {n: c.size}), actions}),
     tabs(base, [['overview', t('tabOverview'), 'chart'], ['students', t('tabStudents'), 'users'], ['work', t('tabWork'), 'book'], GROUPS_ENABLED ? ['groups', t('tabGroups'), 'layers'] : null, ['settings', t('tabClassSettings'), 'sliders']].filter(Boolean), tab),
@@ -343,8 +342,7 @@ function classRecoView(c, o, names) {
     h('p', {text: t('recoClassText', {n: r.struggling.length, p: r.accuracy})}),
     h('div', {class: 'chips'}, r.struggling.map(id => badge(names[id] || '?'))),
     h('div', {class: 'row'},
-      h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openAssignModal({room: c.id, members: r.struggling, topic: r.topic, difficulty: r.difficulty})}}, icon('layers'), t('assignTopic')),
-      h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: c.id, members: r.struggling, topic: r.topic, difficulty: r.difficulty})}}, icon('book'), t('makeQuestionSet')),
+      sendButton({room: c.id, members: r.struggling, topic: r.topic, difficulty: r.difficulty}, true),
       GROUPS_ENABLED && h('button', {type: 'button', class: 'btn ghost sm', on: {click: () => openGroupModal({room: c.id, members: r.struggling, name: t('groupNameSuggestion', {skill: topicName(r.topic)})})}}, icon('layers'), t('saveAsGroup')))));
 }
 function operationsView(rows, plain = false) {
@@ -390,8 +388,7 @@ function classStudents(c, o) {
     bar.hidden = !selected.size;
     const ids = [...selected];
     bar.replaceChildren(h('strong', {text: t('nSelected', {n: selected.size})}),
-      h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openAssignModal({room: c.id, members: ids})}}, icon('layers'), t('assignTopic')),
-      h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityModal({room: c.id, members: ids})}}, icon('book'), t('sendQuestionSet')),
+      sendButton({room: c.id, members: ids}, true),
       GROUPS_ENABLED && h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openGroupModal({room: c.id, members: ids})}}, icon('layers'), t('makeGroup')),
       h('button', {type: 'button', class: 'btn ghost sm', style: 'color:#fff', on: {click: () => { selected.clear(); draw(); }}}, t('clear')));
   };
@@ -482,8 +479,7 @@ function classWork(c, o) {
   })) : h('div', {class: 'empty small', text: t('noAssignmentsYet')}), h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openAssignModal({room: c.id})}}, icon('plus'), t('assignTopic')), 'aqua');
   return [
     h('div', {class: 'row', style: 'margin-bottom:16px'},
-      h('button', {type: 'button', class: 'btn primary', on: {click: () => openActivityModal({room: c.id})}}, icon('book'), t('newActivity')),
-      h('button', {type: 'button', class: 'btn secondary', on: {click: () => openAssignModal({room: c.id})}}, icon('plus'), t('assignTopic'))),
+      sendButton({room: c.id})),
     h('div', {class: 'section-title'}, h('h2', {text: t('questionSets')}), h('span', {class: 'small muted', text: t('questionSetsLead')})),
     live.length ? h('div', {class: 'grid2'}, live.map(activityCard)) : h('div', {class: 'empty small', text: t('noActivitiesYet')}),
     archived.length ? h('details', {class: 'fold', style: 'margin-top:14px'}, h('summary', {text: t('archivedSets', {n: archived.length})}), h('div', {class: 'grid2', style: 'margin-top:12px'}, archived.map(activityCard))) : null,
@@ -519,8 +515,7 @@ function pageStudent(id, tab) {
   const classes = classesOf(id);
   const back = view === 'teacher' && room ? ['#/class/' + room.id + '/students', room.name] : ['#/home', view === 'teacher' ? t('navOverview') : t('navMyChildren')];
   const actions = [periodControl(),
-    canAssign(l, room) ? h('button', {type: 'button', class: 'btn secondary', on: {click: () => openAssignModal({room: room?.id, members: [id]})}}, icon('layers'), t('assignTopic')) : null,
-    room ? h('button', {type: 'button', class: 'btn secondary', on: {click: () => openActivityModal({room: room.id, members: [id]})}}, icon('book'), t('sendQuestionSet')) : null];
+    canAssign(l, room) || room ? sendButton({room: room?.id, members: [id], modes: [canAssign(l, room) ? 'topic' : null, room ? 'set' : null].filter(Boolean)}) : null];
   const items = [['progress', t('tabProgress'), 'chart'], ['mistakes', t('tabMistakes'), 'x']], managed = isManaged(l);
   if (managed) items.push(['account', t('tabAccount'), 'key']);
   else if (l.owner) items.push(['access', t('tabAccess'), 'key'], ['classes', t('tabChildClasses'), 'users']);
@@ -957,9 +952,9 @@ function openGroupModal({room, group, members, name}) {
 }
 
 // ---------- Dialogs: work ----------
-function openActivityModal({room, members, topic = 0, difficulty = 0, facts = []}) {
+// The question-set form, shown alone or as a mode of the Send assignments dialog.
+function activityPane({room, members, topic = 0, difficulty = 0, facts = []}) {
   const classes = ownedClasses();
-  if (!classes.length) return toast(t('createClassFirst'), true);
   room ||= classes[0].id;
   const classPick = select(classes.map(c => [c.id, c.name]), room);
   const title = h('input', {maxlength: 60, required: true, placeholder: t('activityPlaceholder'), value: facts.length ? t('practiceTitle', {skill: topicName(topic)}) : ''});
@@ -986,13 +981,13 @@ function openActivityModal({room, members, topic = 0, difficulty = 0, facts = []
   const fillTopic = topicSelect(topic), fillLevel = levelSelect(difficulty), fillCount = h('input', {type: 'number', min: 1, max: 20, value: '10', style: 'max-width:90px'});
   const fill = () => { rows.replaceChildren(); for (const q of generateQuestions(Number(fillTopic.value), Number(fillLevel.value), Math.min(20, Math.max(1, Number(fillCount.value) || 10)), facts)) addRow(q); if (!title.value.trim()) title.value = t('practiceTitle', {skill: topicName(Number(fillTopic.value))}); };
   if (members?.length || facts.length || topic || difficulty) fill(); else addRow();
-  modal({title: t('newActivity'), subtitle: t('activityLead'), wide: true, body: [
+  return {title: t('newActivity'), lead: t('activityLead'), wide: true, label: t('publish'), icon: 'send', body: [
     h('div', {class: 'grid2'}, field(t('class'), classPick), field(t('activityName'), title)), targetBox,
     h('div', {class: 'note'}, icon('sparkle'), h('div', {class: 'stack', style: 'gap:8px;flex:1'}, h('strong', {text: t('autoFill')}), h('div', {class: 'row'}, fillTopic, fillLevel, fillCount,
       h('button', {type: 'button', class: 'btn secondary sm', on: {click: fill}}, icon('refresh'), t('fillQuestions'))), facts.length ? h('small', {text: t('includesMistakes')}) : null)),
     h('div', {class: 'field'}, h('span', {text: t('questionsUpTo20')}), rows), h('div', null, addButton),
     h('p', {class: 'small', text: t('activityFootnote')})],
-  actions: [{label: t('cancel')}, {label: t('publish'), kind: 'primary', icon: 'send', run: async () => {
+  async submit() {
     if (!title.value.trim()) { title.focus(); throw Error(t('nameRequired')); }
     const questions = [];
     for (const row of rows.children) {
@@ -1004,7 +999,7 @@ function openActivityModal({room, members, topic = 0, difficulty = 0, facts = []
     }
     await rpc('publish_activity', {room: classPick.value, title: title.value.trim(), questions, members: target.value()});
     await refreshAll(t('activityPublished'));
-  }}]});
+  }};
 }
 // The adult's own children, for topic work set without a group.
 function ownPicker(members) {
@@ -1013,17 +1008,57 @@ function ownPicker(members) {
     value() { const ids = picker.value(); if (!ids.length) throw Error(t('chooseStudents')); return ids; }};
 }
 // Topic work for a group's students, or without a group for the adult's own children.
-function openAssignModal({room, members, topic: startTopic = 0, difficulty = 0}) {
+function assignPane({room, members, topic: startTopic = 0, difficulty = 0}) {
   const topic = topicSelect(startTopic), level = levelSelect(difficulty);
   const amount = h('input', {type: 'number', min: 1, max: 100, value: '10', required: true});
   const due = h('input', {type: 'date', min: addDays(0), value: addDays(7), required: true});
   const target = room ? targetPicker(room, members) : ownPicker(members);
-  modal({title: t('assignTopic'), subtitle: t('assignTopicLead'), body: [h('div', {class: 'grid2'}, field(t('topic'), topic), field(t('difficulty'), level), field(t('numberOfQuestions'), amount), field(t('dueDate'), due)), target.el,
-    h('div', {class: 'note'}, icon('info'), h('span', {text: t('assignmentGameNote')}))],
-  actions: [{label: t('cancel')}, {label: t('assign'), kind: 'primary', run: async () => {
-    await rpc('assign_practice', {room: room || null, skill: Number(topic.value), level: Number(level.value), amount: Number(amount.value), due: due.value, members: target.value()});
-    await refreshAll(t('assignmentSaved'));
-  }}]});
+  return {title: t('assignTopic'), lead: t('assignTopicLead'), wide: false, label: t('assign'), icon: null,
+    body: [h('div', {class: 'grid2'}, field(t('topic'), topic), field(t('difficulty'), level), field(t('numberOfQuestions'), amount), field(t('dueDate'), due)), target.el,
+      h('div', {class: 'note'}, icon('info'), h('span', {text: t('assignmentGameNote')}))],
+    async submit() {
+      await rpc('assign_practice', {room: room || null, skill: Number(topic.value), level: Number(level.value), amount: Number(amount.value), due: due.value, members: target.value()});
+      await refreshAll(t('assignmentSaved'));
+    }};
+}
+// One dialog for sending work: topic assignment and question set are its two modes. A question set
+// needs a group the adult owns, so without one only topic work is offered. Each form is built once,
+// so switching modes keeps what was typed.
+function openSendModal({room, members, topic = 0, difficulty = 0, facts = [], modes, mode} = {}) {
+  modes ||= room && ownedClasses().length ? ['topic', 'set'] : ['topic'];
+  if (modes.includes('set') && !ownedClasses().length) return toast(t('createClassFirst'), true);
+  mode = modes.includes(mode) ? mode : modes[0];
+  const panes = {};
+  const pane = key => panes[key] ||= key === 'set'
+    ? activityPane({room, members, topic, difficulty, facts})
+    : assignPane({room, members, topic, difficulty});
+  const holder = h('div', {class: 'stack', style: 'gap:14px'});
+  const lead = h('p', {class: 'small send-lead'});
+  let send;
+  const show = () => {
+    const current = pane(mode);
+    holder.replaceChildren(...[current.body].flat());
+    lead.textContent = current.lead;
+    if (send) {
+      send.replaceChildren(...[current.icon ? icon(current.icon) : null, current.label].filter(Boolean));
+      dialog.style.width = current.wide ? 'min(780px, calc(100vw - 24px))' : '';
+    }
+  };
+  const single = modes.length === 1;
+  const first = pane(mode);
+  const {dialog} = modal({title: single ? first.title : t('sendAssignments'), subtitle: single ? first.lead : null, wide: first.wide,
+    body: [single ? null : segmented(modes.map(k => [k, k === 'set' ? t('questionSetShort') : t('assignTopic')]), mode, value => { mode = value; show(); }, t('sendAssignments')),
+      single ? null : lead, holder],
+    actions: [{label: t('cancel')}, {label: first.label, kind: 'primary', icon: first.icon, run: () => pane(mode).submit()}]});
+  send = dialog.querySelector('.modal-foot .btn.primary');
+  show();
+}
+// Single-mode shortcuts for buttons that only make one kind of work.
+function openActivityModal(options) { openSendModal({...options, modes: ['set']}); }
+function openAssignModal(options) { openSendModal({...options, modes: ['topic']}); }
+// The button that opens the Send assignments dialog.
+function sendButton(options, small = false) {
+  return h('button', {type: 'button', class: 'btn ' + (small ? 'secondary sm' : 'primary'), on: {click: () => openSendModal(options)}}, icon('send'), t('sendAssignments'));
 }
 
 // ---------- Start-up ----------
