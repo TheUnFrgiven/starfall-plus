@@ -45,6 +45,8 @@ public sealed partial class StarfallPlusGame
             CreateNodes();
             // Choosing a lesson is an explicit new run. Do not reload its old
             // completion/progress snapshot; startup still resumes saves normally.
+            // Infinite is one long run, so returning to it continues its save.
+            if (!IsLessonExpedition) LoadExpedition();
             if (IsLessonExpedition && learningProfile.GuideStep == 2) GuideAdvance(3);
             InitializeGuide();
             worldCamera = pilotPosition + new Vector2(0, -65);

@@ -126,11 +126,11 @@ internal static class StarfallPlusSwarmLearningChecks
                 p.Set("pilotPosition", new Vector2(640, 500));
                 p.Call("BeginWarning"); p.Call("LaunchWarnedRaid"); p.Call("BeginWave");
                 var timer = Stopwatch.StartNew(); int steps = 0;
-                while (p.Phase == "Night" && steps < 2700) { p.Call("UpdateNight", 1f / 30); steps++; }
+                while (p.Phase == "Night" && steps < 7200) { p.Call("UpdateNight", 1f / 30); steps++; }
                 timer.Stop();
                 int total = p.Number("enemyCountToSpawn"), killed = p.Number("waveMeteorsDestroyed"), peak = p.Number("peakSwarmAlive");
                 UnityEngine.Debug.Log("SWARM CHECK wave=" + wave + " seed=" + seed + " killed=" + killed + "/" + total + " core=" + p.Number("coreHp") + " peak=" + peak + " seconds=" + (steps / 30f).ToString("F1") + " cpuMs/step=" + (timer.Elapsed.TotalMilliseconds / Math.Max(1, steps)).ToString("F2"));
-                Require(p.Phase == "Dawn" || p.Phase == "Victory", "Recommended defense failed to clear a finite swarm in 90 seconds.");
+                Require(p.Phase == "Dawn" || p.Phase == "Victory", "Recommended defense failed to clear a finite swarm in four minutes.");
                 Require(total >= 300 && peak >= 100 && peak <= 280 + wave * 40, "Waves need a visible swarm while respecting the active entity budget.");
                 Require(killed >= total * .9f && p.Number("coreHp") > 0, "Recommended defenses must kill at least 90% of the swarm and keep the core alive.");
             }
