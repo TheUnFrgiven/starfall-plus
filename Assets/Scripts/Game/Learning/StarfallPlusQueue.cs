@@ -14,15 +14,16 @@ public sealed partial class StarfallPlusGame
     private readonly StarfallQueueState queueState = new StarfallQueueState();
     private float queueCheckedAt = -QueueRefreshSeconds;
     private bool loadingQueue;
+    private int queueSession;
 
-    private bool HasAssignedWork => accountLearner.Length > 0 && !queueState.IsEmpty;
+    private bool HasAssignedWork => !gameOutdated && accountLearner.Length > 0 && !queueState.IsEmpty;
     private StarfallQueueItem QueueFront => queueState.Front;
     private bool PlayingAssignedWork => HasAssignedWork && !menuOpen && !studySession;
     private int QueueQuestionsLeft => queueState.QuestionsLeft;
 
     private void RefreshAssignedQueue(bool force = false)
     {
-        if (!CanPersistProgress || !SignedIn || accountLearner.Length == 0 || loadingQueue) return;
+        if (!CanPersistProgress || gameOutdated || signingOut || !SignedIn || accountLearner.Length == 0 || loadingQueue) return;
         if (!force && Time.unscaledTime - queueCheckedAt < QueueRefreshSeconds) return;
         loadingQueue = true;
         queueCheckedAt = Time.unscaledTime;
@@ -32,20 +33,22 @@ public sealed partial class StarfallPlusGame
     private System.Collections.IEnumerator FetchAssignedQueue()
     {
         string learner = accountLearner;
+        int session = queueSession;
+        var pendingAtRequest = cloudAttempts.ToArray();
         // Failures keep the last known queue, also without internet; the learner never sees a connection message for this.
         yield return OnlineRequest("/rest/v1/rpc/student_queue", Body("learner", learner), text =>
         {
-            if (learner != accountLearner) return;
+            if (session != queueSession || learner != accountLearner || gameOutdated || signingOut) return;
             StarfallQueue parsed = null;
             try { parsed = JsonUtility.FromJson<StarfallQueue>(text); } catch (ArgumentException) { }
-            if (parsed?.items != null) ApplyAssignedQueue(parsed.items);
+            if (parsed?.items != null) ApplyAssignedQueue(parsed.items, pendingAtRequest);
         }, failed: _ => { });
-        loadingQueue = false;
+        if (session == queueSession) loadingQueue = false;
     }
 
-    private void ApplyAssignedQueue(StarfallQueueItem[] items)
+    private void ApplyAssignedQueue(StarfallQueueItem[] items, StarfallAttempt[] pendingAtRequest)
     {
-        queueState.Apply(items);
+        queueState.Apply(items, pendingAtRequest);
         SaveAssignedQueue();
         // Work that arrives while the child browses practice pages brings them back to Play. A practice
         // round or activity already under way may finish first.
@@ -54,6 +57,8 @@ public sealed partial class StarfallPlusGame
 
     private void ClearAssignedQueue()
     {
+        queueSession++;
+        loadingQueue = false;
         queueState.Clear();
         queueCheckedAt = -QueueRefreshSeconds;
     }
@@ -64,7 +69,7 @@ public sealed partial class StarfallPlusGame
     // Continues the mission under way, or starts one on the topic of the next question.
     private void StartAssignedPlay()
     {
-        if (IsLessonExpedition && phase != Phase.Victory) ResumeExpedition();
+        if (CanContinueMission) ResumeExpedition();
         else PlayExpedition(queueState.PlayTopic);
         RefreshAssignedQueue(true);
     }
@@ -99,22 +104,21 @@ public sealed partial class StarfallPlusGame
         QueueCloudAttempt(new StarfallAttempt {
             Kind = "activity_answer", Activity = question.Activity, Session = question.Run, Stage = question.Stage,
             Mode = playSessionMode, Topic = question.Lesson, Difficulty = 0, Fact = question.FactKey, FirstTry = true,
-            Correct = correct, Independent = correct && !questionHintVisible && !modelUsed, Hint = questionHintVisible, Model = modelUsed,
+            Correct = correct, Independent = correct && !questionSupported && !questionHintVisible && !modelUsed, Hint = questionHintVisible, Model = modelUsed,
             Value = value, InputMode = inputMode, Seconds = Mathf.Round(Mathf.Clamp(Time.unscaledTime - questionStarted, 0, 3600) * 10) / 10 });
-        AdvanceQueue(question.Activity);
+        SaveQueueProgress(queueState.AdvanceServedSet(question.Activity, question.Run, question.Stage));
         return true;
     }
 
     // Topic work counts first-try answers to its own questions.
     private void CountQueueAnswer(MathQuestion answered, bool firstTry)
     {
-        if (firstTry && !string.IsNullOrEmpty(answered.QueueItem)) AdvanceQueue(answered.QueueItem);
+        if (firstTry && !string.IsNullOrEmpty(answered.QueueItem)) SaveQueueProgress(queueState.AdvanceServedTopic(answered.QueueItem));
     }
 
     // When an item finishes, the adventure simply carries on; the child is not told work has ended.
-    private void AdvanceQueue(string itemId)
+    private void SaveQueueProgress(bool finishedItem)
     {
-        bool finishedItem = queueState.Advance(itemId);
         SaveAssignedQueue();
         if (finishedItem) RefreshAssignedQueue(true);
     }

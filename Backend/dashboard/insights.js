@@ -29,11 +29,11 @@ function trendBadge(s) {
 function classRecommendations(overview) {
   const bySkill = new Map();
   for (const s of overview.skills) {
-    if (s.first < 3) continue;
+    if (s.difficulty > 1 || s.first < 3) continue;
     const key = s.topic + ':' + s.difficulty;
     const entry = bySkill.get(key) || {topic: s.topic, difficulty: s.difficulty, first: 0, correct: 0, struggling: []};
-    entry.first += s.first; entry.correct += s.first_correct;
-    if (s.first >= 4 && s.first_correct / s.first < 0.7) entry.struggling.push(s.learner);
+    entry.first += s.first; entry.correct += s.independent_correct ?? s.first_correct;
+    if (s.first >= 4 && (s.independent_correct ?? s.first_correct) / s.first < 0.7) entry.struggling.push(s.learner);
     bySkill.set(key, entry);
   }
   const list = [...bySkill.values()].filter(e => e.struggling.length)
@@ -42,21 +42,35 @@ function classRecommendations(overview) {
 }
 // Strong skills at a level that is ready for the next difficulty.
 function readyToLevelUp(skills) {
-  return skills.filter(s => s.difficulty < 2 && (s.first ?? s.questions) >= 10 && pct(s.first_correct, s.first ?? s.questions) >= 85)
+  return skills.filter(s => s.difficulty < 1 && (s.first ?? s.questions) >= 10 && pct(s.independent_correct ?? s.first_correct, s.first ?? s.questions) >= 85)
     .sort((a, b) => (b.first ?? b.questions) - (a.first ?? a.questions))[0];
 }
 // One learner's weakest skill from their report.
 function learnerRecommendation(report) {
-  const weak = (report.skills || []).filter(s => s.questions >= 4 && s.first_correct / s.questions < 0.75)
+  const weak = (report.skills || []).map(s => ({...s, first_correct: s.independent_correct ?? s.first_correct})).filter(s => s.difficulty <= 1 && s.questions >= 4 && s.first_correct / s.questions < 0.75)
     .sort((a, b) => a.first_correct / a.questions - b.first_correct / b.questions || b.questions - a.questions)[0];
   if (weak) return {kind: 'weak', topic: weak.topic, difficulty: weak.difficulty, accuracy: pct(weak.first_correct, weak.questions), questions: weak.questions};
   if (report.repeated?.length) {
     const topic = Number(String(report.repeated[0].fact).split(':')[0]);
-    if (Number.isInteger(topic) && topic >= 0 && topic < 14) return {kind: 'repeat', topic, difficulty: 0};
+    if (Number.isInteger(topic) && topic >= 0 && topic < TOPICS_EN.length) return {kind: 'repeat', topic, difficulty: 0};
   }
   const ready = readyToLevelUp(report.skills || []);
   if (ready) return {kind: 'ready', topic: ready.topic, difficulty: ready.difficulty + 1, from: ready.difficulty};
   return null;
+}
+
+// A custom question set stores a binary equation. Other formats are delivered by topic.
+const SET_TOPICS = [0, 1, 7, 2, 8, 9, 6, 13, 10, 11, 12, 3, 4, 19, 21, 22, 5];
+function puzzleExample(id, level) {
+  const keys = [
+    ['3+4','8+7'], ['8-3','17-9'], ['7+3=?10','3+7=?10'], ['3*2','7*6'], ['12/4','42/6'],
+    ['2*3','48/8'], ['17+3=?20','8+12=?20'], ['4-4=?0','9-9=?0'], ['4+4','9+9'], ['3+4','8+9'],
+    ['4+2','16+2'], ['10+5','40+5'], ['20+10','80+10'], ['4+3=?7','7+9=?16'],
+    ['4+1','14+1'], ['Bigger of 2 and 7 = ?', 'Smaller of 17 and 13 = ?'], ['6-1','17-1'], ['7 is ?', '18 is ?'],
+    ['3*3','4*7'], ['8/2','18/2'], ['3*4=?12','4*8=?32'], ['8-2','8+9'], ['2*3','42/6'],
+    ['3 ? 2 = 6','18 ? 3 = 6'], ['3 + 4 = 7   ?', '14 − 6 = 9   ?']
+  ];
+  return parseFact(id + ':' + keys[id][level]).text;
 }
 
 // ---------- Question sets ----------
@@ -73,6 +87,9 @@ function makeQuestion(topic, level) {
     case 2: return {left: 10, op: '-', right: between(level === 0 ? 5 : 0, 10)};
     case 3: return mul();
     case 4: return div();
+    case 19: return {left: between(1, small) * 2, op: '/', right: 2};
+    case 21: return between(0, 1) ? add() : sub();
+    case 22: return between(0, 1) ? mul() : div();
     case 5: return [add, sub, mul, div][between(0, 3)]();
     case 6: return {left: 20, op: '-', right: between(0, 20)};
     case 7: { const a = between(1, small); return {left: a, op: '-', right: a}; }
@@ -87,7 +104,7 @@ function questionFromFact(fact) {
   const m = String(fact || '').replace(/^\d+:/, '').replaceAll(' ', '').match(/^(\d+)([+*/-])(\d+)(?:=\?(\d+))?$/);
   if (!m) return null;
   const a = Number(m[1]), b = Number(m[3]), op = m[2];
-  if (m[4] !== undefined) { const result = Number(m[4]); return op === '+' ? {left: result, op: '-', right: a} : {left: a, op: '-', right: b}; }
+  if (m[4] !== undefined) { const result = Number(m[4]); if (op === '*') return {left: result, op: '/', right: a}; return op === '+' ? {left: result, op: '-', right: a} : {left: a, op: '-', right: b}; }
   return {left: a, op, right: b};
 }
 function validQuestion(q) {

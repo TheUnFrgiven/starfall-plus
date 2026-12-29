@@ -9,8 +9,11 @@ public sealed partial class StarfallPlusGame
         new[] { new Vector2(1180, 230), new Vector2(1180, 540), new Vector2(1180, 70), new Vector2(940, 70), new Vector2(550, 70), new Vector2(940, 70), new Vector2(1180, 70) },
         new[] { new Vector2(1130, 51), new Vector2(1212, 51), new Vector2(1084, 51) },
         new[] { new Vector2(1225, 230), new Vector2(1225, 555), new Vector2(1225, 700) },
-        new[] { new Vector2(48, 250), new Vector2(56, 256), new Vector2(48, 262), new Vector2(48, 256) },
-        new[] { new Vector2(48, 250), new Vector2(56, 256), new Vector2(48, 262), new Vector2(48, 256) }
+        // Stay clear of the task and notice strip, both sticks and the bottom actions.
+        new[] { new Vector2(905, 316), new Vector2(786, 248), new Vector2(455, 268),
+            new Vector2(170, 318), new Vector2(110, 396), new Vector2(315, 422),
+            new Vector2(388, 564), new Vector2(678, 607), new Vector2(890, 535), new Vector2(964, 400) },
+        new[] { new Vector2(80, 260), new Vector2(86, 403), new Vector2(64, 535) }
     };
     private Rect FloatingBotHit => new Rect(floatingBot.x - 44, floatingBot.y - 45, 88, 100);
 
@@ -21,7 +24,7 @@ public sealed partial class StarfallPlusGame
         Vector2[] route = BotRoutes[zone];
         if (botZone != zone) { botZone = zone; botStop = 1; floatingBot = route[0]; botRest = 1; }
         Vector2 mouse = InterfacePoint(Input.mousePosition);
-        bool hovering = FloatingBotHit.Contains(mouse);
+        bool hovering = Input.touchCount == 0 && !Application.isMobilePlatform && FloatingBotHit.Contains(mouse);
         bool tapped = Input.touchCount == 0 && Input.GetMouseButtonDown(0) && hovering;
         foreach (Touch touch in Input.touches)
             if (touch.phase == TouchPhase.Began && FloatingBotHit.Contains(InterfacePoint(touch.position))) tapped = true;
@@ -29,15 +32,21 @@ public sealed partial class StarfallPlusGame
         {
             return TryOpenBotAt(floatingBot);
         }
-        if (hovering) botRest = .25f;
+        MoveFloatingBot(dt, hovering);
+        return false;
+    }
+
+    private void MoveFloatingBot(float dt, bool hovering)
+    {
+        Vector2[] route = BotRoutes[botZone];
+        if (hovering) { botRest = .25f; return; }
         botRest = Mathf.Max(0, botRest - dt);
-        if (reducedMotion) { floatingBot = route[0]; return false; }
+        if (reducedMotion) { floatingBot = route[0]; botStop = 1; return; }
         if (botRest <= 0)
         {
-            floatingBot = Vector2.MoveTowards(floatingBot, route[botStop], dt * 34);
-            if (Vector2.Distance(floatingBot, route[botStop]) < 1) { botStop = (botStop + 1) % route.Length; botRest = .15f; }
+            floatingBot = Vector2.MoveTowards(floatingBot, route[botStop], dt * (botZone == 3 ? 82 : 34));
+            if (Vector2.Distance(floatingBot, route[botStop]) < 1) { botStop = (botStop + 1) % route.Length; botRest = botZone == 3 ? .55f : .15f; }
         }
-        return false;
     }
 
     private bool TryOpenBotAt(Vector2 point)
@@ -58,13 +67,13 @@ public sealed partial class StarfallPlusGame
         if (guideOpen || botArt == null) return;
         Rect hit = FloatingBotHit;
         bool hover = hit.Contains(Event.current.mousePosition);
-        DrawPixelEllipse(floatingBot + new Vector2(0, 42), 23, 5, new Color(.08f, .21f, .36f, .12f));
-        DrawBotPortrait(new Rect(floatingBot.x - 42, floatingBot.y - 44, 84, 87));
+        float height = botZone == 3 ? 66 : 87;
+        DrawPixelEllipse(floatingBot + new Vector2(0, height * .5f), 23, 5, new Color(.08f, .21f, .36f, .12f));
+        DrawBotPortrait(new Rect(floatingBot - Vector2.one * (height / 2), Vector2.one * height));
         if (hover)
         {
-            // Keep the help label low and against the left edge so it cannot sit over
-            // the top HUD notices while the bot is in its gameplay position.
-            Rect bubble = new Rect(4, Mathf.Clamp(floatingBot.y + 48, 8, 728), 136, 36);
+            float y = floatingBot.y > 580 ? floatingBot.y - 86 : floatingBot.y + height * .5f + 6;
+            Rect bubble = new Rect(Mathf.Clamp(floatingBot.x - 78, 4, DesignWidth - 160), y, 156, 36);
             PixelSurface(bubble, UiPaper, 4);
             UiText("Tap Bot for help", bubble, 17, true, UiBlue, TextAnchor.MiddleCenter);
         }

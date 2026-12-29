@@ -36,7 +36,7 @@ public sealed partial class StarfallPlusGame
     private void PlayExpedition(int lesson)
     {
         FinishPlaySession();
-        bool restartingCompletedLesson = IsLessonExpedition && lesson == expeditionLesson && phase == Phase.Victory;
+        bool restartingCompletedLesson = IsLessonExpedition && lesson == expeditionLesson && (phase == Phase.Victory || phase == Phase.Defeat);
         if (lesson != expeditionLesson || restartingCompletedLesson)
         {
             SaveExpedition();
@@ -158,7 +158,7 @@ public sealed partial class StarfallPlusGame
             else if (save.Dawn)
             {
                 phase = Phase.Dawn; dawnRewardsPending = true; dawnCleanDefense = save.Clean;
-                dawnAlloyReward = Mathf.Max(0, save.RewardAlloy); dawnCrystalReward = 0;
+                dawnAlloyReward = Mathf.Max(0, save.RewardAlloy); dawnCrystalReward = Mathf.Max(0, save.RewardCrystal);
                 waveMeteorsDestroyed = Mathf.Max(0, save.WaveKills); enemyCountToSpawn = Mathf.Max(0, save.WaveTotal);
             }
             notice = "Expedition resumed. Your astronaut, defenses and materials are kept."; noticeTimer = 6;
@@ -178,13 +178,13 @@ public sealed partial class StarfallPlusGame
 
     private void EarnCombatExperience(Meteor enemy)
     {
-        lifetimeKills++;
+        lifetimeKills++; pilotJournal.MeteorsStopped++;
         ActivityToday().Kills++;
         DropAlloy(enemy);
         experience += enemy.MaxHp >= 6 ? 3 : enemy.MaxHp >= 3 ? 2 : 1;
         while (experience >= ExperienceNeeded)
         {
-            experience -= ExperienceNeeded; astronautLevel++;
+            experience -= ExperienceNeeded; astronautLevel++; pilotJournal.LevelsGained++; pilotJournal.PowerGained++;
         }
     }
 

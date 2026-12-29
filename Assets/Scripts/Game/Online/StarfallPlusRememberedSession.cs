@@ -63,7 +63,7 @@ public sealed partial class StarfallPlusGame
         if (saved == null || !saved.IsFor(online.url)) { ForgetRememberedSession(); return; }
         rememberAccount = confirmRestoredSession = true;
         accountLearner = saved.learner; accountUsername = saved.username; studentAccount = saved.student; accountRefresh = saved.refresh;
-        learningProfile = new StarfallLearningProfile(); LoadLearningProfile(); learningProfile.Validate();
+        learningProfile = new StarfallLearningProfile(); LoadLearningProfile(); learningProfile.Validate(); reducedMotion = learningProfile.ReducedMotion;
         learningProfile.WelcomeComplete = true;
         ApplyLivery(); LoadAttemptOutbox(); LoadAssignedQueue();
         accountNote = "";
@@ -107,7 +107,7 @@ public sealed partial class StarfallPlusGame
                 accountNote = "This profile is no longer available. Please sign in again.";
                 return;
             }
-            accountUsername = state.username; studentAccount = state.student; learningProfile.CadetName = found.nickname;
+            accountUsername = state.username; studentAccount = state.student; if (!studentAccount || !learningProfile.LocalNickname) learningProfile.CadetName = found.nickname;
             SaveLearningProfile(); SaveRememberedSession();
         }, failed: _ => confirmRestoredSession = true);
     }

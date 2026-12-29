@@ -1,8 +1,21 @@
 'use strict';
 /* Starfall+ Learning Portal text in English and Turkish: key: [English, Turkish]. */
-const TOPICS_EN = ['Addition', 'Subtraction', 'Make ten', 'Multiplication', 'Division', 'Mixed maths', 'Make twenty', 'Make zero', 'Doubles', 'Near doubles', 'Count by twos', 'Count by fives', 'Count by tens', 'Missing number'];
-const TOPICS_TR = ['Toplama', 'Çıkarma', '10’u tamamla', 'Çarpma', 'Bölme', 'Karışık işlemler', '20’yi tamamla', 'Sıfıra indir', 'İkizler', 'Neredeyse ikizler', 'İkişer sayma', 'Beşer sayma', 'Onar sayma', 'Eksik sayı'];
+const TOPICS_EN = ['Addition', 'Subtraction', 'Make ten', 'Multiplication', 'Division', 'Mixed maths', 'Make twenty', 'Make zero', 'Doubles', 'Near doubles', 'Count by twos', 'Count by fives', 'Count by tens', 'Missing number',
+  'Counting', 'Bigger or smaller', 'Count backwards', 'Odd or even', 'Equal groups', 'Halves', 'Missing factor', 'Add or subtract', 'Multiply or divide', 'Choose the sign', 'True or false'];
+const TOPICS_TR = ['Toplama', 'Çıkarma', '10’u tamamla', 'Çarpma', 'Bölme', 'Karışık işlemler', '20’yi tamamla', 'Sıfıra indir', 'İkizler', 'Neredeyse ikizler', 'İkişer sayma', 'Beşer sayma', 'Onar sayma', 'Eksik sayı',
+  'Sayma', 'Büyük veya küçük', 'Geriye sayma', 'Tek veya çift', 'Eşit gruplar', 'Yarısını bulma', 'Eksik çarpan', 'Toplama veya çıkarma', 'Çarpma veya bölme', 'İşareti seç', 'Doğru veya yanlış'];
+const LESSON_STAGES = [
+  [14, 15, 0, 1, 7], [2, 8, 9, 6, 13], [10, 11, 12, 16, 17], [18, 3, 4, 19, 20], [21, 22, 23, 24, 5]
+];
 const STRINGS = {
+  lessonStage: ['Stage', 'Aşama'], puzzleExample: ['Example puzzle', 'Örnek soru'],
+  stage0: ['Number basics', 'Temel sayılar'], stage1: ['Number tricks', 'Sayı stratejileri'],
+  stage2: ['Patterns', 'Örüntüler'], stage3: ['Groups and sharing', 'Gruplar ve paylaşma'], stage4: ['Mixed practice', 'Karışık alıştırmalar'],
+  pickLarger: ['Bigger of {a} and {b}', '{a} ile {b} sayılarından büyüğü'],
+  pickSmaller: ['Smaller of {a} and {b}', '{a} ile {b} sayılarından küçüğü'],
+  halfOf: ['Half of {n}', '{n} sayısının yarısı'], oddEven: ['{n} is odd or even?', '{n} tek mi çift mi?'],
+  evenAnswer: ['Even', 'Çift'], oddAnswer: ['Odd', 'Tek'], trueAnswer: ['True', 'Doğru'], falseAnswer: ['False', 'Yanlış'],
+  setScope: ['Question sets use arithmetic. Choose Topic for all 25 puzzles.', 'Soru setleri işlem içerir. 25 bulmaca için Konu seçin.'],
   docTitle: ['Starfall+ Learning Portal', 'Starfall+ Öğrenme Paneli'],
   portalName: ['Learning Portal', 'Öğrenme Paneli'],
   loading: ['Loading…', 'Yükleniyor…'],
@@ -59,7 +72,7 @@ const STRINGS = {
   // Units and time
   unitSec: ['{n} sec', '{n} sn'], unitMin: ['{n} min', '{n} dk'], unitHourMin: ['{h} h {m} min', '{h} sa {m} dk'], unitHour: ['{n} h', '{n} sa'],
   neverPlayed: ['Not played yet', 'Henüz oynamadı'], justNow: ['Just now', 'Az önce'],
-  levelEasy: ['Easy', 'Kolay'], levelMedium: ['Medium', 'Orta'], levelChallenge: ['Challenge', 'Zor'],
+  levelEasy: ['Easy', 'Kolay'], levelMedium: ['Medium', 'Orta'], levelChallenge: ['Previous level 3', 'Önceki seviye 3'],
   modeAdventure: ['Adventure', 'Macera'], modeEndless: ['Endless practice', 'Sonsuz pratik'], modeTopic: ['Topic practice', 'Konu pratiği'], modeActivity: ['Group activity', 'Grup etkinliği'],
   opAdd: ['Addition', 'Toplama'], opSub: ['Subtraction', 'Çıkarma'], opMul: ['Multiplication', 'Çarpma'], opDiv: ['Division', 'Bölme'],
 
@@ -69,8 +82,9 @@ const STRINGS = {
   noClassesTitle: ['Create your first group', 'İlk grubunuzu oluşturun'], noClassesText: ['You will get a group code to give to parents. Their children join with it and their progress appears here.', 'Velilere vereceğiniz bir grup kodu oluşur. Çocuklar bu kodla katılır ve ilerlemeleri burada görünür.'],
   createFirstClass: ['Create a group', 'Grup oluştur'], allClasses: ['All groups', 'Tüm gruplar'], yourClasses: ['Your groups', 'Gruplarınız'],
   kpiStudents: ['Students', 'Öğrenci'], inClasses: ['in {n} groups', '{n} grupta'], kpiActiveWeek: ['Active this week', 'Bu hafta aktif'], playedLast7: ['played in the last 7 days', 'son 7 günde oynadı'],
-  kpiFirstTry: ['Correct on first try', 'İlk denemede doğru'], firstTrySub: ['first answers in regular play', 'normal oyundaki ilk cevaplar'],
+  kpiFirstTry: ['Correct on first try', 'İlk denemede doğru'], firstTrySub: ['first attempts, including hints', 'ipuçları dahil ilk denemeler'],
   kpiAttention: ['Need attention', 'İlgi bekleyen'], attentionSub: ['inactive or struggling', 'oynamayan veya zorlanan'],
+  oneNeedsAttention: ['1 needs attention', '1 öğrenci ilgi bekliyor'], oneStudentLabel: ['Student', 'Öğrenci'],
   nNeedAttention: ['{n} need attention', '{n} öğrenci ilgi bekliyor'], allGood: ['On track', 'Yolunda'], students: ['Students', 'Öğrenciler'], activeWeekShort: ['active this week', 'bu hafta aktif'], playTime: ['play time', 'oyun süresi'],
   needsAttention: ['Needs attention', 'İlgi bekleyenler'], needsAttentionLead: ['Students who have stopped playing or are finding things hard.', 'Oynamayı bırakan veya zorlanan öğrenciler.'],
   nobodyNeedsAttention: ['Everyone is on track.', 'Herkes yolunda.'], viewReport: ['Report', 'Rapor'],
@@ -82,11 +96,11 @@ const STRINGS = {
 
   // Class
   classSubtitle: ['{n} students', '{n} öğrenci'], newActivity: ['New question set', 'Yeni soru seti'],
-  tabOverview: ['Overview', 'Genel bakış'], tabStudents: ['Students', 'Öğrenciler'], tabWork: ['Work', 'Çalışmalar'], tabGroups: ['Groups', 'Gruplar'], tabClassSettings: ['Group settings', 'Grup ayarları'],
+  tabOverview: ['Overview', 'Genel bakış'], tabStudents: ['Students', 'Öğrenciler'], tabWork: ['Practice & results', 'Alıştırmalar ve sonuçlar'], tabGroups: ['Groups', 'Gruplar'], tabClassSettings: ['Group settings', 'Grup ayarları'],
   kpiAnswered: ['Questions answered', 'Cevaplanan soru'], inPeriod: ['in the last {n} days', 'son {n} günde'], kpiPlayTime: ['Play time', 'Oyun süresi'], totalForClass: ['total for the group', 'grubun toplamı'],
   kpiHelp: ['Help requests', 'Yardım isteği'], helpSub: ['hints and worked examples', 'ipucu ve çözümlü örnek'],
-  nextStep: ['Suggested next step', 'Önerilen sonraki adım'], nextStepLead: ['Based on first-try answers without help.', 'Yardımsız ilk denemelere göre.'],
-  recoClassText: ['{n} students are finding this hard. Group average: {p}%.', '{n} öğrenci bu konuda zorlanıyor. Grup ortalaması: %{p}.'],
+  nextStep: ['Suggested next step', 'Önerilen sonraki adım'], nextStepLead: ['Based on how often students solve a puzzle on the first try without help.', 'Yardımsız ilk denemelere göre.'],
+  recoClassText: ['{n} students are finding this hard. The group solved {p}% independently.', '{n} öğrenci bu konuda zorlanıyor. Grup soruların %{p} kadarını yardımsız çözdü.'],
   classReady: ['Ready for a step up', 'Bir üst seviyeye hazır'], classReadyText: ['The group is strong at {skill} ({from}). Try {to}.', 'Grup {skill} ({from}) konusunda çok iyi. {to} seviyesini deneyin.'],
   noRecoGood: ['No weak spots right now. Keep practising!', 'Şu an belirgin bir eksik yok. Böyle devam!'], noRecoYet: ['Suggestions appear once students have answered a few questions.', 'Öğrenciler birkaç soru çözünce öneriler burada görünür.'],
   makeQuestionSet: ['Make a question set', 'Soru seti hazırla'], saveAsGroup: ['Save as group', 'Grup olarak kaydet'], groupNameSuggestion: ['{skill} support', '{skill} destek'],
@@ -101,7 +115,9 @@ const STRINGS = {
   searchStudents: ['Search students', 'Öğrenci ara'], studentsTableHint: ['Select students to give them topic work or a question set.', 'Konu ödevi veya soru seti için öğrencileri seçin.'],
   nSelected: ['{n} selected', '{n} seçildi'], sendQuestionSet: ['Send a question set', 'Soru seti gönder'], makeGroup: ['Make a group', 'Grup oluştur'], selectAll: ['Select all', 'Tümünü seç'], selectStudent: ['Select {name}', '{name} seç'],
   nStudents: ['{n} students', '{n} öğrenci'], wholeClass: ['Whole group', 'Tüm grup'],
-  questionSets: ['Question sets', 'Soru setleri'], questionSetsLead: ['Students get these when they press Play in the game.', 'Öğrenciler bunları oyunda Play ile oynar.'],
+  questionSets: ['Question sets', 'Soru setleri'], questionSetsLead: ['Ask students to sign in, choose Play or Continue and select Solve for crystals or build an upgrade. Select Refresh to see new answers.', 'Öğrenciler oyuna giriş yapıp Play veya Continue seçsin. Sorular Solve for crystals veya yükseltme sırasında çıkar. Yeni cevaplar için Yenile’yi seçin.'],
+  setInProgress: ['{n} of {total} answered', '{total} sorudan {n} tanesi cevaplandı'],
+  answerHelp: ['Help', 'Yardım'], answerWithHelp: ['Used help', 'Yardım aldı'], answerWithoutHelp: ['No help used', 'Yardım almadı'],
   noActivitiesYet: ['No question sets yet.', 'Henüz soru seti yok.'], activityMeta: ['{n} questions · {who} · {date}', '{n} soru · {who} · {date}'],
   archive: ['Archive', 'Arşivle'], archived: ['Archived', 'Arşivde'], archivedSets: ['Archived sets ({n})', 'Arşivdeki setler ({n})'],
   archiveConfirm: ['Archive this question set? It leaves the students’ list. Earlier results stay in reports.', 'Bu soru seti arşivlensin mi? Öğrencilerin listesinden kalkar, önceki sonuçlar raporlarda kalır.'], activityArchived: ['Question set archived.', 'Soru seti arşivlendi.'],
@@ -123,14 +139,14 @@ const STRINGS = {
   // Student
   tabProgress: ['Progress', 'İlerleme'], tabAccess: ['Sign-in & sharing', 'Giriş ve paylaşım'], tabChildClasses: ['Groups', 'Gruplar'], noClassYet: ['Not in a group yet', 'Henüz bir grupta değil'],
   noPlayTitle: ['No play recorded yet', 'Henüz oyun kaydı yok'], noPlayText: ['Ask the student to sign in to the game before playing. Their practice appears here.', 'Öğrencinin oynamadan önce oyunda giriş yapmasını isteyin. Çalışmaları burada görünür.'],
-  kpiCorrect: ['Correct answers', 'Doğru cevap'], kpiIndependent: ['Solved without help', 'Yardımsız çözülen'], independentSub: ['first answers in regular play', 'normal oyunda ilk denemede'],
+  kpiCorrect: ['Correct answers', 'Doğru cevap'], kpiIndependent: ['Solved without help', 'Yardımsız çözülen'], independentSub: ['first attempts without help', 'normal oyunda ilk denemede'],
   kpiMistakes: ['Mistakes', 'Hata'], examplesSub: ['{n} worked examples viewed', '{n} çözümlü örnek izlendi'], nSessions: ['{n} sessions', '{n} oturum'],
   kpiSpeed: ['Typical answer time', 'Ortalama cevap süresi'], speedSub: ['correct first answers', 'doğru ilk cevaplarda'],
   kpiInput: ['Choices · Keypad', 'Şıklar · Tuş takımı'], inputSub: ['how answers were given', 'cevap verme şekli'], kpiLastPlayed: ['Last played', 'Son oynama'],
-  recoLearnerWeak: ['{p}% correct on first try across {n} questions. A little more practice on this topic will help.', '{n} soruda ilk denemede %{p} doğru. Bu konuda biraz daha çalışmak iyi gelir.'],
+  recoLearnerWeak: ['{p}% solved without help on the first try across {n} questions. A little more practice on this topic will help.', '{n} soruda ilk denemede yardımsız %{p} doğru. Bu konuda biraz daha çalışmak iyi gelir.'],
   recoLearnerRepeat: ['The same questions are being missed more than once.', 'Aynı sorularda birden fazla kez hata yapılıyor.'],
   recoLearnerReady: ['Strong at {from}. Ready for the next level.', '{from} seviyesinde çok iyi. Bir üst seviyeye hazır.'],
-  nextStepLearnerLead: ['Based on first-try answers without help.', 'Yardımsız ilk denemelere göre.'], makeFromMistakes: ['Set from their mistakes', 'Hatalarından soru seti'],
+  nextStepLearnerLead: ['Based on how often students solve a puzzle on the first try without help.', 'Yardımsız ilk denemelere göre.'], makeFromMistakes: ['Set from their mistakes', 'Hatalarından soru seti'],
   dailyActivity: ['Daily practice', 'Günlük çalışma'], dailyActivityLead: ['Questions answered each day', 'Her gün çözülen sorular'], legendCorrect: ['Correct', 'Doğru'], legendOther: ['Not correct', 'Yanlış'],
   byLevel: ['By difficulty', 'Zorluğa göre'], byLevelLead: ['First-try accuracy at each level', 'Her seviyede ilk denemede doğruluk'], byTopic: ['By topic', 'Konulara göre'],
   repeatedMistakes: ['Repeated mistakes', 'Tekrarlanan hatalar'], repeatedMistakesLead: ['Questions missed more than once', 'Birden fazla kez yanlış yapılan sorular'], nTimes: ['{n} times', '{n} kez'], noRepeatedMistakes: ['No repeated mistakes. Great!', 'Tekrarlanan hata yok. Harika!'],
@@ -174,19 +190,19 @@ const STRINGS = {
   addChildLead: ['Use a nickname your child will recognise.', 'Çocuğunuzun tanıyacağı bir takma ad kullanın.'], nickname: ['Nickname', 'Takma ad'], childAdded: ['Child added. Now create their game sign-in.', 'Çocuk eklendi. Şimdi oyun girişini oluşturun.'],
   groupName: ['Group name', 'Grup adı'], saveGroup: ['Save group', 'Grubu kaydet'], groupSaved: ['Group saved.', 'Grup kaydedildi.'],
   createClassFirst: ['Create a group first.', 'Önce bir grup oluşturun.'], activityPlaceholder: ['Friday maths practice', 'Cuma matematik pratiği'], practiceTitle: ['{skill} practice', '{skill} pratiği'],
-  activityLead: ['Write the exact questions students will see. Each question is one stage.', 'Öğrencilerin göreceği soruları yazın. Her soru bir aşamadır.'],
+  activityLead: ['Choose who should get the set, then type your own questions or fill the set automatically.', 'Seti alacak öğrencileri seçin, ardından kendi sorularınızı yazın veya seti otomatik doldurun.'],
   class: ['Group', 'Grup'], activityName: ['Name', 'Ad'], whoGetsIt: ['Who gets it?', 'Kimler alsın?'], targetClass: ['Whole group', 'Tüm grup'], targetGroup: ['A group', 'Bir grup'], targetStudents: ['Choose students', 'Öğrenci seç'],
-  wholeClassHint: ['All {n} students in the group.', 'Gruptaki {n} öğrencinin hepsi.'], chooseGroup: ['Choose a group.', 'Bir grup seçin.'], chooseStudents: ['Choose at least one student.', 'En az bir öğrenci seçin.'],
+  wholeClassHint: ['This group has {n} students.', 'Bu grupta {n} öğrenci var.'], chooseGroup: ['Choose a group.', 'Bir grup seçin.'], chooseStudents: ['Choose at least one student.', 'En az bir öğrenci seçin.'],
   autoFill: ['Fill automatically', 'Otomatik doldur'], fillQuestions: ['Fill', 'Doldur'], includesMistakes: ['Includes questions the student got wrong before.', 'Öğrencinin daha önce yanlış yaptığı soruları da içerir.'],
-  questionsUpTo20: ['Questions (up to 20)', 'Sorular (en fazla 20)'], addQuestion: ['Add question', 'Soru ekle'], removeQuestion: ['Remove question', 'Soruyu kaldır'],
+  autoFillCount: ['Questions to generate', 'Oluşturulacak soru sayısı'], questionsInSet: ['{n} questions in this set (up to 20)', 'Bu sette {n} soru var (en fazla 20)'], addQuestion: ['Add question', 'Soru ekle'], removeQuestion: ['Remove question', 'Soruyu kaldır'],
   firstNumber: ['First number', 'Birinci sayı'], secondNumber: ['Second number', 'İkinci sayı'], operation: ['Operation', 'İşlem'],
-  activityFootnote: ['Students can replay a question set. Each run appears in their report.', 'Öğrenciler soru setini tekrar oynayabilir. Her deneme raporda görünür.'],
-  publish: ['Publish', 'Yayınla'], activityPublished: ['Question set published. Students get it when they press Play in the game.', 'Soru seti yayınlandı. Öğrenciler oyunda Play ile oynar.'],
+  activityFootnote: ['After publishing, you can follow the answers under Practice & results.', 'Yayınladıktan sonra cevapları Alıştırmalar ve sonuçlar bölümünden izleyebilirsiniz.'],
+  publish: ['Publish', 'Yayınla'], activityPublished: ['Question set published and added to the selected students’ play queues.', 'Soru seti yayınlandı ve seçilen öğrencilerin oyun sırasına eklendi.'],
   questionN: ['Question {n}', 'Soru {n}'], qWholeNumbers: ['Use whole numbers from 0 to 999.', '0–999 arası tam sayılar kullanın.'], qSubtraction: ['The first number must be at least as large as the second.', 'Birinci sayı ikinciden küçük olamaz.'],
   qDivision: ['Use a nonzero divisor and a whole-number answer.', 'Sıfır olmayan bir bölen ve tam sayı sonuç kullanın.'], qMax999: ['Keep the answer at 999 or less.', 'Sonuç en fazla 999 olmalı.'],
   assignTopicLead: ['Ask students to practise a topic before a date.', 'Öğrencilerden bir konuyu belli bir tarihe kadar çalışmalarını isteyin.'],
   numberOfQuestions: ['Number of questions', 'Soru sayısı'], dueDate: ['Due date', 'Son tarih'], assign: ['Assign', 'Ata'], assignmentSaved: ['Topic assignment saved.', 'Konu ödevi kaydedildi.'],
-  assignmentGameNote: ['When its turn comes in Play, the game’s questions come from this topic until the number of questions is reached or the due date passes. The game does not say it is homework.', 'Sırası gelince oyundaki sorular bu konudan gelir; soru sayısına ulaşınca ya da son tarih geçince biter. Oyun bunun ödev olduğunu söylemez.'],
+  assignmentGameNote: ['Students choose Play or Continue. They get these questions when they solve for crystals or build an upgrade. Earlier assignments come first.', 'Öğrenciler Play veya Continue seçer. Kristal kazanırken veya geliştirme yaparken soruları görürler. Önce eski ödevler gelir.'],
   // Assignment queue: question sets and topic work wait in one line per learner.
   queueTitle: ['Waiting work', 'Bekleyen ödevler'],
   queueLead: ['Question sets and topic work are played in this order from the game’s Play button.', 'Soru setleri ve konu ödevleri oyundaki Play butonundan bu sırayla oynanır.'],
@@ -255,7 +271,7 @@ const STRINGS = {
   // Send assignments dialog: tabs, leads and reasons a tab cannot be used
   fromMistakes: ['From mistakes', 'Hatalarından'], whatToSend: ['What to send', 'Ne gönderilsin?'],
   sendLead_topic: ['Ask students to practise a topic before a date. The game picks the questions.', 'Öğrencilerden bir konuyu belli bir tarihe kadar çalışmalarını isteyin. Soruları oyun seçer.'],
-  sendLead_set: ['Write the exact questions students will see, or fill them from a topic. Each question is one stage.', 'Öğrencilerin göreceği soruları yazın ya da bir konudan doldurun. Her soru bir aşamadır.'],
+  sendLead_set: ['Type your own questions below or choose a topic and select Fill.', 'Aşağıya kendi sorularınızı yazın veya bir konu seçip Doldur’a basın.'],
   sendLead_mistakes: ['A question set from the students\' own mistakes; the rest of the questions come from the topic below.', 'Öğrencilerin kendi hatalarından bir soru seti; kalan sorular aşağıdaki konudan gelir.'],
   sendLead_solved: ['Work only from topics and levels the students have answered, starting from where they struggle.', 'Yalnızca öğrencilerin cevapladığı konu ve zorluklardan ödev; zorlandıkları yerlerden başlayarak.'],
   setNeedsGroup: ['A question set is sent to a group. Create a group first.', 'Soru seti bir gruba gönderilir. Önce bir grup oluşturun.'],

@@ -89,8 +89,8 @@ public sealed partial class StarfallPlusGame
             return;
         }
         if (Input.GetKeyDown(KeyCode.H)) RequestTeachingSupport();
-        if (Input.GetKeyDown(KeyCode.J)) RequestTeachingSupport(true);
-        if (learningProfile.TypedAnswers)
+        if (Input.GetKeyDown(KeyCode.J)) { RequestTeachingSupport(true); return; }
+        if (UseNumberPad)
         {
             for (int i = 0; i < 10; i++)
                 if ((Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha0 + i)) || Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad0 + i))) && typedAnswer.Length < 3)
@@ -99,7 +99,7 @@ public sealed partial class StarfallPlusGame
             if (Input.GetKeyDown(KeyCode.Return) && int.TryParse(typedAnswer, out int value)) SubmitLearningValue(value);
             return;
         }
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < question.Choices.Length; i++)
             if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) { selectedAnswer = i; Answer(i); break; }
     }
 
@@ -121,7 +121,7 @@ public sealed partial class StarfallPlusGame
     {
         ShowTeachingHint(); questionExplained = true; demonstrationPending = true; visualSteps = 0;
         demonstrationNextStep = Time.unscaledTime + .45f; typedAnswer = "";
-        answerFeedback = "Watch the cells move. Then try a new, similar question yourself.";
+        answerFeedback = "Check the example. Then try a similar question yourself.";
     }
 
     private void ResolveLearningAnswer(int choiceIndex)
@@ -133,7 +133,7 @@ public sealed partial class StarfallPlusGame
     private void SubmitLearningValue(int value)
     {
         if (phase != Phase.Quiz || questionExplained || questionResolved || (!learningPractice && !resourceQuestion && !CanBuy(selectedUpgrade))) return;
-        RecordAttempt(value, value == question.Answer, inputMode: learningProfile.TypedAnswers ? "keypad" : "choices");
+        RecordAttempt(value, value == question.Answer, inputMode: UseNumberPad ? "keypad" : "choices");
         questionAttempts++;
         if (value == question.Answer) { FinishLearningResolution(); return; }
         typedAnswer = "";
@@ -145,7 +145,7 @@ public sealed partial class StarfallPlusGame
         else
         {
             ShowTeachingHint();
-            answerFeedback = "Let's look at the cells together, then try once more.";
+            answerFeedback = "Let's use a hint and try once more.";
         }
     }
 
@@ -181,7 +181,7 @@ public sealed partial class StarfallPlusGame
             SpawnBurst(pilotPosition, Gold, 18);
             PlayRelaySound(0);
             pickupEffects.Add(new PickupEffect { Origin = pilotPosition, Kind = MaterialKind.Crystal, Amount = earned });
-            notice = "+" + earned + " CRYSTALS · QUESTION SOLVED";
+            notice = "+" + earned + (earned == 1 ? " CRYSTAL" : " CRYSTALS") + " · QUESTION SOLVED";
             noticeTimer = 3.5f;
             phase = Phase.Day; resourceQuestion = false;
             SaveExpedition();
@@ -222,7 +222,7 @@ public sealed partial class StarfallPlusGame
         {
             UiText("Mission complete!", new Rect(276, 154, 728, 78), 35, true, UiInk, TextAnchor.MiddleCenter);
             DrawMenuPilot(new Vector2(640, 326), 0, 1.5f);
-            UiText(StarfallCurriculum.Names[expeditionLesson] + " · " + LessonNightCount + " waves protected",
+            UiText(StarfallCurriculum.Names[expeditionLesson] + " · " + LessonNightCount + " nights protected",
                 new Rect(290, 426, 700, 70), 27, true, UiMuted, TextAnchor.MiddleCenter);
             if (HasAssignedWork) { if (MenuButton("Keep playing", new Rect(320, 554, 640, 76), Cyan, true, true)) StartAssignedPlay(); }
             else if (MenuButton("Back to lessons", new Rect(320, 554, 640, 76), Cyan, true, true)) OpenAcademyMenu(HubPage.Galaxy);

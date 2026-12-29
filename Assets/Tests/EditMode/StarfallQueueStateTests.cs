@@ -36,16 +36,16 @@ public sealed class StarfallQueueStateTests
         state.Apply(new[] { Set("s"), Topic("t", 2) });
         Assert.AreEqual(32, state.Run.Length, "A new set run needs a 32-character id for the server.");
         string run = state.Run;
-        Assert.IsFalse(state.Advance("s"));
+        Assert.IsFalse(state.AdvanceServedSet("s", state.Run, state.FrontStage));
         Assert.AreEqual(1, state.FrontStage);
         Assert.AreEqual(run, state.Run, "One set keeps one run.");
-        Assert.IsFalse(state.Advance("t"), "Only the front item counts answers.");
-        state.Advance("s");
-        Assert.IsTrue(state.Advance("s"));
+        Assert.IsFalse(state.AdvanceServedSet("t", run, 1), "A set answer cannot advance topic work.");
+        state.AdvanceServedSet("s", state.Run, state.FrontStage);
+        Assert.IsTrue(state.AdvanceServedSet("s", state.Run, state.FrontStage));
         Assert.AreEqual("t", state.Front.id);
         Assert.AreEqual("", state.Run, "Topic work has no set run.");
-        state.Advance("t");
-        Assert.IsTrue(state.Advance("t"));
+        state.AdvanceServedTopic("t");
+        Assert.IsTrue(state.AdvanceServedTopic("t"));
         Assert.IsTrue(state.IsEmpty);
         Assert.AreEqual(0, state.QuestionsLeft);
     }
@@ -65,7 +65,7 @@ public sealed class StarfallQueueStateTests
     {
         var state = new StarfallQueueState();
         state.Apply(new[] { Topic("t", 5) });
-        state.Advance("t"); state.Advance("t");
+        state.AdvanceServedTopic("t"); state.AdvanceServedTopic("t");
         state.Apply(new[] { Topic("t", 5) });
         Assert.AreEqual(3, state.FrontLeft, "A copy fetched before the uploads arrived must not undo them.");
         state.Apply(new[] { Topic("t", 4) });
@@ -77,7 +77,7 @@ public sealed class StarfallQueueStateTests
         var set = new StarfallQueueState();
         set.Apply(new[] { Set("s") });
         string run = set.Run;
-        set.Advance("s");
+        set.AdvanceServedSet("s", set.Run, set.FrontStage);
         set.Apply(new[] { Set("s") });
         Assert.AreEqual(1, set.FrontStage);
         Assert.AreEqual(run, set.Run, "The run made here is kept until the server knows it.");
@@ -88,7 +88,7 @@ public sealed class StarfallQueueStateTests
     {
         var state = new StarfallQueueState();
         state.Apply(new[] { Topic("t", 1), Other("f", 2) });
-        Assert.IsTrue(state.Advance("t"));
+        Assert.IsTrue(state.AdvanceServedTopic("t"));
         state.Apply(new[] { Topic("t", 1), Other("f", 2) });
         Assert.AreEqual("f", state.Front.id);
         state.Apply(new[] { Other("f", 2) });
@@ -103,9 +103,9 @@ public sealed class StarfallQueueStateTests
         Assert.AreEqual(0, state.PlayTopic);
         state.Apply(new[] { Set("s"), Other("f", 2) });
         Assert.AreEqual(1, state.PlayTopic, "9 - 4 is subtraction.");
-        state.Advance("s");
+        state.AdvanceServedSet("s", state.Run, state.FrontStage);
         Assert.AreEqual(3, state.PlayTopic, "3 x 4 is multiplication.");
-        state.Advance("s"); state.Advance("s");
+        state.AdvanceServedSet("s", state.Run, state.FrontStage); state.AdvanceServedSet("s", state.Run, state.FrontStage);
         Assert.AreEqual(1, state.PlayTopic, "The topic item's own topic.");
     }
 
@@ -114,7 +114,7 @@ public sealed class StarfallQueueStateTests
     {
         var before = new StarfallQueueState();
         before.Apply(new[] { Topic("t", 1), Set("s"), Other("f", 2) });
-        before.Advance("t"); before.Advance("s");
+        before.AdvanceServedTopic("t"); before.AdvanceServedSet("s", before.Run, before.FrontStage);
         string json = JsonUtility.ToJson(before.Save());
 
         var after = new StarfallQueueState();
@@ -142,11 +142,69 @@ public sealed class StarfallQueueStateTests
     }
 
     [Test]
+    public void AServedQuestionStillCountsIfWorkMovesInFrontOfIt()
+    {
+        var state = new StarfallQueueState();
+        state.Apply(new[] { Set("s") });
+        string run = state.Run;
+        state.AdvanceServedSet("s", run, 0);
+        state.Apply(new[] { Other("f", 1), Set("s") });
+        state.AdvanceServedSet("s", run, 1);
+        state.AdvanceServedSet("s", run, 1);
+        state.Restore(state.Save());
+        Assert.IsTrue(state.AdvanceServedTopic("f"));
+        Assert.AreEqual(run, state.Run);
+        Assert.AreEqual(2, state.FrontStage);
+    }
+
+    [Test]
+    public void RestartResumesTheSavedOutboxRunAndOnlyItsContiguousAnswers()
+    {
+        var state = new StarfallQueueState();
+        string run = new string('a', 32);
+        var first = new StarfallAttempt { Kind = "activity_answer", Activity = "s", Session = run, Stage = 0 };
+        var third = new StarfallAttempt { Kind = "activity_answer", Activity = "s", Session = run, Stage = 2 };
+        state.Apply(new[] { Set("s") }, new[] { first, third });
+        Assert.AreEqual(run, state.Run);
+        Assert.AreEqual(1, state.FrontStage);
+        state.Apply(new[] { Set("s", 2, run) }, new[] { third });
+        Assert.IsTrue(state.IsEmpty);
+    }
+
+    [Test]
+    public void ProgressOnDifferentRunsIsNeverCombined()
+    {
+        var state = new StarfallQueueState();
+        state.Apply(new[] { Set("s") });
+        string old = state.Run;
+        state.AdvanceServedSet("s", old, 0);
+        state.AdvanceServedSet("s", old, 1);
+        string current = new string('b', 32);
+        state.Apply(new[] { Set("s", 1, current) });
+        state.AdvanceServedSet("s", old, 1);
+        Assert.AreEqual(current, state.Run);
+        Assert.AreEqual(1, state.FrontStage);
+    }
+
+    [Test]
+    public void ReadsLegacyFrontProgressAndSkipsMismatchedCounts()
+    {
+        string run = new string('a', 32);
+        var state = new StarfallQueueState();
+        var invalid = Set("bad");
+        invalid.remaining = 1;
+        state.Restore(new StarfallSavedQueue { items = new[] { Set("s"), invalid }, done = 1, run = run });
+        Assert.AreEqual(2, state.QuestionsLeft);
+        Assert.AreEqual(1, state.FrontStage);
+        Assert.AreEqual(run, state.Run);
+    }
+
+    [Test]
     public void ClearForgetsEverything()
     {
         var state = new StarfallQueueState();
         state.Apply(new[] { Set("s") });
-        state.Advance("s");
+        state.AdvanceServedSet("s", state.Run, state.FrontStage);
         state.Clear();
         Assert.IsTrue(state.IsEmpty);
         Assert.AreEqual(0, state.LocalDone);

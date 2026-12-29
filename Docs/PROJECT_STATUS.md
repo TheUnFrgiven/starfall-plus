@@ -1,6 +1,32 @@
 # Starfall+ project status
 
-Updated 27 December 2026. The group account migration section below is current; older rollout notes on this page and dated reports in `history/` describe their own checkpoints.
+Updated 29 December 2026. The group account migration section below is current; older rollout notes on this page and dated reports in `history/` describe their own checkpoints.
+
+## Local classroom and lesson update on 29 December 2026
+
+Home shows Continue for an active mission and offers direct access to Unlockables, Stats, Settings and account access. The name editor is under the astronaut. Stats links to the portal overview. Tower and astronaut colors are separate purchases, with earlier colors retained. The career counters include lesson nights, repeat clean defenses, upgrades, meteors, levels gained and power gained. Older saves can recover only totals present in their journal, retained activity days and loaded expedition.
+
+The game and teacher portal share five stages of five topics. Topic assignments cover all 25 with two difficulties and a live example. Custom question sets still store arithmetic equations. Private server-graded group comparisons retain their original 14 topics. Previous difficulty 2 results and queued work are still readable. New recommendations use independent correct first tries.
+
+Local verification used Unity 6000.6.7f1. All 37 EditMode tests passed along with collection, baseline, learning, swarm, economy and Android checks. The local backend passed 20 tests. Mac visual checks covered 1280 × 800 and 1440 × 810. A synthetic student in the Mac build completed a question set followed by five True or false questions. The local teacher portal showed 5/5, 80% correct on the first try, one wrong answer with False and True labels, and one help request. The browser check covered all 50 topic and difficulty combinations and a 390-pixel mobile layout.
+
+The Android build was compiled without a hosted configuration. No physical handset test or public rollout is recorded. Release the compatible game together with the portal and the pending migrations, including `20261229132835_lesson_path.sql`. Earlier clients cannot serve the eleven new topics.
+
+## Compact HUD selected for the local demo
+
+The owner selected version 3, Compact. The Unity project, offline Mac preview and local classroom game now default to Compact. Verified the default on deck at 1280 × 800 in both Mac builds. The classroom check signed in to the local fixture as a synthetic learner and loaded assigned work. The local showcase launcher now opens the Compact build. The previous build is retained separately. No hosted deployment, Android rebuild or physical-device test was made for this selection.
+
+## Local HUD comparison on 27 December 2026
+
+- Orbit, Daybreak, Compact and Eclipse are selectable HUD layouts. Game copy now uses Night and Core. The astronaut is 15% larger on the deck. Bot follows a wider route, pauses on hover and stays still with Calmer motion on. The orange action highlights the first Tower requirement and then starting the night.
+- The separate offline Mac preview uses sample progress and number keys 1–4 while on deck. Checked both 1280 × 800 and 1280 × 600 Mac windows, the tutorial task, low Core health and combat. The 34 EditMode tests, structure check, baseline, collection including Bot movement and clicks, learning, economy, swarm and Android configuration checks passed. No physical phone test or release was made for these changes.
+
+## Local teacher showcase on 27 December 2026
+
+- **Source and builds.** Updated from `f73ea75` to `b5b0ba6` on main. The unchanged update passed 30 Unity EditMode cases, 17 backend tests, the economy and swarm checks, and a Mac build. With the local changes, 34 EditMode cases and 17 backend tests passed. The seven Unity checks passed across the saved build project and the isolated demo copy, including the 21,000-question check. The Infinite progression simulation stays disabled while Infinite is off.
+- **Classroom rehearsal.** A teacher published a two-question set in the local browser fixture. A scripted Mac test player signed in as a synthetic student and answered both questions through the actual game and upload code. The report showed one of two answered while in progress, then one correct without help and one wrong after a hint. Correcting that answer in play kept the first submitted value. Checked the report at desktop and 390-pixel browser widths. The presentation launcher signs in both synthetic accounts on loopback only. Its database resets when the fixture server restarts.
+- **Known counting behavior.** With two overlapping topic assignments for the same learner, topic and level, one matching first try reduced both remaining counts from two to one in an isolated database test. The next assignment can therefore finish early. Use distinct question sets when separate answers are required. No scoring policy was changed.
+- **Release boundaries.** The regular Mac player and Android 0.2.1 APK built locally. The APK passed signature and 16 KB ZIP alignment checks. Physical phone play and hosted classroom sign-in were not tested. The public portal served the four-tab assignment code. The local answer-report migration and UI changes have not been deployed.
 
 ## Group account migration
 
@@ -32,9 +58,9 @@ The StarFall Vercel project serves the current portal at https://starfall-plus.v
 
 ## Included
 
-Unity/C# pixel-art game; direct movement, auto shooting, expanding night swarms; expanded bounded ship; smaller map-relative signs; floating contextual Bot; one build and upgrade screen; persistent Health with Repair; original generated music; minimalist menus, Collection, staged rewards and colors.
+Unity/C# pixel-art game; direct movement, auto shooting, expanding night swarms; expanded bounded ship; smaller map-relative signs; floating contextual Bot; one build and upgrade screen; persistent Health with Repair; original generated music; direct home navigation, staged rewards and separate tower and astronaut colors.
 
-Fourteen maths topics, correct Make ten/Make twenty/Make zero targets, numerical examples, difficulty selection, animated worked examples followed by a new similar problem, independent/supported evidence, accuracy/help/time/recall statistics. No Quick practice or separate astronaut-tools category remains.
+Twenty-five maths topics, correct Make ten/Make twenty/Make zero targets, numerical examples, difficulty selection, animated worked examples followed by a new similar problem, independent/supported evidence, accuracy/help/time/recall statistics. Five-question practice is available from the difficulty screen.
 
 Supabase account/learner/classroom/assignment/attempt/challenge storage and authorization; adult-managed username/email/password accounts and learner nicknames; private parent/teacher dashboard and opt-in class comparisons. Real signup, confirmation-email delivery and the authenticated parent dashboard were verified on the older personal deployment. No credentials or learner records are included in this repository.
 

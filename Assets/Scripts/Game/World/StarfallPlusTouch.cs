@@ -36,7 +36,7 @@ public sealed partial class StarfallPlusGame
                 if (phase == Phase.Day && BuildAction.Contains(hudAt)) { OpenEquipmentBay(RecommendedUpgrade); break; }
                 if (phase == Phase.Day && QuestionAction.Contains(hudAt)) { StartResourceQuestion(); break; }
                 if (phase == Phase.Day && LaunchAction.Contains(hudAt)) { RequestNightLaunch(); break; }
-                if (MenuAction.Contains(hudAt)) { OpenAcademyMenu(HubPage.Home); break; }
+                if (MenuAction.Contains(hudAt)) { pauseOpen = true; break; }
             }
             if (Application.isMobilePlatform && phase == Phase.Night && aimFinger < 0 && touch.phase == TouchPhase.Began
                 && (at - AimStickCenter).sqrMagnitude < 105 * 105) aimFinger = touch.fingerId;

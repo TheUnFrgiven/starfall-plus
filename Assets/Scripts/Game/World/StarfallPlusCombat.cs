@@ -186,7 +186,7 @@ public sealed partial class StarfallPlusGame
             edgeEnemyDirections[bin] += direction.normalized;
             edgeEnemyCounts[bin]++;
         }
-        float left = 22, right = GameHudWidth - 22, top = 104, bottom = DesignHeight - 30;
+        float left = 22, right = GameHudWidth - 22, top = IndicatorTop, bottom = 681;
         for (int i = 0; i < edgeEnemyCounts.Length; i++)
         {
             if (edgeEnemyCounts[i] == 0) continue;
@@ -445,7 +445,7 @@ public sealed partial class StarfallPlusGame
         meteors.Clear(); bolts.Clear(); sparks.Clear(); blastRings.Clear();
         alloyDrops.Clear(); pulseAge = 10; pulseCharge = 35;
         activeEnemyCount = 0; buildPanelOpen = learningPanelOpen = false;
-        notice = "Wave restored. Your upgrades and completed math are kept. Prepare, then start the wave.";
+        notice = "Night restarted. Your upgrades and completed math are kept. Prepare, then start the night.";
         noticeTimer = 5;
         SaveExpedition();
     }

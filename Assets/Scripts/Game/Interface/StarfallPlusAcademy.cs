@@ -3,14 +3,14 @@ using UnityEngine;
 
 public sealed partial class StarfallPlusGame
 {
-    private enum HubPage { Home, Galaxy, Armory, Progress, Achievements, Settings, Lesson, Results, More, Difficulty, Account, ClassActivities }
+    private enum HubPage { Home, Galaxy, Progress, Achievements, Settings, Lesson, Results, Difficulty, Account, ClassActivities }
     private bool menuOpen, studySession, studyResult, reducedMotion;
     private HubPage hubPage;
     private Phase studyReturnPhase;
-    private int selectedLesson, practiceSkill, studyIndex, studyIndependent, studySupported, studyXp;
+    private int selectedLesson, studyIndex, studyIndependent, studySupported, studyXp;
     private string typedAnswer = "";
     private Font academyFont;
-    private Vector2 lessonScroll;
+    private readonly System.Collections.Generic.HashSet<string> studyFacts = new System.Collections.Generic.HashSet<string>();
     private GUIStyle hubTitle, hubCopy, hubLabel;
     private Color LearnerAccent => LiveryEnergy(learningProfile.Accent);
 
@@ -21,7 +21,7 @@ public sealed partial class StarfallPlusGame
         academyFont = Resources.Load<Font>("Fonts/Nunito");
         academyBodyFont = Resources.Load<Font>("Fonts/NunitoRegular");
         if (academyBodyFont == null) academyBodyFont = academyFont;
-        selectedLesson = learningProfile.ActiveLesson;
+        selectedLesson = learningProfile.SuggestedLesson();
         menuOpen = true;
         hubPage = HubPage.Home;
         RefreshPracticeDate();
@@ -36,7 +36,7 @@ public sealed partial class StarfallPlusGame
         }
         SaveExpedition();
         menuOpen = true; NavigateHub(page);
-        selectedLesson = learningProfile.ActiveLesson;
+        selectedLesson = learningProfile.SuggestedLesson();
         pauseOpen = buildPanelOpen = learningPanelOpen = false;
         pilotWalking = false;
     }
@@ -54,7 +54,7 @@ public sealed partial class StarfallPlusGame
     private void ContinueAdventure()
     {
         if (HasAssignedWork) StartAssignedPlay();
-        else if (IsLessonExpedition || InfiniteEnabled) ResumeExpedition();
+        else if (CanContinueMission || InfiniteEnabled && !IsLessonExpedition) ResumeExpedition();
         else NavigateHub(HubPage.Galaxy);
     }
 
@@ -70,8 +70,7 @@ public sealed partial class StarfallPlusGame
                     returnToClassActivities = false;
                     OpenClassActivities();
                 }
-                else if (learningProfile.WelcomeComplete) NavigateHub(HubPage.Settings);
-                else nicknamePrompt = true;
+                else NavigateHub(HubPage.Home);
                 return true;
             }
             if (Input.GetKeyDown(KeyCode.Return) && !guideOpen && !accountBusy)
@@ -84,9 +83,15 @@ public sealed partial class StarfallPlusGame
         }
         if (menuOpen && hubPage == HubPage.ClassActivities) return HandleClassActivityInput();
         // Text-entry keys belong to IMGUI while its field owns keyboard focus.
-        if (menuOpen && (hubPage == HubPage.Account || hubPage == HubPage.Settings && menuNameEditing)) return true;
+        if (menuOpen && menuNameEditing)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape)) CancelNameEdit();
+            else if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) ConfirmNameEdit();
+            return true;
+        }
         if (Input.GetKeyDown(KeyCode.M) && !raidBriefOpen)
         {
+            if (menuOpen && hubPage == HubPage.Settings) SaveMenuPreferences();
             if (studySession) EndStudySession(false);
             else { if (menuOpen && phase != Phase.Quiz) ContinueAdventure(); else OpenAcademyMenu(HubPage.Home); }
             return true;
@@ -95,19 +100,17 @@ public sealed partial class StarfallPlusGame
         { EndStudySession(false); return true; }
         if (!menuOpen || phase == Phase.Quiz) return false;
         if (Input.GetKeyDown(KeyCode.Escape)) { if (hubPage == HubPage.Home) ContinueAdventure(); else NavigateHub(MenuParent); return true; }
-        if (hubPage == HubPage.Home || hubPage == HubPage.More)
+        if (hubPage == HubPage.Home)
         {
             int direction = Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S) ? 1 : Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W) ? -1 : 0;
             if (direction != 0)
             {
-                if (hubPage == HubPage.Home) homeChoice = (homeChoice + direction + HomeItems.Length) % HomeItems.Length;
-                else moreChoice = (moreChoice + direction + 3) % 3;
+                homeChoice = (homeChoice + direction + HomeItems.Length) % HomeItems.Length;
                 menuNavPending = true;
             }
             if (Input.GetKeyDown(KeyCode.Return))
             {
-                if (hubPage == HubPage.Home) OpenHomeItem(HomeItems[Mathf.Min(homeChoice, HomeItems.Length - 1)]);
-                else NavigateHub(moreChoice == 0 ? HubPage.Achievements : moreChoice == 1 ? HubPage.Progress : HubPage.Armory);
+                OpenHomeItem(HomeItems[Mathf.Min(homeChoice, HomeItems.Length - 1)]);
             }
             return true;
         }
@@ -124,10 +127,10 @@ public sealed partial class StarfallPlusGame
         if (hubPage == HubPage.Galaxy)
         {
             if (Input.GetKeyDown(KeyCode.Tab)) { OpenClassActivities(); return true; }
-            if (Input.GetKeyDown(KeyCode.RightArrow)) selectedLesson = (selectedLesson + 1) % StarfallCurriculum.Names.Length;
-            if (Input.GetKeyDown(KeyCode.LeftArrow)) selectedLesson = (selectedLesson + StarfallCurriculum.Names.Length - 1) % StarfallCurriculum.Names.Length;
-            int row = Input.GetKeyDown(KeyCode.DownArrow) ? 3 : Input.GetKeyDown(KeyCode.UpArrow) ? -3 : 0;
-            if (row != 0) selectedLesson = Mathf.Clamp(selectedLesson + row, 0, StarfallCurriculum.Names.Length - 1);
+            int step = Input.GetKeyDown(KeyCode.RightArrow) ? 5 : Input.GetKeyDown(KeyCode.LeftArrow) ? -5 :
+                Input.GetKeyDown(KeyCode.DownArrow) ? 1 : Input.GetKeyDown(KeyCode.UpArrow) ? -1 : 0;
+            int[] path = StarfallCurriculum.Path;
+            selectedLesson = path[(Array.IndexOf(path, selectedLesson) + step + path.Length) % path.Length];
             if (Input.GetKeyDown(KeyCode.Return)) { NavigateHub(HubPage.Lesson); return true; }
         }
         if (hubPage == HubPage.Lesson && Input.GetKeyDown(KeyCode.Return)) { NavigateHub(HubPage.Difficulty); return true; }
@@ -157,10 +160,8 @@ public sealed partial class StarfallPlusGame
         switch (hubPage)
         {
             case HubPage.Home: DrawHubHome(); break;
-            case HubPage.More: DrawMoreMenu(); break;
             case HubPage.Galaxy: DrawGalaxyRoute(); break;
             case HubPage.Lesson: DrawLessonBrief(); break;
-            case HubPage.Armory: DrawDefenderGuide(); break;
             case HubPage.Progress: DrawLearningProgress(); break;
             case HubPage.Achievements: DrawAchievements(); break;
             case HubPage.Settings: DrawLearningSettings(); break;
@@ -170,7 +171,6 @@ public sealed partial class StarfallPlusGame
             case HubPage.ClassActivities: DrawClassActivities(); break;
         }
         GUI.matrix = menuMatrix;
-        menuNameEditing = hubPage == HubPage.Settings && GUI.GetNameOfFocusedControl() == "CadetName";
     }
 
     private void HubHeading(string title, string description)
@@ -184,29 +184,42 @@ public sealed partial class StarfallPlusGame
         DrawRelayHome();
     }
 
-    private void DrawGalaxyRoute()
+    private static readonly int[] StarWidths = { 1, 3, 3, 9, 7, 5, 5, 7 };
+    private void DrawTopicStar(float x, float y, bool filled)
     {
-        HubHeading("Learn maths", "Choose a topic or play questions from your teacher.");
-        if (MenuButton("Group activities", new Rect(334, 231, 866, 53), Gold)) OpenClassActivities();
-        DrawRouteNodes(296, false);
+        Color color = filled ? Hex("f3a120") : Hex("b7c8da");
+        for (int row = 0; row < 8; row++)
+        {
+            float width = StarWidths[row] * 3;
+            Fill(x + (27 - width) / 2, y + row * 3, width, 3, color);
+        }
+        Fill(x + 3, y + 24, 6, 3, color); Fill(x + 18, y + 24, 6, 3, color);
     }
 
-    private void DrawRouteNodes(float top, bool compact)
+    private void DrawGalaxyRoute()
     {
-        Rect view = new Rect(334, top, 866, 756 - top);
-        lessonScroll = GUI.BeginScrollView(view, lessonScroll, new Rect(0, 0, 842, Mathf.Ceil(StarfallCurriculum.Names.Length / 3f) * 148), false, false, GUIStyle.none, GUIStyle.none);
-        for (int i = 0; i < StarfallCurriculum.Names.Length; i++)
+        int[] path = StarfallCurriculum.Path;
+        int stage = Array.IndexOf(path, selectedLesson) / 5;
+        int next = learningProfile.SuggestedLesson();
+        HubHeading("Learn maths", "Choose any topic. Next up: " + StarfallCurriculum.Names[next]);
+        if (MenuButton("Group activities", new Rect(954, 139, 246, 60), Gold)) OpenClassActivities();
+        for (int i = 0; i < 5; i++)
         {
-            Rect card = new Rect(i % 3 * 282, i / 3 * 148, 270, 134);
-            UiCard(card, Cyan, i == selectedLesson);
-            DrawElementSprite(i % 4, new Vector2(card.x + 40, card.y + 38), 42);
-            UiText(StarfallCurriculum.Names[i], new Rect(card.x + 75, card.y + 12, 183, 58), 23, true);
-            UiText(StarfallCurriculum.Example(i), new Rect(card.x + 16, card.y + 79, 238, 40), 23, false, UiBlue, TextAnchor.MiddleCenter);
-            if (GUI.Button(card, GUIContent.none, GUIStyle.none) && !ListScrollBlocked)
-            { selectedLesson = i; PlayRelaySound(4, .5f); NavigateHub(HubPage.Lesson); }
+            float y = 247 + i * 87;
+            if (MenuTab((i + 1) + ". " + StarfallCurriculum.Stages[i], new Rect(334, y, 300, 74), stage == i))
+                selectedLesson = path[i * 5];
+            int id = path[stage * 5 + i];
+            Rect card = new Rect(654, y, 546, 74);
+            UiCard(card, Cyan, id == selectedLesson);
+            UiText(StarfallCurriculum.Names[id], new Rect(674, y + 3, 390, 35), 23, true);
+            UiText(StarfallCurriculum.CreateSkill(id, 0, 271 + id).Prompt, new Rect(674, y + 37, 390, 31), 19, false, UiMuted);
+            for (int j = 0; j < 3; j++)
+                DrawTopicStar(1054 + j * 34, y + 24, j < learningProfile.TopicStars[id]);
+            UiText("›", new Rect(1165, y, 30, 74), 34, true, UiBlue);
+            if (GUI.Button(card, GUIContent.none, GUIStyle.none))
+            { selectedLesson = id; PlayRelaySound(4, .5f); NavigateHub(HubPage.Lesson); }
         }
-        GUI.EndScrollView(); DrawFriendlyScrollRail(view, ref lessonScroll, Mathf.Ceil(StarfallCurriculum.Names.Length / 3f) * 148);
-        HandleListDrag(ref lessonScroll, new Rect(view.x - 127, view.y, view.width, view.height), Mathf.Ceil(StarfallCurriculum.Names.Length / 3f) * 148);
+        UiText("Earn a star for 5 puzzles. Get 4 right on your own for two stars.\nDo it again another day for three.", new Rect(334, 693, 866, 76), 21, false, UiMuted, TextAnchor.MiddleCenter);
     }
 
     private void DrawLessonBrief()
@@ -220,21 +233,7 @@ public sealed partial class StarfallPlusGame
         UiText("An example", new Rect(358, 451, 818, 36), 24, true);
         UiText(StarfallCurriculum.Example(lesson), new Rect(358, 493, 818, 88), 48, true, UiBlue, TextAnchor.MiddleCenter);
         if (MenuButton("Choose difficulty", new Rect(334, 630, 866, 74), Cyan, true, true)) NavigateHub(HubPage.Difficulty);
-        UiText("Play a five-wave mission or practise five questions.", new Rect(334, 721, 866, 55), 20, false, UiMuted);
-    }
-
-    private void DrawDefenderGuide()
-    {
-        HubHeading("Tools", "What each tool does.");
-        // Collector belongs to Infinite, so it is not explained while Infinite is switched off.
-        Upgrade[] tools = InfiniteEnabled ? AvailableUpgrades : LessonUpgrades;
-        for (int i = 0; i < tools.Length; i++)
-        {
-            Upgrade kind = tools[i]; Rect card = new Rect(334 + i % 3 * 292, 240 + i / 3 * 228, 282, 210);
-            UiCard(card, UpgradeColor(kind)); DrawMenuEquipmentArt(kind, new Vector2(card.x + 49, card.y + 48), 60);
-            UiText(FriendlyUpgrade(kind), new Rect(card.x + 94, card.y + 14, 172, 68), 24, true);
-            UiText(FriendlyBenefit(kind), new Rect(card.x + 18, card.y + 99, 246, 96), 20, false, UiMuted);
-        }
+        UiText("Play a five-night mission or practise five questions.", new Rect(334, 721, 866, 55), 20, false, UiMuted);
     }
 
     private void DrawLearningProgress()
@@ -273,18 +272,20 @@ public sealed partial class StarfallPlusGame
     {
         FinishPlaySession();
         studyReturnPhase = phase;
-        studySession = true; studyIndex = studyIndependent = studySupported = studyXp = 0;
+        studyFacts.Clear(); studySession = true; studyIndex = studyIndependent = studySupported = studyXp = 0;
         selectedLesson = lesson; learningProfile.LessonSeen[lesson] = true;
         NewStudyQuestion(); SaveLearningProfile();
     }
 
     private void NewStudyQuestion()
     {
-        learningQuestion = StarfallCurriculum.NextPractice(learningProfile, selectedLesson, learningProfile.PracticeDifficulty, UnityEngine.Random.Range(0, int.MaxValue), previousFactKey);
-        previousFactKey = learningQuestion.Key;
+        string previous = studyIndex == 0 ? learningProfile.RoundOpening[selectedLesson] : previousFactKey;
+        learningQuestion = StarfallCurriculum.NextPractice(learningProfile, selectedLesson, learningProfile.PracticeDifficulty, UnityEngine.Random.Range(0, int.MaxValue), previous, studyFacts);
+        if (studyIndex == 0) learningProfile.RoundOpening[selectedLesson] = learningQuestion.Key;
+        previousFactKey = learningQuestion.Key; studyFacts.Add(previousFactKey);
         AssignLearningQuestion(learningQuestion, learningProfile.PracticeDifficulty);
         ResetLearningQuestion(true); studyResult = false; typedAnswer = "";
-        phase = Phase.Quiz; answerFeedback = "Take your time. Help and visual models are available.";
+        phase = Phase.Quiz; answerFeedback = "Take your time. Ask for help whenever you need it.";
     }
 
     private void CompleteStudyQuestion(bool independent)
@@ -292,7 +293,9 @@ public sealed partial class StarfallPlusGame
         int xp = independent ? 10 : 4;
         studyXp += xp;
         if (independent) studyIndependent++; else studySupported++;
-        studyIndex++; studyResult = true; visualSteps = VisualStepTarget; SaveLearningProfile();
+        studyIndex++;
+        if (studyIndex == 5) learningProfile.CompleteRound(selectedLesson, studyIndependent, LocalDay);
+        studyResult = true; visualSteps = VisualStepTarget; SaveLearningProfile();
     }
 
     private void ContinueStudy()
@@ -317,29 +320,35 @@ public sealed partial class StarfallPlusGame
         UiText("+" + studyXp + " maths points", new Rect(364, 269, 570, 66), 38, true, UiBlue);
         UiText(studyIndependent + " worked out yourself", new Rect(364, 362, 570, 45), 27, true);
         UiText(studySupported + " learned together", new Rect(364, 420, 570, 45), 27, true);
-        UiText("Today: " + Mathf.Min(5, learningProfile.DailySolved) + " of 5 puzzles · " + MenuCount(learningProfile.Stars, "learning star"), new Rect(364, 506, 806, 65), 24, false, UiMuted);
+        UiText(StarfallCurriculum.Names[selectedLesson] + "  ·  " + learningProfile.TopicStars[selectedLesson] + " of 3 stars", new Rect(364, 506, 806, 65), 24, true, UiBlue);
         if (MenuButton("Try more puzzles", new Rect(334, 650, 415, 76), Cyan)) NavigateHub(HubPage.Difficulty);
-        if (MenuButton("Back to space", new Rect(767, 650, 433, 76), Gold, true, true)) ContinueAdventure();
+        if (MenuButton(CanContinueMission ? "Continue mission" : "Back to lessons", new Rect(767, 650, 433, 76), Gold, true, true)) ContinueAdventure();
         UiText("Learning with help counts too. Keep going at your own pace.", new Rect(334, 740, 866, 38), 20, false, UiMuted);
     }
 
-    private int VisualStepTarget => question.Operation == '*' ? question.First : question.Operation == '/' ? question.Answer : question.Second;
+    private int VisualStepTarget => StarfallCurriculum.UsesButtons(question.Lesson) ? 0 : question.Operation == '*' ? question.First : question.Operation == '/' ? question.Answer : question.Second;
 
     private void DismissQuestionIntro()
     {
         questionIntro = false; learningProfile.LessonSeen[question.Lesson] = true; SaveLearningProfile();
     }
 
+    private string introKey, introText;
     private void DrawQuestionIntroduction()
     {
         TeachingBackdrop("Let's learn it first", "A little practice can give your spaceship a lot of power.");
         UiCard(new Rect(32, 128, 790, 516), Cyan);
         UiText(StarfallCurriculum.Topics[question.Lesson], new Rect(64, 154, 726, 60), 32, true, UiBlue);
         UiText(StarfallCurriculum.Teachings[question.Lesson], new Rect(64, 234, 726, 142), 27);
-        StarfallQuestion example = StarfallCurriculum.CreateSkill(question.Lesson, 0, 271 + question.Lesson);
+        if (introKey != question.FactKey)
+        {
+            introKey = question.FactKey;
+            var example = StarfallCurriculum.NextPractice(learningProfile, question.Lesson, question.Difficulty, 271 + question.Lesson, question.FactKey);
+            introText = example.Prompt.Replace("?", StarfallCurriculum.Label(example.Lesson, example.Answer));
+        }
         UiRound(new Rect(64, 402, 726, 206), Hex("eaf4fc"));
         UiText("Try thinking about this", new Rect(86, 417, 680, 41), 25, true);
-        UiText(StarfallCurriculum.Example(question.Lesson), new Rect(86, 475, 680, 112), 48, true, UiBlue, TextAnchor.MiddleCenter);
+        UiText(introText, new Rect(86, 475, 680, 112), 48, true, UiBlue, TextAnchor.MiddleCenter);
         DrawMenuPilot(new Vector2(1030, 369), 0, 2.5f);
         UiText("I'll wait while you think!", new Rect(867, 515, 337, 64), 26, true, UiBlue, TextAnchor.MiddleCenter);
         if (MenuButton("I'm ready to try", new Rect(32, 684, 790, 80), Cyan, true, true)) DismissQuestionIntro();
@@ -351,7 +360,7 @@ public sealed partial class StarfallPlusGame
     private void DrawStudyAnswerResult()
     {
         TeachingBackdrop("Good thinking!", "Question " + studyIndex + " of 5 complete. Every step is practice.");
-        UiText(question.Text.Replace("?", question.Answer.ToString()), new Rect(32, 112, 660, 96), 64, true, UiBlue, TextAnchor.MiddleCenter);
+        UiText(SolvedPrompt, new Rect(32, 112, 660, 96), SolvedPrompt.Length > 17 ? 43 : 58, true, UiBlue, TextAnchor.MiddleCenter);
         UiCard(new Rect(32, 224, 660, 388), Cyan);
         DrawFriendlyModel(new Rect(56, 242, 612, 290), false);
         UiText(question.Explanation, new Rect(56, 541, 612, 56), 22, true);

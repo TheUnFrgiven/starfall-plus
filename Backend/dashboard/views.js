@@ -259,9 +259,9 @@ function classCard(c, o) {
   const active = o.students.filter(s => s.last_seen && daysSince(s.last_seen) < 7).length;
   const flagged = o.students.filter(s => attentionReasons(s).length).length;
   return h('a', {class: 'card class-card', href: '#/class/' + c.id},
-    h('div', {class: 'row between'}, h('h3', {text: c.name}), flagged ? badge(t('nNeedAttention', {n: flagged}), 'warn', 'alert') : badge(t('allGood'), 'good', 'check')),
+    h('div', {class: 'row between'}, h('h3', {text: c.name}), flagged ? badge(t(flagged === 1 ? 'oneNeedsAttention' : 'nNeedAttention', {n: flagged}), 'warn', 'alert') : badge(t('allGood'), 'good', 'check')),
     meter(pct(correct, first), t('kpiFirstTry')),
-    h('div', {class: 'stats'}, h('div', null, h('b', {text: o.students.length}), h('small', {text: t('students')})),
+    h('div', {class: 'stats'}, h('div', null, h('b', {text: o.students.length}), h('small', {text: t(o.students.length === 1 ? 'oneStudentLabel' : 'students')})),
       h('div', null, h('b', {text: active}), h('small', {text: t('activeWeekShort')})),
       h('div', null, h('b', {text: durationShort(o.students.reduce((n, s) => n + Number(s.seconds), 0))}), h('small', {text: t('playTime')}))));
 }
@@ -332,9 +332,9 @@ function codeBox(code) {
 function classRecoView(c, o, names) {
   const recos = classRecommendations(o);
   if (!recos.length) {
-    const ready = readyToLevelUp(o.skills.reduce((acc, s) => { const k = s.topic + ':' + s.difficulty; const e = acc.find(x => x.key === k) || acc[acc.push({key: k, topic: s.topic, difficulty: s.difficulty, first: 0, first_correct: 0}) - 1]; e.first += s.first; e.first_correct += s.first_correct; return acc; }, []));
+    const ready = readyToLevelUp(o.skills.reduce((acc, s) => { const k = s.topic + ':' + s.difficulty; const e = acc.find(x => x.key === k) || acc[acc.push({key: k, topic: s.topic, difficulty: s.difficulty, first: 0, first_correct: 0}) - 1]; e.first += s.first; e.first_correct += s.independent_correct ?? s.first_correct; return acc; }, []));
     if (ready) return h('div', {class: 'reco'}, h('h4', null, icon('sparkle'), t('classReady')), h('p', {text: t('classReadyText', {skill: topicName(ready.topic), from: levelName(ready.difficulty), to: levelName(ready.difficulty + 1)})}),
-      h('div', {class: 'row'}, h('button', {type: 'button', class: 'btn primary sm', on: {click: () => openActivityModal({room: c.id, topic: ready.topic, difficulty: ready.difficulty + 1})}}, icon('book'), t('makeQuestionSet'))));
+      h('div', {class: 'row'}, h('button', {type: 'button', class: 'btn primary sm', on: {click: () => openSendModal({room: c.id, topic: ready.topic, difficulty: ready.difficulty + 1})}}, icon('book'), t('assignTopic'))));
     return h('div', {class: 'empty small', text: o.skills.length ? t('noRecoGood') : t('noRecoYet')});
   }
   return recos.map(r => h('div', {class: 'reco'},
@@ -359,7 +359,7 @@ function operationsView(rows, plain = false) {
   }));
 }
 function heatmap(o) {
-  const topics = [...new Set(o.skills.filter(s => s.first > 0).map(s => s.topic))].sort((a, b) => a - b);
+  const topics = LESSON_STAGES.flat().filter(id => o.skills.some(s => s.first > 0 && s.topic === id));
   if (!topics.length) return h('div', {class: 'empty small', text: t('noAnswersYet')});
   const cellData = new Map();
   for (const s of o.skills) { const k = s.learner + ':' + s.topic; const e = cellData.get(k) || {first: 0, correct: 0}; e.first += s.first; e.correct += s.first_correct; cellData.set(k, e); }
@@ -436,6 +436,11 @@ function accountBadge(l) {
     l.invite?.status === 'sent' ? badge(t('parentInvited'), 'info', 'mail') : null];
 }
 
+function activityScore(answered, correct, total) {
+  return answered < total ? badge(t('setInProgress', {n: answered, total}), 'info') :
+    badge(correct + ' / ' + total, tone(pct(correct, total)));
+}
+
 function classWork(c, o) {
   const names = Object.fromEntries(o.students.map(s => [s.id, s.nickname]));
   const targetText = learners => learners?.length ? t('nStudents', {n: learners.length}) : t('wholeClass');
@@ -446,7 +451,8 @@ function classWork(c, o) {
     const avg = done.length ? Math.round(done.reduce((n, r) => n + r.correct, 0) / done.length * 10) / 10 : null;
     const results = h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('colStudent')}), h('th', {text: t('colBestScore')}), h('th', {class: 'num', text: t('colTries')}), h('th', {text: t('colLastPlayed')}), h('th', {text: ''}))),
       h('tbody', null, targets.map(id => { const r = a.results.find(x => x.learner === id); return h('tr', null, h('td', {text: names[id] || '?'}),
-        h('td', null, r ? badge(r.correct + ' / ' + a.total, tone(pct(r.correct, a.total))) : h('span', {class: 'faint', text: t('notStarted')})),
+        h('td', null, !r ? h('span', {class: 'faint', text: t('notStarted')}) :
+          activityScore(r.answered, r.correct, a.total)),
         h('td', {class: 'num', text: r ? r.runs : '—'}), h('td', {text: r ? relTime(r.last_seen) : '—'}),
         h('td', {class: 'num'}, r ? h('button', {type: 'button', class: 'btn ghost sm', on: {click: () => openActivityAnswers(a, names, id)}}, t('seeAnswers')) : null)); })));
     return h('section', {class: 'card tint-aqua'}, h('div', {class: 'card-head'}, h('div', null, h('h3', {text: a.title}),
@@ -458,7 +464,7 @@ function classWork(c, o) {
       h('div', {class: 'row', style: 'gap:18px'}, h('div', {class: 'grow'}, h('div', {class: 'meter'}, h('div', {class: 'bar good'}, h('i', {style: `width:${pct(done.length, targets.length) || 0}%`})), h('b', {text: done.length + '/' + targets.length}))),
         h('small', {class: 'muted', text: avg == null ? t('noFinishersYet') : t('avgScore', {score: avg, total: a.total})})),
       a.results.length ? h('div', {class: 'row', style: 'margin-top:10px'}, h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityAnswers(a, names)}}, icon('search'), t('seeAllAnswers'))) : null,
-      h('details', {class: 'fold'}, h('summary', {text: t('resultsAndQuestions')}), results,
+      h('details', {class: 'fold'}, h('summary', {text: t('resultsAndQuestions')}), stackOnPhone(results),
         h('div', {class: 'chips', style: 'margin-top:10px'}, a.questions.map((q, i) => badge((i + 1) + '. ' + q.left + ' ' + OPS[q.op] + ' ' + q.right)))));
   };
   const assignmentsCard = card(t('topicAssignments'), t('topicAssignmentsLead'), o.assignments.length ? h('div', {class: 'list'}, o.assignments.map(a => {
@@ -480,16 +486,16 @@ function classWork(c, o) {
         })}}, t('remove'))));
   })) : h('div', {class: 'empty small', text: t('noAssignmentsYet')}), h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openAssignModal({room: c.id})}}, icon('plus'), t('assignTopic')), 'aqua');
   return [
-    h('div', {class: 'row', style: 'margin-bottom:16px'},
-      sendButton({room: c.id})),
-    h('div', {class: 'section-title'}, h('h2', {text: t('questionSets')}), h('span', {class: 'small muted', text: t('questionSetsLead')})),
+    h('div', {class: 'section-title'}, h('h2', {text: t('questionSets')}),
+      h('button', {type: 'button', class: 'btn secondary sm', on: {click: e => busy(e.currentTarget, () => refreshAll(t('refreshed')))}}, icon('refresh'), t('refresh'))),
+    h('p', {class: 'muted', text: t('questionSetsLead')}),
     live.length ? h('div', {class: 'grid2'}, live.map(activityCard)) : h('div', {class: 'empty small', text: t('noActivitiesYet')}),
     archived.length ? h('details', {class: 'fold', style: 'margin-top:14px'}, h('summary', {text: t('archivedSets', {n: archived.length})}), h('div', {class: 'grid2', style: 'margin-top:12px'}, archived.map(activityCard))) : null,
     h('div', {style: 'margin-top:16px'}, assignmentsCard)];
 }
 function classSettings(c, o) {
   const board = h('div');
-  const topic = topicSelect(0), level = levelSelect(0);
+  const topic = topicSelect(0, LESSON_STAGES.flat().filter(id => id < 14)), level = levelSelect(0);
   const show = h('button', {type: 'button', class: 'btn secondary', text: t('viewScores')});
   show.addEventListener('click', () => busy(show, async () => {
     const result = await rpc('class_board', {room: c.id, topic: Number(topic.value), difficulty: Number(level.value)});
@@ -541,7 +547,7 @@ const CONTEXT_TONES = {activity: 'aqua', assignment: 'aqua', topic: '', adventur
 function answerPair(fact, value) {
   const parsed = parseFact(fact);
   return [h('td', null, h('code', {text: parsed.text})),
-    h('td', {class: 'num'}, value == null ? h('span', {class: 'faint', text: '—'}) : withCause(h('span', {class: 'ans bad', text: String(value)}), mistakeCause(fact, value))),
+    h('td', {class: 'num'}, value == null ? h('span', {class: 'faint', text: '—'}) : withCause(h('span', {class: 'ans bad', text: answerLabel(Number(String(fact).split(':')[0]), value)}), mistakeCause(fact, value))),
     h('td', {class: 'num'}, parsed.answer == null ? h('span', {class: 'faint', text: '—'}) : h('span', {class: 'ans good', text: String(parsed.answer)}))];
 }
 // On phones these tables become cards; each cell carries its column name.
@@ -640,15 +646,16 @@ function openActivityAnswers(a, names, only) {
       mine.map((r, n) => {
         const right = r.answers.filter(x => x.correct).length;
         return h('div', {class: 'run'}, h('div', {class: 'run-head'}, h('b', {text: t('tryN', {n: n + 1})}), h('span', {class: 'small muted', text: dateTimeText(r.finished)}),
-          badge(right + ' / ' + a.total, tone(pct(right, a.total))), r.answers.length < a.total ? h('small', {class: 'muted', text: t('unfinished')}) : null),
-          h('table', {class: 'table-plain answers'}, h('thead', null, h('tr', null, h('th', {text: '#'}), h('th', {text: t('question')}), h('th', {class: 'num', text: t('givenAnswer')}), h('th', {class: 'num', text: t('rightAnswer')}), h('th', {text: ''}))),
+          activityScore(r.answers.length, right, a.total)),
+          stackOnPhone(h('table', {class: 'table-plain answers'}, h('thead', null, h('tr', null, h('th', {text: '#'}), h('th', {text: t('question')}), h('th', {class: 'num', text: t('givenAnswer')}), h('th', {class: 'num', text: t('rightAnswer')}), h('th', {text: t('answerHelp')}))),
             h('tbody', null, a.questions.map((_, i) => {
               const x = r.answers.find(y => y.stage === i), q = question(i);
               return h('tr', {class: x && !x.correct ? 'wrong' : ''}, h('td', {text: i + 1}), h('td', null, h('code', {text: q.text})),
                 h('td', {class: 'num'}, x ? (x.correct ? h('span', {class: 'ans good', text: String(x.value ?? '—')}) : withCause(h('span', {class: 'ans bad', text: String(x.value ?? '—')}), mistakeCause(questionFact(a.questions[i]), x.value)))
                   : h('span', {class: 'faint', text: t('notAnswered')})),
-                h('td', {class: 'num', text: q.answer ?? '—'}), h('td', null, x ? (x.correct ? icon('check') : icon('x')) : null));
-            }))));
+                h('td', {class: 'num', text: q.answer ?? '—'}),
+                h('td', {text: x?.used_help === true ? t('answerWithHelp') : x?.used_help === false ? t('answerWithoutHelp') : '—'}));
+            })))));
       }));
   });
   const byQuestion = () => a.questions.map((_, i) => {
@@ -711,13 +718,13 @@ function studentProgress(l, r, room) {
     h('div', {class: 'cols', style: 'margin-top:16px'}, card(t('byOperation'), t('byOperationLead'), operationsView(r.operations), null, 'mint'), card(t('byLevel'), t('byLevelLead'), levelsView(r.levels), null, 'mint')),
     h('div', {class: 'cols', style: 'margin-top:16px'},
       card(t('byTopic'), t('firstTrySub'), r.topics.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('topic')}), h('th', {text: t('colFirstTry')}), h('th', {class: 'num', text: t('kpiMistakes')}))),
-        h('tbody', null, r.topics.map(x => h('tr', null, h('td', {text: topicName(x.topic)}), h('td', {style: 'min-width:160px'}, meter(pct(x.first_correct, x.questions), x.first_correct + '/' + x.questions)), h('td', {class: 'num', text: x.mistakes}))))) : h('div', {class: 'empty small', text: t('noAnswersYet')}), null, 'mint'),
+        h('tbody', null, r.topics.slice().sort((a, b) => LESSON_STAGES.flat().indexOf(a.topic) - LESSON_STAGES.flat().indexOf(b.topic)).map(x => h('tr', null, h('td', {text: topicName(x.topic)}), h('td', {style: 'min-width:160px'}, meter(pct(x.first_correct, x.questions), x.first_correct + '/' + x.questions)), h('td', {class: 'num', text: x.mistakes}))))) : h('div', {class: 'empty small', text: t('noAnswersYet')}), null, 'mint'),
       card(t('repeatedMistakes'), t('repeatedMistakesLead'), r.repeated.length ? h('div', {class: 'list'}, r.repeated.map(x => h('div', {class: 'list-row'}, h('strong', {class: 'grow', text: displayFact(x.fact)}), badge(t('nTimes', {n: x.mistakes}), 'bad')))) : h('div', {class: 'empty small', text: t('noRepeatedMistakes')}), null, 'peach')),
     h('div', {class: 'cols', style: 'margin-top:16px'},
       card(t('recentSessions'), null, r.sessions.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('mode')}), h('th', {class: 'num', text: t('colTime')}), h('th', {text: t('when')}))),
         h('tbody', null, r.sessions.map(s => h('tr', null, h('td', {text: modeName(s.mode)}), h('td', {class: 'num', text: duration(s.seconds)}), h('td', {text: dateTimeText(s.last_seen)}))))) : h('div', {class: 'empty small', text: t('noSessions')}), null, 'sky'),
       card(t('activityRuns'), null, r.runs.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('activity')}), h('th', {text: t('score')}), h('th', {text: t('when')}))),
-        h('tbody', null, r.runs.map(x => h('tr', null, h('td', {text: x.title}), h('td', null, badge(x.correct + ' / ' + x.total, tone(pct(x.correct, x.total))), x.answered < x.total ? h('small', {class: 'muted', text: ' ' + t('unfinished')}) : null), h('td', {text: dateTimeText(x.last_seen)}))))) : h('div', {class: 'empty small', text: t('noRuns')}), null, 'aqua')),
+        h('tbody', null, r.runs.map(x => h('tr', null, h('td', {text: x.title}), h('td', null, activityScore(x.answered, x.correct, x.total)), h('td', {text: dateTimeText(x.last_seen)}))))) : h('div', {class: 'empty small', text: t('noRuns')}), null, 'aqua')),
     h('p', {class: 'small', style: 'margin-top:16px', text: t('reportFootnote', {s: r.supported, e: r.examples})})];
 }
 // ---------- Assignment queue ----------
@@ -862,7 +869,7 @@ function childClasses(l) {
     joinClassCard(l));
 }
 function classForChild(l, c) {
-  const topic = topicSelect(0), level = levelSelect(0), board = h('div'), challengeBox = h('div');
+  const topic = topicSelect(0, LESSON_STAGES.flat().filter(id => id < 14)), level = levelSelect(0), board = h('div'), challengeBox = h('div');
   const show = h('button', {type: 'button', class: 'btn secondary sm', text: t('viewScores')});
   show.addEventListener('click', () => busy(show, async () => {
     const result = await rpc('class_board', {room: c.id, topic: Number(topic.value), difficulty: Number(level.value)});
@@ -968,10 +975,16 @@ function openSendModal({room = null, members = null, topic = 0, difficulty = 0, 
   const owned = ownedClasses();
   let send = null, token = 0, solvedKind = null;
   const who = whoPicker({room, members, learner, onChange: () => update()});
+  const stage = select(LESSON_STAGES.map((_, i) => [i, (i + 1) + '. ' + t('stage' + i)]), LESSON_STAGES.findIndex(ids => ids.includes(topic)));
   const topicSel = topicSelect(topic), levelSel = levelSelect(difficulty);
-  const skills = skillPair(topicSel, levelSel, () => { if (mode === 'solved' && kind() === 'set') solvedSet.ensure(); });
+  const example = h('div', {class: 'note', 'aria-live': 'polite'});
+  const showExample = () => {
+    if (!topicSel.value || !levelSel.value) { example.replaceChildren(); return; }
+    example.replaceChildren(h('span', {text: t('puzzleExample')}), h('strong', {text: puzzleExample(Number(topicSel.value), Number(levelSel.value))}));
+  };
+  const skills = skillPair(topicSel, levelSel, () => { showExample(); if (mode === 'solved' && kind() === 'set') solvedSet.ensure(); });
   const topicWork = topicDetails();
-  const plainSet = setDetails({skills, start: members?.length || topic || difficulty ? 'fill' : 'blank'});
+  const plainSet = setDetails({skills, start: (members?.length || topic || difficulty) && SET_TOPICS.includes(topic) ? 'fill' : 'blank'});
   const mistakesSet = setDetails({skills, start: 'none'});
   const solvedSet = setDetails({skills, start: 'none', readOnly: true});
   // Why a tab cannot be used here, or null when it can.
@@ -985,7 +998,11 @@ function openSendModal({room = null, members = null, topic = 0, difficulty = 0, 
   tabs.classList.add('send-tabs');
   const lead = h('p', {class: 'small send-lead'});
   const helperSlot = h('div'), kindSlot = h('div'), detailsSlot = h('div', {class: 'stack', style: 'gap:14px'});
-  const skillSlot = h('div', {class: 'grid2'}, field(t('topic'), topicSel), field(t('difficulty'), levelSel));
+  const stageField = field(t('lessonStage'), stage);
+  const skillFields = h('div', {class: 'grid3'}, stageField, field(t('topic'), topicSel), field(t('difficulty'), levelSel));
+  const scope = h('p', {class: 'small muted', text: t('setScope')});
+  const skillSlot = h('div', {class: 'stack'}, skillFields, example, scope);
+  stage.addEventListener('change', () => { skills.all(LESSON_STAGES[Number(stage.value)]); showExample(); });
   const kindSeg = fillRow(segmented([['topic', t('assignTopic')], ['set', t('questionSetShort')]], 'topic', value => { solvedKind = value; update(); }, t('whatToSend')));
   let pairs = null, factsKey = null, summaryFor = null, summary = null;
   // Puts nodes in a slot only when they differ, so a control being clicked keeps its focus.
@@ -996,12 +1013,16 @@ function openSendModal({room = null, members = null, topic = 0, difficulty = 0, 
     lead.textContent = t('sendLead_' + mode);
     skillSlot.hidden = detailsSlot.hidden = Boolean(reason);
     const k = reason ? null : kind();
+    stageField.hidden = mode !== 'topic';
+    skillFields.className = stageField.hidden ? 'grid2' : 'grid3';
+    example.hidden = k !== 'topic';
+    scope.hidden = k !== 'set';
     if (send) send.replaceChildren(...(k === 'topic' ? [t('assign')] : [icon('send'), t('publish')]));
     put(kindSlot, mode === 'solved' && !reason && solvedKinds().length > 1 ? [kindSeg] : []);
     for (const b of kindSeg.children) b.setAttribute('aria-pressed', String(b.textContent === t(k === 'set' ? 'questionSetShort' : 'assignTopic')));
     if (reason) { helperSlot.dataset.mode = ''; helperSlot.replaceChildren(h('div', {class: 'note'}, icon('info'), h('span', {text: reason}))); if (send) send.disabled = true; return; }
     put(detailsSlot, [details().el].flat());
-    if (mode === 'topic' || mode === 'set') { helperSlot.dataset.mode = ''; helperSlot.replaceChildren(); skills.all(); pairs = null; if (send) send.disabled = false; return; }
+    if (mode === 'topic' || mode === 'set') { helperSlot.dataset.mode = ''; helperSlot.replaceChildren(); skills.all(k === 'topic' ? LESSON_STAGES[Number(stage.value)] : SET_TOPICS); showExample(); pairs = null; if (send) send.disabled = false; return; }
     if (send) send.disabled = true;
     const ids = who.members();
     if (!helperSlot.firstChild || helperSlot.dataset.mode !== mode) helperSlot.replaceChildren(h('p', {class: 'small muted', text: t('loading')}));
@@ -1012,15 +1033,15 @@ function openSendModal({room = null, members = null, topic = 0, difficulty = 0, 
         if (ids.length === 1 && !data.repeated.has(ids[0])) data.repeated.set(ids[0], (await learnerYear(ids[0])).repeated || []);
         if (my !== token) return;
         if (summaryFor !== data) { summaryFor = data; summary = solvedSummary(data, () => update()); }
-        pairs = summary.update(ids);
+        pairs = summary.update(ids, k === 'set');
         put(helperSlot, [summary.el]);
         skills.limit(pairs);
         if (k === 'set') { if (pairs.size) solvedSet.ensure(); else solvedSet.clear(); }
         if (send) send.disabled = !pairs.size;
       } else {
-        const list = await yearMistakes(ids);
+        const list = (await yearMistakes(ids)).filter(f => validQuestion(questionFromFact(f.fact)));
         if (my !== token) return;
-        skills.all(); pairs = null;
+        skills.all(SET_TOPICS); pairs = null;
         helperSlot.replaceChildren(mistakesPanel(list, ids));
         const key = list.map(f => f.fact).join('|');
         if (key !== factsKey) { factsKey = key; mistakesSet.setFacts(list.map(f => f.fact)); if (list.length) mistakesSet.fill(); else mistakesSet.clear(); }
@@ -1041,6 +1062,7 @@ function openSendModal({room = null, members = null, topic = 0, difficulty = 0, 
     if (mode === 'solved' && !work.matches()) throw Error(t('solvedOnly'));
     const title = work.title(), questions = work.questions();
     await rpc('publish_activity', {room: who.room, title, questions, members: who.value()});
+    history.replaceState(null, '', '#/class/' + who.room + '/work');
     await refreshAll(t('activityPublished'));
   }
   const {dialog} = modal({title: t('sendAssignments'), body: [tabs, lead, ...[who.el].flat(), helperSlot, kindSlot, skillSlot, detailsSlot],
@@ -1080,27 +1102,27 @@ function fixedTarget(ids) {
 // The shared topic and level lists. limit(pairs) keeps them to "topic:level" pairs; all() gives every
 // topic and level back. onChange runs after the adult picks either.
 function skillPair(topicSel, levelSel, onChange) {
-  let limited = false;
+  let current = null;
   const changed = () => queueMicrotask(onChange);
   topicSel.addEventListener('change', changed); levelSel.addEventListener('change', changed);
   return {
     get value() { return topicSel.value + ':' + levelSel.value; },
-    limit(pairs) { limited = true; limitSkills(topicSel, levelSel, pairs); },
-    all() {
-      if (!limited) return;
-      limited = false;
+    limit(pairs) { current = null; limitSkills(topicSel, levelSel, pairs); },
+    all(ids) {
+      if (current === ids) return;
+      current = ids;
       const topic = topicSel.value, level = levelSel.value;
       topicSel.onchange = null;
-      topicSel.replaceChildren(...TOPICS_EN.map((_, i) => h('option', {value: String(i), text: topicName(i)})));
-      levelSel.replaceChildren(...[0, 1, 2].map(i => h('option', {value: String(i), text: levelName(i)})));
+      topicSel.replaceChildren(...ids.map(i => h('option', {value: String(i), text: topicName(i)})));
+      levelSel.replaceChildren(...[0, 1].map(i => h('option', {value: String(i), text: levelName(i)})));
       topicSel.disabled = levelSel.disabled = false;
-      topicSel.value = topic || '0'; levelSel.value = level || '0';
+      topicSel.value = ids.includes(Number(topic)) && topic !== '' ? topic : String(ids[0]); levelSel.value = level === '1' ? '1' : '0';
     }
   };
 }
 // Number of questions and due date of a topic assignment.
 function topicDetails() {
-  const amount = h('input', {type: 'number', min: 1, max: 100, value: '10', required: true});
+  const amount = h('input', {type: 'number', min: 1, max: 100, value: '5', required: true});
   const today = isoDay(new Date());
   const due = datePicker(isoDay(dayDate(today, 7)), {min: today, max: isoDay(dayDate(today, 365)), label: t('dueDate')});
   return {el: [h('div', {class: 'grid2'}, field(t('numberOfQuestions'), amount), field(t('dueDate'), due.el)), h('div', {class: 'note'}, icon('info'), h('span', {text: t('assignmentGameNote')}))],
@@ -1114,9 +1136,15 @@ function setDetails({skills, start = 'blank', readOnly = false}) {
   let mistakes = [], filledFrom = null, autoTitle = '';
   const title = h('input', {maxlength: 60, required: true, placeholder: t('activityPlaceholder')});
   const rows = h('div', {class: 'q-rows'});
-  const count = h('input', {type: 'number', min: 1, max: 20, value: '10', style: 'max-width:90px', 'aria-label': t('numberOfQuestions')});
+  const count = h('input', {type: 'number', min: 1, max: 20, value: '10', style: 'max-width:90px', 'aria-label': t('autoFillCount')});
   const addButton = h('button', {type: 'button', class: 'btn secondary sm'}, icon('plus'), t('addQuestion'));
-  const number = () => { [...rows.children].forEach((row, i) => { row.firstChild.textContent = i + 1; row.lastChild.disabled = readOnly || rows.children.length <= 1; }); addButton.disabled = rows.children.length >= 20; };
+  const setSize = h('span', {'aria-live': 'polite'});
+  const number = () => {
+    const n = rows.children.length;
+    setSize.textContent = t('questionsInSet', {n});
+    [...rows.children].forEach((row, i) => { row.firstChild.textContent = i + 1; row.lastChild.disabled = readOnly || n <= 1; });
+    addButton.disabled = n >= 20;
+  };
   const addRow = (q = {left: '', op: '+', right: ''}) => {
     if (rows.children.length >= 20) return;
     const left = h('input', {type: 'number', min: 0, max: 999, step: 1, inputmode: 'numeric', required: true, readOnly, value: String(q.left), 'aria-label': t('firstNumber')});
@@ -1140,12 +1168,12 @@ function setDetails({skills, start = 'blank', readOnly = false}) {
   if (start === 'fill') fill(); else if (start === 'blank') addRow();
   return {
     el: [field(t('activityName'), title),
-      h('div', {class: 'row'}, h('span', {class: 'small', text: t('numberOfQuestions')}), count,
+      h('div', {class: 'row'}, h('span', {class: 'small', text: t('autoFillCount')}), count,
         h('button', {type: 'button', class: 'btn secondary sm', on: {click: fill}}, icon('refresh'), t('fillQuestions'))),
-      h('div', {class: 'field'}, h('span', {text: t('questionsUpTo20')}), rows), readOnly ? h('p', {class: 'small', text: t('solvedSetHint')}) : h('div', null, addButton),
+      h('div', {class: 'field'}, setSize, rows), readOnly ? h('p', {class: 'small', text: t('solvedSetHint')}) : h('div', null, addButton),
       h('p', {class: 'small', text: t('activityFootnote')})],
     fill, setFacts(list) { mistakes = list; },
-    clear() { rows.replaceChildren(); filledFrom = null; },
+    clear() { rows.replaceChildren(); filledFrom = null; number(); },
     ensure() { if (filledFrom !== skills.value) fill(); },
     matches: () => rows.children.length > 0 && filledFrom === skills.value,
     title() { if (!title.value.trim()) { title.focus(); throw Error(t('nameRequired')); } return title.value.trim(); },
@@ -1167,11 +1195,11 @@ function setDetails({skills, start = 'blank', readOnly = false}) {
 function fillRow(seg) { seg.classList.add('fill'); return seg; }
 // Keeps a topic and a level list to the given "topic:level" pairs; the level list follows the topic.
 function limitSkills(topicSel, levelSel, pairs) {
-  const topics = [...new Set([...pairs].map(k => Number(k.split(':')[0])))].sort((a, b) => a - b);
+  const topics = LESSON_STAGES.flat().filter(id => [0, 1].some(level => pairs.has(id + ':' + level)));
   const keepTopic = topics.includes(Number(topicSel.value)) ? Number(topicSel.value) : topics[0];
   topicSel.replaceChildren(...topics.map(i => h('option', {value: String(i), text: topicName(i)})));
   const fillLevels = () => {
-    const levels = [0, 1, 2].filter(d => pairs.has(topicSel.value + ':' + d));
+    const levels = [0, 1].filter(d => pairs.has(topicSel.value + ':' + d));
     const keep = levels.includes(Number(levelSel.value)) ? Number(levelSel.value) : levels[0];
     levelSel.replaceChildren(...levels.map(d => h('option', {value: String(d), text: levelName(d)})));
     if (levels.length) levelSel.value = String(keep);
@@ -1192,8 +1220,8 @@ function solvedSummary(data, onRule) {
     h('div', {class: 'row', style: 'justify-content:space-between'}, h('strong', {text: data.multi ? t('whereTheyStruggle') : t('whereTheyStruggleOne')}), ruleSeg), note, body));
   const row = (e, many) => h('div', {class: 'solved-row'}, h('span', {text: skillName(e.topic, e.difficulty)}), meter(pct(e.correct, e.first), e.correct + '/' + e.first),
     h('small', {class: 'muted', text: [t('solvedStats', {n: e.first, m: e.mistakes}), many ? t('solvedStudents', {n: e.learners, total: many}) : null].filter(Boolean).join(' · ')}));
-  return {el, update(ids) {
-    const sets = ids.map(id => new Set((data.byLearner.get(id) || []).map(s => s.topic + ':' + s.difficulty)));
+  return {el, update(ids, arithmeticOnly) {
+    const sets = ids.map(id => new Set((data.byLearner.get(id) || []).filter(s => s.difficulty <= 1 && (!arithmeticOnly || SET_TOPICS.includes(s.topic))).map(s => s.topic + ':' + s.difficulty)));
     const pairs = !sets.length ? new Set() : rule === 'any' ? new Set(sets.flatMap(s => [...s])) : new Set([...sets[0]].filter(k => sets.every(s => s.has(k))));
     const agg = new Map();
     for (const id of ids) for (const s of data.byLearner.get(id) || []) {

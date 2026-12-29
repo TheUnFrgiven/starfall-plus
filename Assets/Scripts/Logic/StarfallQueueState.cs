@@ -1,110 +1,123 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
-// The learner's queue of teacher work and the progress made on its front item since the queue was
-// last fetched. The game owns fetching, menus and questions; this class only keeps the order and counts.
+// Keep progress by item so a server refresh can insert work ahead of a question already in play.
 public sealed class StarfallQueueState
 {
-    // Items finished on this device whose last answers may not have reached the server yet.
-    private readonly HashSet<string> finished = new HashSet<string>();
+    private sealed class Progress
+    {
+        public int Left;
+        public string Run = "";
+    }
+
+    private readonly Dictionary<string, Progress> progress = new Dictionary<string, Progress>();
 
     public StarfallQueueItem[] Items { get; private set; } = Array.Empty<StarfallQueueItem>();
-    // Answers given to the front item since the last fetch.
-    public int LocalDone { get; private set; }
-    // The question-set run in use, so answers to one set join one run on the server.
-    public string Run { get; private set; } = "";
-
     public StarfallQueueItem Front => Items.Length > 0 ? Items[0] : null;
     public bool IsEmpty => Items.Length == 0;
-    public int FrontLeft => Front == null ? 0 : Math.Max(0, Front.remaining - LocalDone);
+    public int FrontLeft => Front == null ? 0 : progress[Front.id].Left;
+    public int LocalDone => Front == null ? 0 : Front.remaining - FrontLeft;
     public int FrontStage => Front == null ? 0 : Front.stage + LocalDone;
-    // The maths mission that suits the front item: its topic, or the topic of a set's next question.
-    public int PlayTopic => Front == null ? 0 : Front.kind == "set" ? Front.questions[Math.Min(FrontStage, Front.questions.Length - 1)].Topic : Front.topic;
+    public string Run => Front == null ? "" : progress[Front.id].Run;
+    public int PlayTopic => Front == null ? 0 : Front.kind == "set" ? Front.questions[FrontStage].Topic : Front.topic;
+    public int QuestionsLeft => Items.Sum(item => progress[item.id].Left);
 
-    public int QuestionsLeft
+    public void Apply(StarfallQueueItem[] items, IEnumerable<StarfallAttempt> pending = null)
     {
-        get
+        var waiting = (items ?? Array.Empty<StarfallQueueItem>()).Where(item => item != null && item.IsValid).ToArray();
+        var pendingByActivity = (pending ?? Enumerable.Empty<StarfallAttempt>())
+            .Where(answer => answer.Kind == "activity_answer" && !string.IsNullOrEmpty(answer.Activity) && answer.Session?.Length == 32)
+            .ToLookup(answer => answer.Activity);
+
+        foreach (var id in progress.Keys.Except(waiting.Select(item => item.id)).ToArray()) progress.Remove(id);
+        foreach (var item in waiting)
         {
-            int total = 0;
-            for (int i = 0; i < Items.Length; i++) total += i == 0 ? FrontLeft : Items[i].remaining;
-            return total;
+            progress.TryGetValue(item.id, out var previous);
+            if (previous?.Left == 0 && (string.IsNullOrEmpty(item.run) || string.IsNullOrEmpty(previous.Run) || item.run == previous.Run)) continue;
+            var current = new Progress { Left = item.remaining };
+            if (item.kind == "set")
+            {
+                current.Run = string.IsNullOrEmpty(item.run) ? previous?.Run ?? "" : item.run;
+                RestoreSetProgress(item, current, pendingByActivity[item.id]);
+            }
+            if (previous != null && previous.Run == current.Run)
+                current.Left = Math.Min(current.Left, previous.Left);
+            progress[item.id] = current;
         }
+        Items = waiting.Where(item => progress[item.id].Left > 0).ToArray();
     }
 
-    // Takes a fresh copy from the server. Answers still on their way must not be asked again, so
-    // progress on the same front item is kept and items finished here stay finished.
-    public void Apply(StarfallQueueItem[] items)
+    private static void RestoreSetProgress(StarfallQueueItem item, Progress current, IEnumerable<StarfallAttempt> pending)
     {
-        items = Array.FindAll(items ?? Array.Empty<StarfallQueueItem>(), item => item != null && item.IsValid);
-        var old = Front;
-        int oldLeft = FrontLeft, oldStage = FrontStage;
-        string oldRun = Run;
-        finished.RemoveWhere(id => !Array.Exists(items, item => item.id == id));
-        Items = Array.FindAll(items, item => !finished.Contains(item.id));
-        LocalDone = 0;
-        var front = Front;
-        if (front == null) { Run = ""; return; }
-        if (old != null && old.id == front.id)
+        foreach (var run in pending.GroupBy(answer => answer.Session))
         {
-            LocalDone = front.kind == "set" ? Math.Max(0, oldStage - front.stage) : Math.Max(0, front.remaining - oldLeft);
-            Run = front.kind == "set" && string.IsNullOrEmpty(front.run) ? oldRun : front.run;
+            if (current.Run.Length > 0 && current.Run != run.Key) continue;
+            var stages = new HashSet<int>(run.Select(answer => answer.Stage));
+            int next = item.stage;
+            while (next < item.questions.Length && stages.Contains(next)) next++;
+            if (next == item.stage) continue;
+            current.Run = run.Key;
+            current.Left = item.questions.Length - next;
         }
-        else Run = front.run;
-        if (front.kind == "set" && string.IsNullOrEmpty(Run)) Run = NewRun();
-        if (FrontLeft <= 0) FinishFront();
+        if (current.Run.Length == 0) current.Run = Guid.NewGuid().ToString("N");
     }
 
-    // Counts one answer to the front item. Returns true when that answer finished it.
-    public bool Advance(string itemId)
+    // Only the front item can supply a new question. A served question can be answered after a reorder.
+    public bool AdvanceServedTopic(string itemId)
     {
-        if (Front == null || Front.id != itemId) return false;
-        LocalDone++;
-        if (FrontLeft > 0) return false;
-        FinishFront();
+        var item = Array.Find(Items, candidate => candidate.id == itemId && candidate.kind != "set");
+        return item != null && AdvanceItem(item);
+    }
+
+    public bool AdvanceServedSet(string itemId, string run, int stage)
+    {
+        var item = Array.Find(Items, candidate => candidate.id == itemId && candidate.kind == "set");
+        return item != null && progress[itemId].Run == run &&
+            item.questions.Length - progress[itemId].Left == stage && AdvanceItem(item);
+    }
+
+    private bool AdvanceItem(StarfallQueueItem item)
+    {
+        if (--progress[item.id].Left > 0) return false;
+        Items = Array.FindAll(Items, candidate => candidate.id != item.id);
         return true;
     }
 
+    // Store effective counts and run IDs on each item, even if a refresh moved it back.
+    // Older readers still understand this shape, with no extra progress to add to the front.
     public StarfallSavedQueue Save()
     {
-        var done = new string[finished.Count];
-        finished.CopyTo(done);
-        return new StarfallSavedQueue { items = Items, finished = done, done = LocalDone, run = Run };
+        return new StarfallSavedQueue {
+            items = Items.Select(item => new StarfallQueueItem {
+                id = item.id, kind = item.kind, topic = item.topic, difficulty = item.difficulty,
+                questions = item.questions, run = progress[item.id].Run, remaining = progress[item.id].Left,
+                stage = item.kind == "set" ? item.questions.Length - progress[item.id].Left : 0
+            }).ToArray(),
+            finished = progress.Where(pair => pair.Value.Left == 0).Select(pair => pair.Key).ToArray()
+        };
     }
 
-    // Brings back a queue kept on the device, so questions answered offline are not asked again.
     public void Restore(StarfallSavedQueue saved)
     {
         Clear();
         if (saved?.items == null) return;
-        foreach (string id in saved.finished ?? Array.Empty<string>()) finished.Add(id);
-        Items = Array.FindAll(saved.items, item => item != null && item.IsValid && !finished.Contains(item.id));
-        if (Front == null) return;
-        bool sameFront = Front == saved.items[0];
-        LocalDone = sameFront ? Math.Max(0, saved.done) : 0;
-        Run = sameFront && !string.IsNullOrEmpty(saved.run) ? saved.run : Front.run;
-        if (Front.kind == "set" && string.IsNullOrEmpty(Run)) Run = NewRun();
-        if (FrontLeft <= 0) FinishFront();
+        Apply(saved.items);
+        foreach (string id in saved.finished ?? Array.Empty<string>())
+            if (!string.IsNullOrEmpty(id)) progress[id] = new Progress();
+        // Pre-update saves recorded progress separately and only for the original front.
+        if (Front != null && Front == saved.items[0] && FrontLeft > 0)
+        {
+            var current = progress[Front.id];
+            current.Left -= Math.Clamp(saved.done, 0, current.Left);
+            if (Front.kind == "set" && saved.run?.Length == 32) current.Run = saved.run;
+        }
+        Items = Array.FindAll(Items, item => progress[item.id].Left > 0);
     }
 
     public void Clear()
     {
         Items = Array.Empty<StarfallQueueItem>();
-        LocalDone = 0;
-        Run = "";
-        finished.Clear();
+        progress.Clear();
     }
-
-    private void FinishFront()
-    {
-        if (Items.Length == 0) return;
-        finished.Add(Items[0].id);
-        var rest = new StarfallQueueItem[Items.Length - 1];
-        Array.Copy(Items, 1, rest, 0, rest.Length);
-        Items = rest;
-        LocalDone = 0;
-        var front = Front;
-        Run = front?.kind == "set" ? (string.IsNullOrEmpty(front.run) ? NewRun() : front.run) : "";
-    }
-
-    private static string NewRun() => Guid.NewGuid().ToString("N");
 }

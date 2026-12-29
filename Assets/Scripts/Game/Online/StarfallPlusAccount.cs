@@ -11,7 +11,7 @@ public sealed partial class StarfallPlusGame
 {
     private StarfallOnlineConfig online = new StarfallOnlineConfig();
     private string accountUsername = "", accountEmail = "", accountPassword = "", accountCurrentPassword = "", accountNote = "", accountToken = "", accountLearner = "", oauthVerifier = "", classCode = "", className = "", classRoom = "", onlineAnswer = "";
-    private bool accountCreate = true, accountBusy, parentAccepted, nicknamePrompt, googleAvailable, studentAccount;
+    private bool accountCreate, accountBusy, parentAccepted, nicknamePrompt, googleAvailable, studentAccount;
     private bool refreshingSession, signingOut, returnToClassActivities, focusSignIn;
     private string accountRefresh = "";
     private float accountExpires, retryRefreshAt;
@@ -34,7 +34,6 @@ public sealed partial class StarfallPlusGame
         Application.deepLinkActivated += ReceiveAccountLink;
         CheckGameSupport();
         RestoreRememberedSession();
-        if (!learningProfile.WelcomeComplete) { menuOpen = true; hubPage = HubPage.Account; }
     }
 
     private void UpdateCloudAccount()
@@ -94,8 +93,8 @@ public sealed partial class StarfallPlusGame
             if (token != accountToken) return;
             var state = JsonUtility.FromJson<StarfallAccountState>(text); accountUsername = state.username; studentAccount = state.student;
             if (state.learners != null && state.learners.Length > 0) { SaveLearningProfile(); accountLearner = state.learners[0].id;
-                learningProfile = new StarfallLearningProfile(); LoadLearningProfile(); learningProfile.Validate();
-                learningProfile.CadetName = state.learners[0].nickname; ApplyLivery(); LoadAttemptOutbox(); SaveRememberedSession(); ClearAssignedQueue(); RefreshAssignedQueue(true); }
+                learningProfile = new StarfallLearningProfile(); LoadLearningProfile(); learningProfile.Validate(); reducedMotion = learningProfile.ReducedMotion;
+                if (!studentAccount || !learningProfile.LocalNickname) learningProfile.CadetName = state.learners[0].nickname; ApplyLivery(); LoadAttemptOutbox(); SaveRememberedSession(); ClearAssignedQueue(); RefreshAssignedQueue(true); }
             if (accountLearner.Length == 0)
             {
                 accountNote = state.student ? "Ask your grown-up to check your student profile." : "Create a student login in the Learning Portal, then sign in with it here.";
@@ -267,7 +266,7 @@ public sealed partial class StarfallPlusGame
         }
         HubHeading(HoldsAccount ? "Account" : accountCreate ? "Parent setup" : "Sign in",
             HoldsAccount ? "Manage your game sign-in." : accountCreate ? "A grown-up creates the account. Your child plays with a nickname."
-            : "Enter your username and password. Ask your grown-up if you need help.");
+            : "Students use the username and password their teacher or grown-up gave them.");
         if (HoldsAccount)
         {
             UiText("Signed in as " + accountUsername + (SignedIn ? "" : " · No internet. Your answers are saved."), new Rect(334, 239, 866, 45), 26, true, UiBlue);
@@ -286,7 +285,7 @@ public sealed partial class StarfallPlusGame
             accountEmail = AccountField("Parent email", accountEmail, new Rect(786, 416, 414, 88));
             if (MenuButton("Save account changes", new Rect(334, 532, 414, 64), Cyan, !accountBusy, true)) StartCoroutine(ChangeAccount());
             if (MenuButton("Sign out", new Rect(786, 532, 414, 64), Cyan, !signingOut)) StartCoroutine(SignOutAccount());
-            if (MenuButton("Change nickname", new Rect(334, 620, 866, 58), Cyan)) nicknamePrompt = true;
+            UiText("Change your game name under the astronaut on the home screen.", new Rect(334, 620, 866, 58), 21, false, UiMuted);
             DrawRememberAccount(new Rect(334, 684, 866, 34));
         }
         else
@@ -367,18 +366,18 @@ public sealed partial class StarfallPlusGame
         ClearClassActivities();
         ClearAssignedQueue();
         cloudAttempts.Clear(); pendingSnapshot = null;
-        learningProfile = new StarfallLearningProfile(); LoadLearningProfile(); learningProfile.Validate(); ApplyLivery(); classBoard = null; classChallenge = null; accountNote = "Signed out.";
+        learningProfile = new StarfallLearningProfile(); LoadLearningProfile(); learningProfile.Validate(); reducedMotion = learningProfile.ReducedMotion; ApplyLivery(); classBoard = null; classChallenge = null; accountNote = "Signed out.";
     }
     private void DrawCloudComparison()
     {
         UiText("Private group comparisons", new Rect(334, 319, 866, 42), 27, true);
-        if (studentAccount) { UiText("Your teacher can see your learning progress. Find your group activities in Learn maths.", new Rect(334, 385, 866, 110), 25, false, UiMuted); return; }
+        if (studentAccount) { UiText("Your teacher can see your learning progress. Choose Play or Continue to keep going.", new Rect(334, 385, 866, 110), 25, false, UiMuted); return; }
         if (!SignedIn) { UiText("A parent connects your account and approves your group. No public rankings or real names.", new Rect(334, 385, 866, 110), 25, false, UiMuted); if (MenuButton("Parent account", new Rect(334, 544, 866, 68), Cyan)) NavigateHub(HubPage.Account); return; }
         classCode = AccountField("Group code (approved by your parent)", classCode, new Rect(334, 380, 566, 88));
         if (MenuButton("Show group", new Rect(928, 416, 272, 50), Cyan))
             StartCoroutine(OnlineRequest("/rest/v1/rpc/class_board", "{\"room\":" + JsonValue(classCode.Trim()) + ",\"topic\":" + classTopic + ",\"difficulty\":" + classDifficulty + "}", text => classBoard = JsonUtility.FromJson<StarfallBoard>(text)));
-        if (MenuButton(StarfallCurriculum.Names[classTopic] + " >", new Rect(334, 485, 414, 52), Cyan)) { classTopic = (classTopic + 1) % StarfallCurriculum.Names.Length; classBoard = null; }
-        if (MenuButton(new[] { "Easy", "Medium", "Challenge" }[classDifficulty] + " >", new Rect(786, 485, 414, 52), Cyan)) { classDifficulty = (classDifficulty + 1) % 3; classBoard = null; }
+        if (MenuButton(StarfallCurriculum.Names[classTopic] + " >", new Rect(334, 485, 414, 52), Cyan)) { classTopic = (classTopic + 1) % 14; classBoard = null; }
+        if (MenuButton(new[] { "Easy", "Medium" }[classDifficulty] + " >", new Rect(786, 485, 414, 52), Cyan)) { classDifficulty = (classDifficulty + 1) % 2; classBoard = null; }
         if (classBoard != null && classBoard.rows != null)
         {
             for (int i = 0; i < Mathf.Min(3, classBoard.rows.Length); i++)
