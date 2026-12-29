@@ -283,7 +283,8 @@ test('real Postgres: teacher dashboard roles, groups, targeted work, overview an
  // Answers that older builds tagged with a focus plan are still accepted and count as regular answers.
  const record = (n,event) => call('record_device_attempt',String(n).padStart(32,'f'),fox,JSON.stringify(event));
  const base = {Topic:1,Difficulty:1,Kind:'answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:8,Fact:'1:9-4',Focus:'c'.repeat(32)};
- for (let i=0;i<4;i++) await record(i,base);
+ // Four correct first tries, but only two were independent. A hint overrides a conflicting flag.
+ for (let i=0;i<4;i++) await record(i,{...base,Independent:i!==3,Hint:i===2,Model:i===3});
  await record(4,{...base,Correct:false});
  await record(5,{...base,Fact:'0:3+4',Topic:0,Focus:''});
  await record(6,{...base,Kind:'session',Session:'d'.repeat(32),Mode:'expedition',Seconds:120});
@@ -297,6 +298,7 @@ test('real Postgres: teacher dashboard roles, groups, targeted work, overview an
  assert.equal(foxRow.first,8); assert.equal(foxRow.first_correct,7); assert.equal(foxRow.sessions,1); assert.equal('focus_allowed' in foxRow,false);
  assert.equal(overview.operations.find(o=>o.learner===fox && o.op==='-').first,6);
  assert.equal(overview.skills.find(s=>s.learner===fox && s.topic===1 && s.difficulty===1).first_correct,4);
+ assert.equal(overview.skills.find(s=>s.learner===fox && s.topic===1 && s.difficulty===1).independent_correct,2);
  const foxActivity = overview.activities.find(a=>a.id===forFox);
  assert.deepEqual(foxActivity.learners,[fox]); assert.equal(foxActivity.results[0].correct,2);
  assert.equal(overview.assignments[0].progress[0].done,5);
@@ -305,6 +307,7 @@ test('real Postgres: teacher dashboard roles, groups, targeted work, overview an
  assert.ok(overview.feed.some(f=>f.kind==='activity' && f.value===2 && f.total===2));
  const report = await call('learning_report',fox,30);
  assert.equal(report.operations.find(o=>o.op==='-').questions,6);
+ assert.equal(report.skills.find(s=>s.topic===1 && s.difficulty===1).independent_correct,2);
  assert.equal('focus' in report,false);
  assert.equal(report.daily.length,1);
 
@@ -865,6 +868,26 @@ test('real Postgres: work without a due date, and question sets with one', async
  const frontSet = await call('publish_activity',room,'First set',pool,null,null,true);
  const last = await call('publish_activity',room,'Last set',pool,null,null,false);
  assert.deepEqual(await ids(),[frontSet,front,...before,last]);
+
+ // No withdrawal may survive a rejected replacement, even after several valid removals.
+ const replace = (removals, kind, amount, questions = null) => call('replace_waiting_work',room,[fox],[fox],
+   JSON.stringify(removals),kind,0,0,amount,'Replacement',questions,null,false);
+ const removed = [{kind:'topic',id:front},{kind:'set',id:frontSet}];
+ const unchanged = await ids();
+ await actor(teacher);
+ await assert.rejects(call('replace_waiting_work',room,null,[teacher],JSON.stringify(removed),'topic',0,0,5,null,null,null,false),/class list changed/);
+ await assert.rejects(call('replace_waiting_work',room,[fox],[teacher],JSON.stringify(removed),'topic',0,0,5,null,null,null,false),/selected students/);
+ await assert.rejects(replace(removed,'topic',0),/number of questions/);
+ await assert.rejects(replace(removed,'set',null,'[]'));
+ await assert.rejects(replace([{kind:'topic',id:own}],'topic',5),/Waiting work changed/);
+ assert.deepEqual(await ids(),unchanged);
+ await actor(teacher);
+ const replacement = await replace(removed,'topic',5);
+ assert.deepEqual(await ids(),[...before,last,replacement]);
+ await actor(teacher);
+ await assert.rejects(replace(removed,'topic',5),/Waiting work changed/);
+ const swapped = await replace([{kind:'topic',id:replacement}],'set',null,pool);
+ assert.deepEqual(await ids(),[...before,last,swapped]);
 
  // Waiting work can be taken away from some learners only; with nobody left it is removed or archived.
  await actor(parent);

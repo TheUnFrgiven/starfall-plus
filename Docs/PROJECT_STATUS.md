@@ -1,6 +1,17 @@
 # Starfall+ project status
 
-Updated 28 December 2026. The group account migration section below is current; older rollout notes on this page and dated reports in `history/` describe their own checkpoints.
+Updated 29 December 2026. The review below covers the website branch. The group account migration section describes the previous deployment.
+
+## Teacher portal review, 29 December 2026
+
+The `codex/teacher-portal-fixes` branch is based on `49f1706`. These changes have **not been deployed**. The separate `codex/academy-and-classroom` checkpoint predates the current queue and due-date changes. Reconcile its lesson, assignment and reporting migrations against the latest schema before combining the branches.
+
+- The send form shows the chosen work, example puzzle, recipients, actual question count and optional deadline. Free choice loads detailed history on demand. Send again preserves the original topic count. The form warns about short question pools and preserves hand-edited questions when the selection changes.
+- A missing queue response blocks sending. Removing existing work and assigning its replacement now share a transaction. The confirmation distinguishes total questions across students from questions per student and allows undo before sending.
+- Class and learner recommendations use independent correct first attempts. General first-try accuracy remains separate. Calendar deadlines keep the same date across time zones.
+- Run the two 29 December migrations in order before publishing the dashboard. Verify a replacement and a class and learner report with test accounts on staging before production.
+
+Local checks passed for 23 tests including PGlite migration, access control, rollback and report checks, both dashboard build modes, the account gateway type check and the Unity source structure check. Chrome used synthetic classes and 5,401 events. Desktop and mobile viewport checks covered English and Turkish assignment screens, missing queue data, editing and publishing sets, replacement, cancellation, resending and a saved seven-question assignment after reload. A parent signed in locally. The public hosted sign-in and signup pages were inspected separately. Authenticated hosted workflows, actual email and Google sign-in, physical phones and a Unity-to-hosted-report round trip remain unverified in this review.
 
 ## Group account migration
 

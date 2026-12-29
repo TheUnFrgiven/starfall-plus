@@ -29,11 +29,11 @@ function trendBadge(s) {
 function classRecommendations(overview) {
   const bySkill = new Map();
   for (const s of overview.skills) {
-    if (s.first < 3) continue;
+    if (s.first < 3 || s.independent_correct == null) continue;
     const key = s.topic + ':' + s.difficulty;
     const entry = bySkill.get(key) || {topic: s.topic, difficulty: s.difficulty, first: 0, correct: 0, struggling: []};
-    entry.first += s.first; entry.correct += s.first_correct;
-    if (s.first >= 4 && s.first_correct / s.first < 0.7) entry.struggling.push(s.learner);
+    entry.first += s.first; entry.correct += s.independent_correct;
+    if (s.first >= 4 && s.independent_correct / s.first < 0.7) entry.struggling.push(s.learner);
     bySkill.set(key, entry);
   }
   const list = [...bySkill.values()].filter(e => e.struggling.length)
@@ -42,14 +42,14 @@ function classRecommendations(overview) {
 }
 // Strong skills at a level that is ready for the next difficulty.
 function readyToLevelUp(skills) {
-  return skills.filter(s => s.difficulty < 2 && (s.first ?? s.questions) >= 10 && pct(s.first_correct, s.first ?? s.questions) >= 85)
+  return skills.filter(s => s.difficulty < 2 && (s.first ?? s.questions) >= 10 && pct(s.independent_correct, s.first ?? s.questions) >= 85)
     .sort((a, b) => (b.first ?? b.questions) - (a.first ?? a.questions))[0];
 }
 // One learner's weakest skill from their report.
 function learnerRecommendation(report) {
-  const weak = (report.skills || []).filter(s => s.questions >= 4 && s.first_correct / s.questions < 0.75)
-    .sort((a, b) => a.first_correct / a.questions - b.first_correct / b.questions || b.questions - a.questions)[0];
-  if (weak) return {kind: 'weak', topic: weak.topic, difficulty: weak.difficulty, accuracy: pct(weak.first_correct, weak.questions), questions: weak.questions};
+  const weak = (report.skills || []).filter(s => s.questions >= 4 && s.independent_correct != null && s.independent_correct / s.questions < 0.75)
+    .sort((a, b) => a.independent_correct / a.questions - b.independent_correct / b.questions || b.questions - a.questions)[0];
+  if (weak) return {kind: 'weak', topic: weak.topic, difficulty: weak.difficulty, accuracy: pct(weak.independent_correct, weak.questions), questions: weak.questions};
   if (report.repeated?.length) {
     const topic = Number(String(report.repeated[0].fact).split(':')[0]);
     if (Number.isInteger(topic) && topic >= 0 && topic < 14) return {kind: 'repeat', topic, difficulty: 0};
@@ -57,6 +57,18 @@ function learnerRecommendation(report) {
   const ready = readyToLevelUp(report.skills || []);
   if (ready) return {kind: 'ready', topic: ready.topic, difficulty: ready.difficulty + 1, from: ready.difficulty};
   return null;
+}
+
+// Stable samples use the same fact notation as the game and reports.
+function puzzleExample(id, level) {
+  const keys = [
+    ['3+4','8+7','36+27'], ['8-3','17-9','62-28'], ['7+3=?10','3+7=?10','6+4=?10'],
+    ['3*2','7*6','12*9'], ['12/4','42/6','96/8'], ['2*3','48/8','54-18'],
+    ['17+3=?20','8+12=?20','13+7=?20'], ['4-4=?0','9-9=?0','18-18=?0'],
+    ['4+4','9+9','17+17'], ['3+4','8+9','16+17'], ['4+2','16+2','32+2'],
+    ['10+5','40+5','75+5'], ['20+10','80+10','150+10'], ['4+3=?7','7+9=?16','36+27=?63']
+  ];
+  return parseFact(id + ':' + keys[id][level]).text;
 }
 
 // ---------- Question sets ----------

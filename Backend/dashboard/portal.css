@@ -335,7 +335,47 @@ button.wait-chip{all:unset;display:inline-flex;align-items:center;gap:5px;font-s
 button.wait-chip:hover span{text-decoration:underline}button.wait-chip:focus-visible{outline:2px solid var(--primary);outline-offset:2px}button.wait-chip .i{width:14px;height:14px}
 .wait-qs{margin-top:4px}
 .btn.wait-bin{color:var(--muted)}.btn.wait-bin:hover:not(:disabled){color:var(--bad);background:var(--bad-soft)}
-.btn.wait-bin[aria-pressed=true]{color:#fff;background:var(--bad)}.btn.wait-bin[aria-pressed=true]:hover:not(:disabled){color:#fff;background:var(--bad)}
+.btn.wait-bin[aria-pressed=true],.btn.wait-bin[aria-pressed=true]:hover:not(:disabled){color:var(--bad);background:var(--surface);border:1px solid currentColor}
 .wait-item.removing{background:var(--bad-soft);border-color:color-mix(in srgb,var(--bad) 35%,var(--line))}
 .wait-item.removing .wait-main{opacity:.55}.wait-item.removing strong{text-decoration:line-through}
 .wait-divider{font-size:.78rem;font-weight:700;color:var(--muted);margin-top:6px}
+
+/* Keep the work and recipients visible while editing a long set or reviewing history. */
+.send-preview,.removal-notice{flex-basis:100%;font-weight:700;overflow-wrap:anywhere}
+.send-example,.send-preview{color:var(--ink)}
+.send-example{margin-top:-6px;font-weight:700}
+.send-history{border-top:1px solid var(--line);padding-top:10px}
+.send-history summary{cursor:pointer;font-weight:700;padding:6px 0}
+.send-history[open]>div{margin-top:10px}
+.required-history:empty,.send-preview:empty,.removal-notice:empty,.set-notice:empty,
+.send-dialog .modal-body>div:empty,.required-history:has(>div:empty){display:none}
+.removal-notice,.set-notice{color:var(--bad)}
+.auth-password{position:relative}
+.auth-password button{position:absolute;right:0;top:-6px}
+@media(max-width:600px){
+  .auth-art h1,.auth-art p{display:none}
+  .auth-art{padding:14px 18px;gap:0}
+  .auth-card{padding:20px}
+  dialog.modal.send-dialog .modal-body{gap:10px;scrollbar-gutter:auto}
+  .send-head .seg button{padding-inline:6px}
+  dialog.modal.send-dialog .modal-foot{padding-block:10px;gap:6px}
+}
+
+@media(max-width:900px){
+  .app:not(.drawer) .sidebar{visibility:hidden}
+  .send-skills,.send-due{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .send-due .date-btn{height:auto;min-height:42px}
+  .send-due .date-btn .dd-label{white-space:normal;text-align:left}
+  .send-due .date-btn>.i{display:none}
+}
+@media(max-width:480px){
+  .waiting-dialog .modal-foot{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .waiting-dialog .modal-foot .btn{padding-inline:6px;white-space:normal}
+  .waiting-dialog .modal-foot .removal-notice,.waiting-dialog .modal-foot .btn:first-of-type{grid-column:1/-1}
+  .waiting-dialog .modal-foot .btn:nth-of-type(2):last-child{grid-column:1/-1}
+  .send-skills .dd-label{white-space:normal;text-align:left}
+  .send-skills .dd-btn{height:auto;min-height:42px}
+}
+@media(max-width:359px){
+  .send-skills,.send-due{grid-template-columns:1fr}
+}

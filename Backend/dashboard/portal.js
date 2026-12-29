@@ -121,7 +121,8 @@ function relTime(value) {
   if (days < 30) return format.format(-days, 'day');
   return dateText(value);
 }
-const dateText = value => new Date(value).toLocaleDateString(locale(), {day: 'numeric', month: 'short', year: 'numeric'});
+// Calendar deadlines are local dates. Only timestamps should be converted between time zones.
+const dateText = value => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? dayDate(value) : new Date(value)).toLocaleDateString(locale(), {day: 'numeric', month: 'short', year: 'numeric'});
 const dateTimeText = value => new Date(value).toLocaleString(locale(), {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
 const isoDay = date => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const addDays = (days, from = new Date()) => isoDay(new Date(from.getTime() + days * 86400000));
@@ -396,8 +397,10 @@ async function busy(button, action) {
 }
 
 // ---------- Dialogs ----------
+let dialogSerial = 0;
 function modal({title, subtitle, body, actions = [], wide = false, dismissable = true, onClose}) {
-  const dialog = h('dialog', {class: 'modal', 'aria-labelledby': 'modal-title'});
+  const titleId = 'modal-title-' + ++dialogSerial;
+  const dialog = h('dialog', {class: 'modal', 'aria-labelledby': titleId});
   if (wide) dialog.style.width = 'min(780px, calc(100vw - 24px))';
   const close = () => { dialog.close(); };
   dialog.addEventListener('close', () => { if (dialog.contains($('toasts'))) placeToasts(document.body); dialog.remove(); onClose?.(); });
@@ -409,7 +412,7 @@ function modal({title, subtitle, body, actions = [], wide = false, dismissable =
     foot.append(button);
   }
   dialog.append(h('div', {class: 'modal-inner'},
-    h('div', {class: 'modal-head'}, h('div', null, h('h2', {id: 'modal-title', text: title}), subtitle ? h('p', {text: subtitle}) : null),
+    h('div', {class: 'modal-head'}, h('div', null, h('h2', {id: titleId, text: title}), subtitle ? h('p', {text: subtitle}) : null),
       dismissable ? h('button', {type: 'button', class: 'btn ghost icon', 'aria-label': t('close'), on: {click: close}}, icon('x')) : null),
     h('div', {class: 'modal-body'}, body), actions.length ? foot : null));
   document.body.append(dialog);

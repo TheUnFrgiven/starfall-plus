@@ -26,11 +26,29 @@ function render() {
 // ---------- Shell ----------
 function shell(content) {
   const app = h('div', {class: 'app'});
-  const toggleDrawer = open => app.classList.toggle('drawer', open);
-  app.append(sidebar(() => toggleDrawer(false)), h('div', {class: 'scrim', on: {click: () => toggleDrawer(false)}}),
+  const menu = h('button', {type: 'button', 'aria-label': t('openMenu'), 'aria-expanded': 'false',
+    'aria-controls': 'portal-nav', on: {click: () => toggleDrawer(true)}}, icon('menu'));
+  const side = sidebar(() => toggleDrawer(false));
+  side.id = 'portal-nav';
+  function toggleDrawer(open) {
+    app.classList.toggle('drawer', open);
+    menu.setAttribute('aria-expanded', String(open));
+    if (open) side.querySelector('a,button')?.focus({preventScroll: true});
+    else if (menu.offsetWidth) menu.focus({preventScroll: true});
+  }
+  app.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && app.classList.contains('drawer')) toggleDrawer(false);
+  });
+  app.addEventListener('focusin', event => {
+    if (app.classList.contains('drawer') && !side.contains(event.target)) {
+      app.classList.remove('drawer');
+      menu.setAttribute('aria-expanded', 'false');
+    }
+  });
+  app.append(side, h('div', {class: 'scrim', on: {click: () => toggleDrawer(false)}}),
     h('div', {class: 'main-wrap'},
       h('header', {class: 'mobilebar stars'},
-        h('button', {type: 'button', 'aria-label': t('openMenu'), on: {click: () => toggleDrawer(true)}}, icon('menu')),
+        menu,
         brand(),
         h('button', {type: 'button', 'aria-label': t('refresh'), on: {click: e => busy(e.currentTarget, () => refreshAll(t('refreshed')))}}, icon('refresh'))),
       h('main', {class: 'main', id: 'main'}, content)));
@@ -103,6 +121,11 @@ function renderAuth(mode = authMode) {
   const email = h('input', {name: 'email', type: 'email', autocomplete: 'email', required: signup});
   const password = h('input', {name: 'password', type: 'password', required: !recover, maxlength: 128, minlength: signup || reset ? 12 : 1,
     autocomplete: signup || reset ? 'new-password' : 'current-password'});
+  const reveal = h('button', {type: 'button', class: 'btn secondary sm', text: t('showPassword')});
+  reveal.addEventListener('click', () => {
+    password.type = password.type === 'password' ? 'text' : 'password';
+    reveal.textContent = t(password.type === 'text' ? 'hidePassword' : 'showPassword');
+  });
   const attest = h('input', {type: 'checkbox', required: signup});
   const roles = h('div', {class: 'choice-cards'});
   const drawRoles = () => roles.replaceChildren(...[['teacher', 'users', t('roleTeacher'), t('roleTeacherHint')], ['parent', 'user', t('roleParent'), t('roleParentHint')], ['both', 'layers', t('roleBoth'), t('roleBothHint')]]
@@ -116,7 +139,8 @@ function renderAuth(mode = authMode) {
   const form = h('form', {class: 'form', novalidate: false},
     reset ? null : field(signup ? t('username') : t('usernameOrEmail'), login, signup ? t('usernameRule') : null),
     signup ? field(t('adultEmail'), email) : null,
-    recover ? null : field(reset ? t('newPassword') : t('password'), password, signup || reset ? t('passwordRule') : null),
+    recover ? null : h('div', {class: 'auth-password'},
+      field(reset ? t('newPassword') : t('password'), password, signup || reset ? t('passwordRule') : null), reveal),
     signup ? h('div', {class: 'field'}, h('span', {text: t('iAmA')}), roles) : null,
     signup ? h('label', {class: 'check'}, attest, h('span', {text: t('attest')})) : null,
     submit);
@@ -332,7 +356,16 @@ function codeBox(code) {
 function classRecoView(c, o, names) {
   const recos = classRecommendations(o);
   if (!recos.length) {
-    const ready = readyToLevelUp(o.skills.reduce((acc, s) => { const k = s.topic + ':' + s.difficulty; const e = acc.find(x => x.key === k) || acc[acc.push({key: k, topic: s.topic, difficulty: s.difficulty, first: 0, first_correct: 0}) - 1]; e.first += s.first; e.first_correct += s.first_correct; return acc; }, []));
+    const combined = new Map();
+    for (const skill of o.skills) {
+      if (skill.independent_correct == null) continue;
+      const {topic, difficulty} = skill, key = topic + ':' + difficulty;
+      const total = combined.get(key) || {topic, difficulty, first: 0, independent_correct: 0};
+      total.first += skill.first;
+      total.independent_correct += skill.independent_correct;
+      combined.set(key, total);
+    }
+    const ready = readyToLevelUp([...combined.values()]);
     if (ready) return h('div', {class: 'reco'}, h('h4', null, icon('sparkle'), t('classReady')), h('p', {text: t('classReadyText', {skill: topicName(ready.topic), from: levelName(ready.difficulty), to: levelName(ready.difficulty + 1)})}),
       h('div', {class: 'row'}, h('button', {type: 'button', class: 'btn primary sm', on: {click: () => openActivityModal({room: c.id, topic: ready.topic, difficulty: ready.difficulty + 1})}}, icon('book'), t('makeQuestionSet'))));
     return h('div', {class: 'empty small', text: o.skills.length ? t('noRecoGood') : t('noRecoYet')});
@@ -468,7 +501,7 @@ function sentWork(c, o, {learner = null} = {}) {
   const listBox = h('div', {class: 'list sent-list'}), more = h('div', {class: 'row', style: 'justify-content:center'});
   const again = x => openSendModal(x.kind === 'set'
     ? {room: c.id, members: learner ? [learner] : x.a.learners, learner, mode: 'set', questions: x.a.questions, title: x.a.title}
-    : {room: c.id, members: learner ? [learner] : x.a.learners, learner, mode: 'topic', topic: x.a.topic, difficulty: x.a.difficulty});
+    : {room: c.id, members: learner ? [learner] : x.a.learners, learner, mode: 'topic', amount: x.a.target, topic: x.a.topic, difficulty: x.a.difficulty});
   const statusBadge = x => x.status === 'done' ? badge(t('done'), 'good', 'check') : x.status === 'archived' ? badge(t('archived'))
     : x.status === 'ended' ? badge(t('dueDone')) : badge(t('statusLive'), 'info');
   const row = x => {
@@ -1019,7 +1052,7 @@ function openGroupModal({room, group, members, name}) {
 const SEND_MODES = {topic: ['free', 'topic'], set: ['free', 'set'], mistakes: ['history', 'set'], solved: ['history', 'topic']};
 // learner locks the dialog to one learner, as on a student's page; canTopic says whether topic work
 // may be set for them; questions and title start a question set, as when one is sent again.
-function openSendModal({room = null, members = null, topic = 0, difficulty = 0, mode = 'topic', learner = null, canTopic = true, questions = null, title = ''} = {}) {
+function openSendModal({amount = 10, room = null, members = null, topic = 0, difficulty = 0, mode = 'topic', learner = null, canTopic = true, questions = null, title = ''} = {}) {
   let [source, kind] = SEND_MODES[mode] || SEND_MODES.topic;
   // Mistakes are added to history sets unless unticked; a free set adds them only when ticked, so a set
   // typed or sent again stays as it is.
@@ -1028,8 +1061,13 @@ function openSendModal({room = null, members = null, topic = 0, difficulty = 0, 
   const owned = ownedClasses();
   const who = whoPicker({room, members, learner, onChange: () => update()});
   const topicSel = topicSelect(topic), levelSel = levelSelect(difficulty);
-  const skills = skillPair(topicSel, levelSel, () => { if (source === 'history' && kind === 'set') historySet.ensure(); warn(); });
-  const topicWork = topicDetails(() => warn());
+  const skills = skillPair(topicSel, levelSel, () => { if (source === 'history' && kind === 'set' && pairs?.size) historySet.ensure(); warn(); });
+  const topicWork = topicDetails(amount, () => warn());
+  const preview = h('div', {class: 'send-preview small', 'aria-live': 'polite'});
+  const example = h('p', {class: 'small send-example'});
+  const history = h('details', {class: 'send-history'}, h('summary', {text: t('reviewHistory')}));
+  history.addEventListener('toggle', () => { if (history.open && source === 'free') update(); });
+  let submitting = false;
   // A topic assignment starts with a due date a week ahead and a question set with none, until the adult
   // picks one; then the choice stays for both forms.
   const today = isoDay(new Date()), weekAhead = isoDay(dayDate(today, 7));
@@ -1037,9 +1075,9 @@ function openSendModal({room = null, members = null, topic = 0, difficulty = 0, 
   let dueTouched = false;
   due.el.addEventListener('change', () => { dueTouched = true; warn(); });
   const amountSlot = h('div');
-  const dueSlot = h('div', {class: 'grid2'}, field(t('dueDateOptional'), due.el), amountSlot);
-  const freeSet = setDetails({skills, start: questions?.length ? 'given' : members?.length || topic || difficulty ? 'fill' : 'blank', questions, title});
-  const historySet = setDetails({skills, start: 'none', readOnly: true});
+  const dueSlot = h('div', {class: 'grid2 send-due'}, field(t('dueDateOptional'), due.el), amountSlot);
+  const freeSet = setDetails({skills, onChange: warn, start: questions?.length ? 'given' : members?.length || topic || difficulty ? 'fill' : 'blank', questions, title});
+  const historySet = setDetails({skills, onChange: warn, start: 'none', readOnly: true});
   // Why a form cannot be used here, or null when it can.
   const setBlocked = () => !who.room || !owned.some(c => c.id === who.room) ? t(owned.length ? 'setNeedsOwnGroup' : 'setNeedsGroup') : null;
   const kindBlocked = k => k === 'topic' ? (canTopic ? null : t('topicNotAllowed')) : setBlocked();
@@ -1058,11 +1096,11 @@ function openSendModal({room = null, members = null, topic = 0, difficulty = 0, 
   const lead = h('p', {class: 'small send-lead'});
   const helperSlot = h('div'), mistakesSlot = h('div'), warnSlot = h('div', {class: 'stack', style: 'gap:8px'});
   const detailsSlot = h('div', {class: 'stack', style: 'gap:14px'});
-  const skillSlot = h('div', {class: 'grid2'}, field(t('topic'), topicSel), field(t('difficulty'), levelSel));
+  const skillSlot = h('div', {class: 'grid2 send-skills'}, field(t('topic'), topicSel), field(t('difficulty'), levelSel));
   const mistakesBox = h('input', {type: 'checkbox'});
   mistakesBox.addEventListener('change', () => {
     useMistakes[source] = mistakesBox.checked;
-    if (source === 'history') { historySet.setFacts(useMistakes.history ? facts : []); historySet.ensure(); } else update();
+    update();
   });
   const mistakesToggle = h('label', {class: 'check'}, mistakesBox, h('span', {text: t('addMistakes')}));
   // Puts nodes in a slot only when they differ, so a control being clicked keeps its focus.
@@ -1076,16 +1114,30 @@ function openSendModal({room = null, members = null, topic = 0, difficulty = 0, 
     if (send) send.replaceChildren(...(kind === 'topic' ? [t('assign')] : [icon('send'), t('publish')]));
     put(mistakesSlot, kind === 'set' && !reason ? [mistakesToggle] : []);
     mistakesBox.checked = useMistakes[source];
+    const needsHistory = source === 'history' || (kind === 'set' && useMistakes.free);
+    history.hidden = Boolean(reason) || needsHistory;
+    const host = history.hidden ? requiredHistory : history;
+    if (helperSlot.parentNode !== host) host.append(helperSlot);
     if (reason) {
-      helperSlot.dataset.mode = ''; helperSlot.replaceChildren(h('div', {class: 'note'}, icon('info'), h('span', {text: reason})));
+      queuesFor = queues = null;
+      preview.textContent = example.textContent = '';
+      helperSlot.replaceChildren(h('div', {class: 'note'}, icon('info'), h('span', {text: reason})));
       warnSlot.replaceChildren(); if (send) send.disabled = true; return;
     }
     put(detailsSlot, [details().el].flat());
-    warn();
     const ids = who.members();
-    // Where they struggle shows for every source; from their history it also limits the topics.
-    if (source === 'free') { skills.all(); pairs = null; if (send) send.disabled = false; } else if (send) send.disabled = true;
-    if (helperSlot.dataset.mode !== 'summary') { helperSlot.dataset.mode = 'summary'; helperSlot.replaceChildren(h('p', {class: 'small muted', text: t('loading')})); }
+    if (source === 'free') {
+      skills.all();
+      if (!needsHistory) { freeSet.setFacts([]); freeSet.refresh(); }
+    }
+    pairs = null;
+    send.disabled = !ids.length || needsHistory;
+    warn();
+    if (!ids.length || (!needsHistory && !history.open)) {
+      helperSlot.replaceChildren();
+      return;
+    }
+    helperSlot.replaceChildren(h('p', {class: 'small muted', text: t('loading')}));
     try {
       const [data, list] = await Promise.all([yearSkills(who.room, learner), yearMistakes(ids)]);
       if (my !== token) return;
@@ -1093,31 +1145,59 @@ function openSendModal({room = null, members = null, topic = 0, difficulty = 0, 
       const found = summary.update(ids, list, source === 'free');
       put(helperSlot, [summary.el]);
       facts = list.map(f => f.fact);
-      if (source === 'free') { freeSet.setFacts(kind === 'set' && useMistakes.free ? facts : []); freeSet.refresh(); return; }
+      if (source === 'free') {
+        if (needsHistory) { freeSet.setFacts(facts); freeSet.refresh(); }
+        send.disabled = false;
+        warn();
+        return;
+      }
       pairs = found;
       skills.limit(pairs);
       historySet.setFacts(useMistakes.history ? facts : []);
       if (kind === 'set') { if (pairs.size) historySet.ensure(); else historySet.clear(); }
-      if (send) send.disabled = !pairs.size;
+      send.disabled = !pairs.size;
+      warn();
     } catch (error) {
-      if (my === token) helperSlot.replaceChildren(h('p', {class: 'small', text: error.message}));
+      if (my === token) helperSlot.replaceChildren(h('p', {class: 'small', text: error.message}),
+        h('button', {type: 'button', class: 'btn secondary sm', text: t('retryHistory'), on: {click: update}}));
     }
   }
   // Warnings before sending: the same topic and level already waiting, a queue so long at their recent
   // pace that they may not reach the new work by its due date, and work already waiting from this adult
   // or from another one.
   let queuesFor = null, queues = null;
+  async function checkQueues(ids) {
+    try {
+      const views = await rpc('learner_queues', {members: ids});
+      const seen = new Set(views.map(v => v.learner));
+      if (views.length === ids.length && ids.every(id => seen.has(id)) && views.every(v => Array.isArray(v.items))) return views;
+    } catch { /* Missing queue data must never be treated as an empty queue. */ }
+    throw Error(t('queueUnavailable'));
+  }
   async function warn() {
     const ids = !kindBlocked(kind) ? who.members() : [];
-    if (!ids.length) { warnSlot.replaceChildren(); return; }
-    const key = [...ids].sort().join(',');
-    if (queuesFor !== key) { queuesFor = key; queues = rpc('learner_queues', {members: ids}); }
-    const pending = queues;
-    let views;
-    try { views = await pending; } catch { return; }
-    if (pending !== queues) return;
     const skill = Number(topicSel.value), level = Number(levelSel.value);
     const amount = kind === 'topic' ? topicWork.amount() : details().size();
+    const available = source !== 'history' || pairs?.size;
+    const label = kind === 'topic' ? topicName(skill) + ' · ' + levelName(level) : t('questionSetShort');
+    example.hidden = kind !== 'topic' || !available || !!kindBlocked(kind);
+    example.textContent = example.hidden ? '' : t('sampleQuestion', {q: puzzleExample(skill, level)});
+    preview.textContent = !ids.length ? t('chooseStudents') : !available ? '' :
+      kind === 'topic' && !topicWork.valid() ? t('checkAmount') :
+      label + ' · ' + t('sendCounts', {n: ids.length, q: amount}) + ' · ' + (due.value ? dateText(due.value) : t('noDueDate'));
+    if (!ids.length || !available) { queuesFor = queues = null; warnSlot.replaceChildren(); return; }
+    const key = [...ids].sort().join(',');
+    if (queuesFor !== key) { queuesFor = key; queues = checkQueues(ids); warnSlot.replaceChildren(); }
+    const pending = queues;
+    let views;
+    try { views = await pending; } catch (error) {
+      if (pending === queues) {
+        queuesFor = null;
+        warnSlot.replaceChildren(h('p', {class: 'note gold', text: error.message}));
+      }
+      return;
+    }
+    if (pending !== queues) return;
     const days = due.value ? Math.round((dayDate(due.value) - dayDate(today)) / 86400000) + 1 : 0;
     const same = [], late = [];
     for (const v of views || []) {
@@ -1127,43 +1207,60 @@ function openSendModal({room = null, members = null, topic = 0, difficulty = 0, 
     }
     const note = text => h('div', {class: 'note gold'}, icon('alert'), h('span', {text}));
     const list = waitingWork(views);
+    const waiting = h('details', {class: 'send-history'}, h('summary', {text: t('waitingTitle')}),
+      waitingNote(list.filter(e => e.item.mine), true), waitingNote(list.filter(e => !e.item.mine), false));
     warnSlot.replaceChildren(...[
       same.length ? note(t('warnSameTopic', {names: nameList(same)})) : null,
       late.length ? note(t('warnLate', {names: nameList(late)})) : null,
-      waitingNote(list.filter(e => e.item.mine), true),
-      waitingNote(list.filter(e => !e.item.mine), false)].filter(Boolean));
+      list.length ? waiting : null].filter(Boolean));
   }
   async function submit() {
     const skill = Number(topicSel.value), level = Number(levelSel.value);
-    if (pairs && !pairs.has(skill + ':' + level)) throw Error(t('solvedOnly'));
-    const view = who.room ? '#/class/' + who.room + '/work' : learner ? '#/student/' + learner : null;
+    if (source === 'history' && !pairs?.has(skill + ':' + level)) throw Error(t('solvedOnly'));
+    const room = who.room || null, ids = who.members(), members = who.value();
+    if (!ids.length) throw Error(t('chooseStudents'));
+    const view = room ? '#/class/' + room + '/work' : learner ? '#/student/' + learner : null;
     const action = view && location.hash !== view ? {label: t('seeSentWork'), run: () => { location.hash = view; }} : null;
-    const members = who.value();
-    // A question set is checked before asking anything, so the question below is never wasted.
-    let name = null, list = null;
-    if (kind === 'set') {
-      const work = details();
-      if (source === 'history' && !work.matches()) throw Error(t('solvedOnly'));
-      name = work.title(); list = work.questions();
-    }
-    // With work already waiting for them, the adult chooses where the new work goes and may take
-    // some of their waiting work away from these learners first.
-    const ids = who.members();
-    let views = [];
-    try { views = await rpc('learner_queues', {members: ids}); } catch { views = []; }
-    const choice = await confirmWaiting(waitingWork(views));
-    if (!choice) return false;
-    for (const e of choice.remove) await rpc('withdraw_work', {kind: e.item.kind, work: e.item.id, members: ids});
-    if (kind === 'topic') {
-      await rpc('assign_practice', {room: who.room || null, skill, level, amount: topicWork.amount(), due: due.value || null, members, first: choice.first});
-      return refreshAll(t('assignmentSaved'), action);
-    }
-    await rpc('publish_activity', {room: who.room, title: name, questions: list, members, due: due.value || null, first: choice.first});
-    await refreshAll(t('activityPublished'), action);
+    if (kind === 'topic' && !topicWork.valid()) { topicWork.focus(); throw Error(t('checkAmount')); }
+    if (kind === 'set' && source === 'history' && !details().matches()) throw Error(t('solvedOnly'));
+    const work = kind === 'topic' ? {skill, level, amount: topicWork.amount()} :
+      {title: details().title(), questions: details().questions()};
+    const payload = {room, members, due: due.value || null, ...work};
+    const inner = dialog.querySelector('.modal-inner');
+    submitting = inner.inert = true;
+    try {
+      queuesFor = queues = null;
+      const views = await checkQueues(ids);
+      if (!dialog.open) return false;
+      const choice = await confirmWaiting(waitingWork(views), preview.textContent);
+      if (!choice) { warn(); return false; }
+      payload.first = choice.first;
+      try {
+        if (choice.remove.length) {
+          const removals = choice.remove.map(({item}) => ({kind: item.kind, id: item.id}));
+          await rpc('replace_waiting_work', {skill: null, level: null, amount: null, title: null, questions: null,
+            ...payload, kind, recipients: ids, removals});
+        } else {
+          await rpc(kind === 'topic' ? 'assign_practice' : 'publish_activity', payload);
+        }
+      } catch (error) {
+        if (error.message === 'Waiting work changed. Review it and try again.' ||
+            error.message === 'The class list changed. Refresh and try again.') throw Error(t('workChanged'));
+        if (error.message === t('errOffline') || error.message === t('errUnexpected') || error.status >= 500) {
+          throw Error(t('sendUnconfirmed'));
+        }
+        throw error;
+      }
+      try { await refreshAll(t(kind === 'topic' ? 'assignmentSaved' : 'activityPublished'), action); }
+      catch { toast(t('sentRefreshFailed'), true); }
+    } finally { submitting = inner.inert = false; }
   }
-  const {dialog} = modal({title: t('sendAssignments'), body: [head, lead, ...[who.el].flat(), helperSlot, skillSlot, dueSlot, mistakesSlot, detailsSlot, warnSlot],
+  const requiredHistory = h('div', {class: 'required-history'});
+  const {dialog} = modal({title: t('sendAssignments'), body: [head, lead, ...[who.el].flat(), skillSlot, example, dueSlot, mistakesSlot, requiredHistory, detailsSlot, warnSlot, history],
     actions: [{label: t('cancel')}, {label: t('assign'), kind: 'primary', run: submit}]});
-  dialog.classList.add('tabbed');
+  dialog.addEventListener('cancel', event => { if (submitting) event.preventDefault(); });
+  dialog.querySelector('.modal-foot').prepend(preview);
+  dialog.classList.add('tabbed', 'send-dialog');
   send = dialog.querySelector('.modal-foot .btn.primary');
   update();
 }
@@ -1189,8 +1286,11 @@ function waitingWork(views) {
 }
 // One piece of waiting work: its form, topic or title, what is left, its due date, who it waits for and
 // a question set's questions; another adult's work also names that adult.
+function remainingLabel(left, students) {
+  return t(students > 1 ? 'waitingAcrossStudents' : 'waitingLeft', {n: left, students});
+}
 function waitingRow({item, names, left}) {
-  const meta = [t('queueKind_' + item.kind), item.mine ? null : item.teacher, t('waitingLeft', {n: left}),
+  const meta = [t('queueKind_' + item.kind), item.mine ? null : item.teacher, remainingLabel(left, names.length),
     item.ends_on ? t('dueOn', {date: dateText(item.ends_on)}) : t('noDueDate'), nameList(names)].filter(Boolean).join(' · ');
   return h('div', {class: 'waiting-row'}, h('strong', {text: queueName(item)}), h('div', {class: 'small muted', text: meta}),
     item.kind === 'set' && item.questions?.length ? h('details', {class: 'fold'}, h('summary', {text: t('seeQuestions', {n: item.questions.length})}),
@@ -1202,10 +1302,11 @@ function waitingRow({item, names, left}) {
 // longer explanations sit in the buttons' tooltips. Add to the queue puts the new work at the end, Put
 // first in front of this adult's waiting work (other adults' work keeps its place).
 // Resolves to {first, remove}, or null when cancelled.
-function confirmWaiting(list) {
+function confirmWaiting(list, summary) {
   if (!list.length) return Promise.resolve({first: false, remove: []});
   const mine = list.filter(e => e.item.mine), others = list.filter(e => !e.item.mine);
   const removing = new Set();
+  const notice = h('p', {class: 'removal-notice small', 'aria-live': 'polite'});
   const chip = (name, text, title) => h('span', {class: 'wait-chip', title: title || ''}, icon(name), h('span', {text}));
   const row = e => {
     const {item, names, left} = e, set = item.kind === 'set';
@@ -1214,8 +1315,8 @@ function confirmWaiting(list) {
     const count = questions
       ? h('button', {type: 'button', class: 'wait-chip linkchip', 'aria-expanded': 'false', title: t('seeQuestions', {n: item.questions.length}),
           on: {click: ev => { questions.hidden = !questions.hidden; ev.currentTarget.setAttribute('aria-expanded', String(!questions.hidden)); }}},
-          icon('search'), h('span', {text: t('waitingLeft', {n: left})}))
-      : chip('target', t('waitingLeft', {n: left}));
+          icon('search'), h('span', {text: remainingLabel(left, names.length)}))
+      : chip('target', remainingLabel(left, names.length));
     const el = h('div', {class: 'wait-item'},
       h('span', {class: 'dot aqua', title: t('queueKind_' + item.kind)}, icon(set ? 'book' : 'layers')),
       h('div', {class: 'wait-main'}, h('strong', {text: queueName(item)}),
@@ -1229,22 +1330,33 @@ function confirmWaiting(list) {
         on: {click: ev => {
           const on = !removing.has(e);
           if (on) removing.add(e); else removing.delete(e);
-          el.classList.toggle('removing', on); ev.currentTarget.setAttribute('aria-pressed', String(on));
+          notice.textContent = removing.size ? t('removalNotice', {n: removing.size}) : '';
+          el.classList.toggle('removing', on);
+          const button = ev.currentTarget;
+          button.setAttribute('aria-pressed', String(on));
+          button.setAttribute('aria-label', t(on ? 'undoRemoval' : 'waitingRemove') + ': ' + queueName(item));
+          button.title = t(on ? 'undoRemoval' : 'waitingRemoveHint');
+          button.classList.toggle('icon', !on);
+          button.replaceChildren(on ? t('undoRemoval') : icon('trash'));
         }}}, icon('trash')) : h('span'));
     return el;
   };
   return new Promise(resolve => {
     let answered = false;
     const answer = first => { answered = true; resolve({first, remove: mine.filter(e => removing.has(e))}); };
-    const {dialog} = modal({title: t('waitingTitle'), onClose: () => { if (!answered) resolve(null); },
-      body: h('div', {class: 'wait-list'}, ...mine.map(row),
+    const {dialog} = modal({title: t('waitingTitle'), subtitle: summary, onClose: () => { if (!answered) resolve(null); },
+      body: h('div', {class: 'wait-list'},
+        h('p', {class: 'small', text: t(mine.length ? 'reviewQueue' : 'waitingOthersOnlyHint')}), ...mine.map(row),
         others.length ? h('div', {class: 'wait-divider', text: t('waitingOthersShort')}) : null, ...others.map(row)),
       actions: [{label: t('cancel')},
         {label: t('queueAddLast'), icon: 'down', run: () => answer(false)},
         ...(mine.length ? [{label: t('queuePutFirst'), icon: 'up', kind: 'primary', run: () => answer(true)}] : [])]});
+    dialog.classList.add('waiting-dialog');
     const [, last, first] = dialog.querySelectorAll('.modal-foot .btn');
+    dialog.querySelector('.modal-foot').prepend(notice);
     last.title = t(mine.length ? 'queueAddLastHint' : 'waitingOthersOnlyHint');
     if (first) first.title = t('queuePutFirstHint');
+    else last.classList.replace('secondary', 'primary');
   });
 }
 // "Ada, Can and 3 more" for a short line about several learners.
@@ -1301,21 +1413,26 @@ function skillPair(topicSel, levelSel, onChange) {
   };
 }
 // The number of questions of a topic assignment; the due date is shared by every form.
-function topicDetails(onChange) {
-  const amount = h('input', {type: 'number', min: 1, max: 100, value: '10', required: true});
+function topicDetails(initial, onChange) {
+  const amount = h('input', {type: 'number', min: 1, max: 100, value: String(initial), required: true});
   amount.addEventListener('input', onChange);
   return {amountField: field(t('numberOfQuestions'), amount), el: [h('div', {class: 'note'}, icon('info'), h('span', {text: t('assignmentGameNote')}))],
-    amount: () => Number(amount.value)};
+    valid: () => amount.checkValidity(), focus: () => amount.focus(), amount: () => Number(amount.value)};
 }
 // The questions of a question set, filled from the shared topic and level. start says what a new form
 // holds: questions from the topic ('fill'), the given questions ('given'), one empty row ('blank') or
 // nothing until filled ('none'). setFacts gives mistakes that fill up to half of the questions.
 // readOnly sets only come from the fill and follow the topic; their questions can still be removed.
-function setDetails({skills, start = 'blank', readOnly = false, questions = null, title: startTitle = ''}) {
+function setDetails({skills, onChange, start = 'blank', readOnly = false, questions = null, title: startTitle = ''}) {
   let mistakes = [], filledFrom = null, autoTitle = '', stale = false;
   const title = h('input', {maxlength: 60, required: true, placeholder: t('activityPlaceholder'), value: startTitle});
   const rows = h('div', {class: 'q-rows'});
-  const count = h('input', {type: 'number', min: 1, max: 20, value: '10', style: 'max-width:90px', 'aria-label': t('numberOfQuestions')});
+  let edited = start === 'given';
+  const notice = h('p', {class: 'small set-notice', 'aria-live': 'polite'});
+  rows.addEventListener('input', () => { edited = true; });
+  rows.addEventListener('change', () => { edited = true; });
+  new MutationObserver(() => { if (rows.isConnected) onChange(); }).observe(rows, {childList: true});
+  const count = h('input', {type: 'number', min: 1, max: 20, required: true, value: String(questions?.length || 10), style: 'max-width:90px', 'aria-label': t('numberOfQuestions')});
   const addButton = h('button', {type: 'button', class: 'btn secondary sm'}, icon('plus'), t('addQuestion'));
   const number = () => { [...rows.children].forEach((row, i) => { row.firstChild.textContent = i + 1; row.lastChild.disabled = rows.children.length <= 1; }); addButton.disabled = rows.children.length >= 20; };
   const addRow = (q = {left: '', op: '+', right: ''}) => {
@@ -1325,17 +1442,20 @@ function setDetails({skills, start = 'blank', readOnly = false, questions = null
     const op = select(Object.entries(OPS).map(([v, s]) => [v, s]), q.op, {'aria-label': t('operation'), disabled: readOnly});
     const clear = () => { right.removeAttribute('aria-invalid'); right.title = ''; };
     left.addEventListener('input', clear); right.addEventListener('input', clear); op.addEventListener('change', clear);
-    const row = h('div', {class: 'q-row'}, h('span'), left, op, right, h('button', {type: 'button', class: 'btn ghost sm icon', 'aria-label': t('removeQuestion'), on: {click: () => { row.remove(); number(); }}}, icon('x')));
+    const row = h('div', {class: 'q-row'}, h('span'), left, op, right, h('button', {type: 'button', class: 'btn ghost sm icon', 'aria-label': t('removeQuestion'), on: {click: () => { edited = true; notice.textContent = ''; row.remove(); number(); }}}, icon('x')));
     // The operation select is wrapped by the themed dropdown, so keep direct references instead of reading row.children.
     row.fields = {left, op, right};
     rows.append(row); number();
   };
-  addButton.addEventListener('click', () => { addRow(); rows.lastChild.children[1].focus(); });
+  addButton.addEventListener('click', () => { edited = true; notice.textContent = ''; addRow(); rows.lastChild.children[1].focus(); });
   // A title the form wrote itself follows a new fill; a title the adult typed stays.
   const fill = () => {
+    if (!count.reportValidity()) return;
+    edited = false;
     rows.replaceChildren(); filledFrom = skills.value; stale = false;
     const [topic, level] = filledFrom.split(':').map(Number);
-    for (const q of generateQuestions(topic, level, Math.min(20, Math.max(1, Number(count.value) || 10)), mistakes)) addRow(q);
+    for (const q of generateQuestions(topic, level, Number(count.value), mistakes)) addRow(q);
+    notice.textContent = rows.children.length < Number(count.value) ? t('fewerQuestions', {n: rows.children.length}) : '';
     if (!title.value.trim() || title.value === autoTitle) title.value = autoTitle = t('practiceTitle', {skill: topicName(topic)});
   };
   if (start === 'fill') fill(); else if (start === 'given') questions.forEach(q => addRow(q)); else if (start === 'blank') addRow();
@@ -1343,7 +1463,7 @@ function setDetails({skills, start = 'blank', readOnly = false, questions = null
     el: [field(t('activityName'), title),
       h('div', {class: 'row'}, h('span', {class: 'small', text: t('numberOfQuestions')}), count,
         h('button', {type: 'button', class: 'btn secondary sm', on: {click: fill}}, icon('refresh'), t('fillQuestions'))),
-      h('div', {class: 'field'}, h('span', {text: t('questionsUpTo20')}), rows), readOnly ? h('p', {class: 'small', text: t('solvedSetHint')}) : h('div', null, addButton),
+      notice, h('div', {class: 'field'}, h('span', {text: t('questionsUpTo20')}), rows), readOnly ? h('p', {class: 'small', text: t('solvedSetHint')}) : h('div', null, addButton),
       h('p', {class: 'small', text: t('activityFootnote')})],
     fill,
     // New mistakes make the next ensure() fill again.
@@ -1351,7 +1471,11 @@ function setDetails({skills, start = 'blank', readOnly = false, questions = null
     clear() { rows.replaceChildren(); filledFrom = null; },
     ensure() { if (stale || filledFrom !== skills.value) fill(); },
     // Fills again only when the mistakes changed, so typed questions stay otherwise.
-    refresh() { if (stale) fill(); },
+    refresh() {
+      if (!stale) return;
+      if (edited) notice.textContent = t('keepEdits');
+      else fill();
+    },
     matches: () => rows.children.length > 0 && filledFrom === skills.value,
     size: () => rows.children.length,
     title() { if (!title.value.trim()) { title.focus(); throw Error(t('nameRequired')); } return title.value.trim(); },
