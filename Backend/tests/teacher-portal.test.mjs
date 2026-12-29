@@ -48,3 +48,45 @@ test('a date-only deadline stays on its calendar day west of UTC', () => {
     else process.env.TZ = previous;
   }
 });
+
+test('new practice follows the lesson path without changing saved topic or difficulty IDs', () => {
+  const choices = portal.split('\n').filter(line => /^const (practiceOrder|practiceLevels) =/.test(line));
+  const order = runInNewContext([text, ...choices, '({topics: practiceOrder.map(i => TOPICS_EN[i]), levels: practiceLevels})'].join('\n'));
+  assert.deepEqual([...order.levels], [0, 1]);
+  assert.equal(order.topics.length, 14);
+  assert.equal(new Set(order.topics).size, 14);
+  assert.equal(order.topics.at(-1), 'Mixed maths');
+  const strong = {first: 12, questions: 12, independent_correct: 12, difficulty: 1, topic: 4};
+  assert.equal(api.readyToLevelUp([strong]), undefined);
+  const old = {...strong, difficulty: 2, independent_correct: 1};
+  assert.equal(api.learnerRecommendation({skills: [old]}), null);
+  assert.equal(api.classRecommendations({skills: [old]}).length, 0);
+});
+
+test('both progress scores count the same regular first tries, excluding retries and sets', async () => {
+  const views = await script('views.js');
+  const summary = runInNewContext(views.slice(views.indexOf('function practiceSummary('),
+    views.indexOf('function studentProgress(')) + '\npracticeSummary', {num: String});
+  const result = summary({answers: 70, correct: 42, independent: 8, skills: [
+    {questions: 8, first_correct: 6}, {questions: 4, first_correct: 3}
+  ]});
+  assert.equal(result.independent, '8 / 12');
+  assert.equal(result.correct, '9 / 12');
+  assert.equal(summary({skills: [], answers: 4, independent: 0}).correct, '—');
+});
+
+test('demo questions match the topics, expected answers and mistake labels', async () => {
+  const fixture = await readFile(new URL('../scripts/fixture-portal.mjs', import.meta.url), 'utf8');
+  const factories = fixture.slice(fixture.indexOf('const topics = [['), fixture.indexOf('let attemptNo'));
+  const {factFor, factAnswer, typed} = runInNewContext(factories + '\n;({factFor, factAnswer, typed})',
+    {random: Math.random, pick: list => list[0]});
+  for (const level of [0, 1]) for (let i = 0; i < 30; i++) {
+    const ten = factFor(2, '+', level);
+    const [, left, right] = ten.match(/^2:(\d+)\+(\d+)=\?10$/);
+    assert.equal(Number(left) + Number(right), 10);
+    assert.equal(factAnswer(ten), Number(right));
+    assert.notEqual(typed(ten, false), Number(right));
+    const doubles = factFor(8, '+', level);
+    assert.match(doubles, /^8:(\d+)\+\1$/);
+  }
+});

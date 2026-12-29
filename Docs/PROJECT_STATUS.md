@@ -1,6 +1,14 @@
 # Starfall+ project status
 
-Updated 29 December 2026. The review below covers the website branch. The group account migration section describes the previous deployment.
+Updated 30 December 2026. The review below covers the website branch. The group account migration section describes the previous deployment.
+
+## Simplified portal and branch comparison, 30 December 2026
+
+The [merge checklist](PORTAL_MERGE_CHECKLIST.md) compares `versiontest`, `main`, the academy checkpoint and the repaired website. This pass did not merge the game branches or deploy the website. An anonymous Chrome check still returned a blank public page with a script syntax error.
+
+The teacher home shows groups and a short follow-up list. A student report presents first-try and independent results using the same regular-practice denominator. The parent home provides game login setup and a suggested topic. The mistake table shows actual answers next to the correct answers. Practice uses the 14 supported topic IDs in academy order, with Easy and Medium available for new work. Older levels remain readable. Individual withdrawal is limited to the named student.
+
+The local and production-format dashboard builds and 26 backend and portal tests passed. Chrome checks with synthetic data covered teacher and parent pages, selecting one student, six-question delivery, resending, individual withdrawal while a classmate kept their assignment, dates, history-based sets, parent work following teacher work, and English and Turkish layouts down to 320 CSS pixels. The revised fixture generates topic-appropriate examples. No new Unity changes or physical device checks were made in this pass.
 
 ## Teacher portal review, 29 December 2026
 

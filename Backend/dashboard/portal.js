@@ -297,13 +297,6 @@ const dayDate = (day, offset = 0) => { const [y, m, d] = day.split('-').map(Numb
 const timeZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
 const rangeArgs = range => ({since: dayDate(range.from).toISOString(), until: dayDate(range.to, 1).toISOString(), zone: timeZone()});
 // Calendar days covered by the current period, oldest first.
-function periodDays() {
-  const today = isoDay(new Date());
-  const from = typeof period === 'number' ? isoDay(dayDate(today, 1 - period)) : period.from, to = typeof period === 'number' ? today : period.to;
-  const list = [];
-  for (let i = 0, day = from; day <= to && i < 400; i++, day = isoDay(dayDate(from, i))) list.push(day);
-  return list;
-}
 const shortDay = day => dayDate(day).toLocaleDateString(locale(), {day: 'numeric', month: 'short'});
 function rangeText(range) {
   if (range.from === range.to) return dayDate(range.from).toLocaleDateString(locale(), {day: 'numeric', month: 'short', year: 'numeric'});
@@ -321,10 +314,9 @@ const getOverview = room => cached(overviews, room + ':' + periodKey(), () => ty
   ? rpc('class_overview', {room, days: period}) : rpc('class_report', {room, ...rangeArgs(period)}));
 const getReport = learner => cached(reports, learner + ':' + periodKey(), () => typeof period === 'number'
   ? rpc('learning_report', {learner, days: period}) : rpc('learner_report', {learner, ...rangeArgs(period)}));
-// Wrong answers for the current period, or all recorded history.
-function getMistakes(learner, all = false) {
-  return cached(mistakeLogs, learner + ':' + (all ? 'all' : periodKey()), () => {
-    if (all) return rpc('mistake_log', {learner});
+// The report and its wrong answers always use the same dates.
+function getMistakes(learner) {
+  return cached(mistakeLogs, learner + ':' + periodKey(), () => {
     if (typeof period !== 'number') { const {since, until} = rangeArgs(period); return rpc('mistake_log', {learner, since, until}); }
     return rpc('mistake_log', {learner, since: new Date(Date.now() - period * 86400000).toISOString(), until: null});
   });
@@ -654,8 +646,12 @@ document.addEventListener('focusout', e => { if (e.target === tipFor) hideTip();
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && tipFor) hideTip(); }, true);
 addEventListener('scroll', () => { if (tipFor) hideTip(); }, true);
 addEventListener('hashchange', hideTip);
-const topicSelect = value => select(TOPICS_EN.map((_, i) => [i, topicName(i)]), value ?? 0);
-const levelSelect = value => select([0, 1, 2].map(i => [i, levelName(i)]), value ?? 0);
+// The original topic IDs stay stable in reports. This is the order of the
+// academy's first five stages, limited to topics supported by this game build.
+const practiceOrder = [0, 1, 7, 2, 8, 9, 6, 13, 10, 11, 12, 3, 4, 5];
+const practiceLevels = [0, 1];
+const topicSelect = value => select(practiceOrder.map(i => [i, topicName(i)]), value ?? 0);
+const levelSelect = value => select(practiceLevels.map(i => [i, levelName(i)]), value === 0 ? 0 : 1);
 function segmented(options, value, onChange, label) {
   const group = h('div', {class: 'seg', role: 'group', 'aria-label': label || null});
   for (const [v, text] of options) {
@@ -667,16 +663,6 @@ function segmented(options, value, onChange, label) {
   }
   return group;
 }
-function periodControl() {
-  const custom = typeof period !== 'number';
-  const group = segmented([[7, t('days7')], [30, t('days30')], [90, t('days90')]], custom ? null : period, value => setPeriod(value), t('period'));
-  group.classList.add('period');
-  group.append(h('button', {type: 'button', class: 'pick-dates', 'aria-pressed': String(custom), 'aria-haspopup': 'dialog', title: t('chooseDates'),
-    on: {click: () => openRangePicker()}}, icon('calendar'), h('span', {text: custom ? rangeText(period) : t('chooseDates')})));
-  return group;
-}
-// One month of day buttons, shared by the report range picker and the due date picker. Days outside
-// earliest..latest are disabled; dayClass adds classes and pressed marks chosen days.
 const shiftMonth = (ym, n) => { const d = dayDate(ym + '-01'); d.setMonth(d.getMonth() + n); return isoDay(d).slice(0, 7); };
 function monthCalendar({month, earliest, latest, dayClass = () => [], pressed = () => false, onDay, onMonth}) {
   const today = isoDay(new Date());
@@ -734,10 +720,6 @@ function openRangePicker() {
     }}]});
 }
 // tint follows the colour rule in portal.css (sky activity/time, mint progress, peach attention/mistakes).
-function kpi(label, value, {sub, iconName, toneName, tint} = {}) {
-  return h('div', {class: 'kpi' + (toneName && toneName !== 'none' ? ' ' + toneName : '') + (tint ? ' tint-' + tint : '')},
-    h('span', {class: 'label'}, iconName ? icon(iconName) : null, label), h('span', {class: 'value', text: value}), sub ? h('span', {class: 'sub', text: sub}) : null);
-}
 function meter(value, label) {
   return h('div', {class: 'meter', title: label || null}, h('div', {class: 'bar ' + tone(value)}, h('i', {style: `width:${value ?? 0}%`})), h('b', {text: fmtPct(value)}));
 }

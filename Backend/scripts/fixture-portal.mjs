@@ -88,16 +88,28 @@ await db.query('insert into auth.users values($1,$2,now(),$3,$4)', [uuid(900), '
 const topics = [[0, '+'], [1, '-'], [3, '*'], [4, '/'], [2, '+'], [8, '+']];
 const factFor = (topic, op, level) => {
   const limit = [10, 20, 100][level];
+  if (topic === 2) {
+    const a = Math.floor(random() * 11);
+    return `2:${a}+${10 - a}=?10`;
+  }
+  if (topic === 8) {
+    const a = 1 + Math.floor(random() * [5, 10, 20][level]);
+    return `8:${a}+${a}`;
+  }
   if (op === '+') { const a = Math.floor(random() * limit); return `${topic}:${a}+${Math.floor(random() * (limit - a))}`; }
   if (op === '-') { const a = 1 + Math.floor(random() * limit); return `${topic}:${a}-${Math.floor(random() * a)}`; }
   if (op === '*') return `${topic}:${1 + Math.floor(random() * 5)}*${1 + Math.floor(random() * 5)}`;
   const b = 1 + Math.floor(random() * 5); return `${topic}:${b * (1 + Math.floor(random() * 5))}/${b}`;
 };
 // The value a child typed: the answer when right, a near miss when wrong.
-const factAnswer = fact => { const m = fact.replace(/^\d+:/, '').match(/^(\d+)([-+*/])(\d+)$/); const a = +m[1], b = +m[3]; return {'+': a + b, '-': a - b, '*': a * b, '/': a / b}[m[2]]; };
+const factAnswer = fact => {
+  const missing = fact.match(/^2:\d+\+(\d+)=\?10$/);
+  if (missing) return Number(missing[1]);
+  const m = fact.replace(/^\d+:/, '').match(/^(\d+)([-+*/])(\d+)$/); const a = +m[1], b = +m[3]; return {'+': a + b, '-': a - b, '*': a * b, '/': a / b}[m[2]]; };
 // Wrong values mimic common slips: off by one or two, the wrong operation, swapped digits, a missed carry or borrow.
 const typed = (fact, correct) => {
   const right = factAnswer(fact); if (correct) return right;
+  if (fact.startsWith('2:')) return right === 10 ? 9 : right + 1;
   const [, a, op, b] = fact.replace(/^\d+:/, '').match(/^(\d+)([-+*/])(\d+)$/).map((x, i) => i === 2 ? x : +x);
   const slips = [right - 1, right + 1, right - 2, right + 2, right + 10, right - 10, {'+': Math.abs(a - b), '-': a + b, '*': a + b, '/': a * b}[op],
     right >= 10 ? Number([...String(right)].reverse().join('')) : -1, op === '*' ? a * (b + 1) : -1, op === '+' && a % 10 + b % 10 >= 10 ? right - 10 : -1];
@@ -109,7 +121,8 @@ const event = (learner, at, e) => rows.push([String(++attemptNo).padStart(32, '0
 const now = Date.now();
 for (const [name, l] of Object.entries(learners)) {
   if (l.never) continue;
-  const repeatFacts = [factFor(l.weak?.[0] ?? 1, '-', 1), factFor(l.weak?.[0] ?? 1, '-', 1)];
+  const repeatFacts = l.weak ? Array.from({length: 2}, () =>
+    factFor(l.weak[0], topics.find(([topic]) => topic === l.weak[0])[1], l.weak[1])) : [];
   for (let day = 34; day >= (l.inactive || 0); day--) {
     if (random() > l.play) continue;
     const session = Array.from({length: 32}, () => '0123456789abcdef'[Math.floor(random() * 16)]).join('');
@@ -122,7 +135,7 @@ for (const [name, l] of Object.entries(learners)) {
       let skill = l.weak && topic === l.weak[0] && level === l.weak[1] ? l.weak[2] : l.skill - level * .06;
       if (l.drop) skill = day < 7 ? .45 : .9;
       const hint = random() < (l.help || .08), correct = random() < (hint ? skill + .1 : skill);
-      const fact = l.weak && !correct && random() < .4 ? pick(repeatFacts) : factFor(topic, op, level);
+      const fact = topic === l.weak?.[0] && !correct && random() < .4 ? pick(repeatFacts) : factFor(topic, op, level);
       const at = new Date(start.getTime() + q * 40000);
       if (hint) event(l.id, at, {Kind: 'help', Topic: topic, Difficulty: level, FirstTry: true, Correct: false, Hint: true, Model: false, Seconds: 3});
       event(l.id, at, {Kind: 'answer', Topic: topic, Difficulty: level, Fact: fact, FirstTry: true, Correct: correct, Hint: hint, Model: false, Value: typed(fact, correct),

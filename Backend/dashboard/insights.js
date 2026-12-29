@@ -14,22 +14,11 @@ function attentionReasons(s) {
   if (s.answers >= 5 && s.help / s.answers >= 0.3) reasons.push({kind: 'warn', text: t('reasonHelp')});
   return reasons;
 }
-function trend(s) {
-  if (s.recent_first < 5 || s.previous_first < 5) return null;
-  return pct(s.recent_correct, s.recent_first) - pct(s.previous_correct, s.previous_first);
-}
-function trendBadge(s) {
-  const change = trend(s);
-  if (change == null) return h('span', {class: 'faint', text: '—'});
-  if (Math.abs(change) < 5) return badge(t('trendSteady'), '');
-  return badge((change > 0 ? '+' : '') + change, change > 0 ? 'good' : 'bad', change > 0 ? 'up' : 'down');
-}
-
 // Skills where several students struggle, most widespread first.
 function classRecommendations(overview) {
   const bySkill = new Map();
   for (const s of overview.skills) {
-    if (s.first < 3 || s.independent_correct == null) continue;
+    if (s.difficulty > 1 || s.first < 3 || s.independent_correct == null) continue;
     const key = s.topic + ':' + s.difficulty;
     const entry = bySkill.get(key) || {topic: s.topic, difficulty: s.difficulty, first: 0, correct: 0, struggling: []};
     entry.first += s.first; entry.correct += s.independent_correct;
@@ -42,12 +31,12 @@ function classRecommendations(overview) {
 }
 // Strong skills at a level that is ready for the next difficulty.
 function readyToLevelUp(skills) {
-  return skills.filter(s => s.difficulty < 2 && (s.first ?? s.questions) >= 10 && pct(s.independent_correct, s.first ?? s.questions) >= 85)
+  return skills.filter(s => s.difficulty === 0 && (s.first ?? s.questions) >= 10 && pct(s.independent_correct, s.first ?? s.questions) >= 85)
     .sort((a, b) => (b.first ?? b.questions) - (a.first ?? a.questions))[0];
 }
 // One learner's weakest skill from their report.
 function learnerRecommendation(report) {
-  const weak = (report.skills || []).filter(s => s.questions >= 4 && s.independent_correct != null && s.independent_correct / s.questions < 0.75)
+  const weak = (report.skills || []).filter(s => s.difficulty <= 1 && s.questions >= 4 && s.independent_correct != null && s.independent_correct / s.questions < 0.75)
     .sort((a, b) => a.independent_correct / a.questions - b.independent_correct / b.questions || b.questions - a.questions)[0];
   if (weak) return {kind: 'weak', topic: weak.topic, difficulty: weak.difficulty, accuracy: pct(weak.independent_correct, weak.questions), questions: weak.questions};
   if (report.repeated?.length) {

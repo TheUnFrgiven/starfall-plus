@@ -98,8 +98,21 @@ function sidebar(closeDrawer) {
   return side;
 }
 const roleLabel = role => role === 'teacher' ? t('roleTeacher') : role === 'parent' ? t('roleParent') : role === 'both' ? t('roleBoth') : t('roleUnset');
-function hero(title, subtitle, extra) {
-  return h('section', {class: 'hero stars'}, h('div', null, h('h1', {text: title}), subtitle ? h('p', {text: subtitle}) : null, extra || null), h('img', {class: 'pixel', src: botArt, alt: ''}));
+function disclosure(label, ...content) {
+  return h('details', {class: 'more-info'}, h('summary', {text: label}), content);
+}
+function reportPeriod() {
+  const custom = typeof period !== 'number';
+  const options = [7, 30, 90].map(n => [String(n), t('lastDays', {n})]);
+  if (custom) options.push(['current', rangeText(period)]);
+  options.push(['choose', t('chooseDates')]);
+  const initial = custom ? 'current' : String(period);
+  const control = select(options, initial, {'aria-label': t('period')});
+  control.addEventListener('change', () => {
+    if (control.value === 'choose') { control.value = initial; openRangePicker(); }
+    else if (control.value !== 'current') setPeriod(Number(control.value));
+  });
+  return h('div', {class: 'report-period'}, control);
 }
 function pageHead({back, title, subtitle, lead, actions}) {
   return [back ? h('a', {class: 'back', href: back[0]}, icon('back'), back[1]) : null,
@@ -155,7 +168,6 @@ function renderAuth(mode = authMode) {
   $('root').replaceChildren(h('div', {class: 'auth'}, h('div', {class: 'auth-shell'},
     h('section', {class: 'auth-art stars'}, h('div', {class: 'brand'}, h('img', {class: 'pixel', src: botArt, alt: ''}), h('span', null, 'Starfall', h('span', {class: 'plus', text: '+'}), h('small', {text: t('portalName')}))),
       h('h1', {text: t('authHeadline')}), h('p', {text: t('authLead')}),
-      h('ul', null, [t('authPoint1'), t('authPoint2'), t('authPoint3')].map(text => h('li', null, icon('star'), text))),
       h('div', {class: 'orbit'}, h('img', {class: 'pixel', src: botArt, alt: ''}))),
     h('section', {class: 'auth-card'},
       h('div', {class: 'auth-tools'},
@@ -254,65 +266,54 @@ function chooseRole(required = false) {
 // ---------- Teacher home ----------
 function pageTeacherHome() {
   const classes = ownedClasses();
-  const head = hero(t('helloName', {name: state.username}), t('teacherHomeLead'));
-  if (!classes.length) return [head, emptyState(t('noClassesTitle'), t('noClassesText'), h('button', {type: 'button', class: 'btn primary', on: {click: openCreateClass}}, icon('plus'), t('createFirstClass')))];
-  return [head, h('div', {class: 'toolbar'}, h('h2', {text: t('allClasses')}), periodControl()), later(async () => {
-    const data = await Promise.all(classes.map(c => getOverview(c.id).then(o => ({c, o}))));
-    const students = data.flatMap(({c, o}) => o.students.map(s => ({...s, room: c})));
-    const unique = new Map(students.map(s => [s.id, s]));
-    const active = [...unique.values()].filter(s => s.last_seen && daysSince(s.last_seen) < 7).length;
-    const first = students.reduce((n, s) => n + s.first, 0), correct = students.reduce((n, s) => n + s.first_correct, 0);
-    const flagged = students.map(s => ({s, reasons: attentionReasons(s)})).filter(x => x.reasons.length);
-    const feed = data.flatMap(({c, o}) => o.feed.map(f => ({...f, room: c, name: o.students.find(s => s.id === f.learner)?.nickname}))).sort((a, b) => new Date(b.seen) - new Date(a.seen)).slice(0, 8);
-    return [
-      h('div', {class: 'kpis'},
-        kpi(t('kpiStudents'), num(unique.size), {tint: 'sky', iconName: 'users', sub: t('inClasses', {n: classes.length})}),
-        kpi(t('kpiActiveWeek'), active + ' / ' + unique.size, {tint: 'sky', iconName: 'pulse', sub: t('playedLast7')}),
-        kpi(t('kpiFirstTry'), fmtPct(pct(correct, first)), {tint: 'mint', iconName: 'target', toneName: tone(pct(correct, first)), sub: t('firstTrySub')}),
-        kpi(t('kpiAttention'), num(new Set(flagged.map(x => x.s.id)).size), {tint: 'peach', iconName: 'alert', toneName: flagged.length ? 'warn' : 'good', sub: t('attentionSub')})),
-      h('div', {class: 'section-title'}, h('h2', {text: t('yourClasses')})),
-      h('div', {class: 'class-cards'}, data.map(({c, o}) => classCard(c, o)),
-        h('button', {type: 'button', class: 'card class-card', style: 'place-content:center;justify-items:center;border-style:dashed;color:var(--muted)', on: {click: openCreateClass}}, icon('plus'), h('strong', {text: t('newClass')}))),
-      h('div', {class: 'cols', style: 'margin-top:16px'},
-        card(t('needsAttention'), t('needsAttentionLead'), attentionList(flagged.slice(0, 8), true), null, 'peach'),
-        card(t('recentActivity'), null, feedList(feed, true), null, 'sky'))];
+  const head = pageHead({title: t('yourClasses'), actions: classes.length ? [reportPeriod(),
+    h('button', {type: 'button', class: 'btn secondary', on: {click: openCreateClass}}, icon('plus'), t('newClass'))] : null});
+  if (!classes.length) return [head, emptyState(t('noClassesTitle'), t('noClassesText'),
+    h('button', {type: 'button', class: 'btn primary', on: {click: openCreateClass}}, icon('plus'), t('createFirstClass')))];
+  return [head, later(async () => {
+    const data = await Promise.all(classes.map(async c => {
+      try { return {c, o: await getOverview(c.id)}; }
+      catch { return {c, o: null}; }
+    }));
+    const flagged = new Map();
+    for (const {c, o} of data) for (const student of o?.students || []) {
+      const reasons = attentionReasons(student);
+      if (reasons.length && !flagged.has(student.id)) flagged.set(student.id, {s: {...student, room: c}, reasons});
+    }
+    const items = [...flagged.values()];
+    return [h('div', {class: 'group-list'}, data.map(({c, o}) => classCard(c, o))),
+      items.length ? card(t('followUp'), null, attentionList(items, true)) : null];
   })];
 }
 function classCard(c, o) {
-  const first = o.students.reduce((n, s) => n + s.first, 0), correct = o.students.reduce((n, s) => n + s.first_correct, 0);
-  const active = o.students.filter(s => s.last_seen && daysSince(s.last_seen) < 7).length;
-  const flagged = o.students.filter(s => attentionReasons(s).length).length;
-  return h('a', {class: 'card class-card', href: '#/class/' + c.id},
-    h('div', {class: 'row between'}, h('h3', {text: c.name}), flagged ? badge(t('nNeedAttention', {n: flagged}), 'warn', 'alert') : badge(t('allGood'), 'good', 'check')),
-    meter(pct(correct, first), t('kpiFirstTry')),
-    h('div', {class: 'stats'}, h('div', null, h('b', {text: o.students.length}), h('small', {text: t('students')})),
-      h('div', null, h('b', {text: active}), h('small', {text: t('activeWeekShort')})),
-      h('div', null, h('b', {text: durationShort(o.students.reduce((n, s) => n + Number(s.seconds), 0))}), h('small', {text: t('playTime')}))));
+  const link = '#/class/' + c.id;
+  const students = o?.students || [];
+  const first = students.reduce((n, s) => n + s.first, 0), correct = students.reduce((n, s) => n + s.first_correct, 0);
+  return h('section', {class: 'card group-row'},
+    h('a', {class: 'group-title', href: link}, h('span', {class: 'dot aqua'}, icon('users')),
+      h('div', null, h('h3', {text: c.name}), h('span', {class: 'small muted', text: t('nStudents', {n: c.size})}))),
+    h('div', {class: 'group-result'}, !o ? t('loadGroupFailed') : !students.length ? t('noStudentsTitle') :
+      first ? [h('span', {class: 'small muted', text: t('kpiFirstTry')}), meter(pct(correct, first))] : t('noAnswersPeriod')),
+    h('div', {class: 'row'}, h('a', {class: 'btn secondary', href: link, text: t('openGroup')}),
+      students.length ? sendButton({room: c.id}) : null));
 }
 function attentionList(items, showClass) {
   if (!items.length) return h('div', {class: 'empty small'}, icon('check'), t('nobodyNeedsAttention'));
-  return h('div', {class: 'list'}, items.map(({s, reasons}) => h('div', {class: 'list-row'},
+  const ordered = [...items].sort((a, b) => Number(b.reasons.some(r => r.kind === 'bad')) - Number(a.reasons.some(r => r.kind === 'bad')));
+  const list = rows => h('div', {class: 'list follow-up'}, rows.map(({s, reasons}) => h('div', {class: 'list-row'},
     avatar(s.nickname), h('div', {class: 'grow'}, h('strong', {text: s.nickname}), showClass && s.room ? h('small', {class: 'muted', text: ' · ' + s.room.name}) : null,
-      h('div', {class: 'chips', style: 'margin-top:4px'}, reasons.map(r => badge(r.text, r.kind)))),
+      h('div', {class: 'chips', style: 'margin-top:4px'}, reasons.slice(0, 1).map(r => badge(r.text, r.kind)))),
     h('a', {class: 'btn ghost sm', href: '#/student/' + s.id, text: t('viewReport')}))));
+  return [list(ordered.slice(0, 5)), ordered.length > 5 ?
+    disclosure(t('moreStudents', {n: ordered.length - 5}), list(ordered.slice(5))) : null];
 }
-function feedList(items, showClass) {
-  if (!items.length) return h('div', {class: 'empty small', text: t('noActivityYet')});
-  return h('div', {class: 'feed'}, items.map(f => h('div', {class: 'feed-item'},
-    h('span', {class: 'dot' + (f.kind === 'activity' ? ' aqua' : '')}, icon(f.kind === 'activity' ? 'book' : 'pulse')),
-    h('div', null, h('p', {text: f.kind === 'activity'
-      ? t('feedActivity', {name: f.name || '?', title: f.detail, score: f.value, total: f.total})
-      : t('feedSession', {name: f.name || '?', mode: modeName(f.detail), time: duration(f.value)})}),
-      h('small', {text: relTime(f.seen) + (showClass && f.room ? ' · ' + f.room.name : '')})))));
-}
-const modeName = mode => t({expedition: 'modeAdventure', endless: 'modeEndless', topic: 'modeTopic', activity: 'modeActivity'}[mode] || 'modeAdventure');
 
 // ---------- Class pages ----------
 function pageClass(id, tab) {
   const c = findClass(id);
   if (!c || !c.owner) return notFound();
-  const actions = [periodControl(),
-    sendButton({room: id})];
+  const actions = [tab !== 'settings' && tab !== 'work' ? reportPeriod() : null,
+    c.size && (tab === 'overview' || tab === 'work') ? sendButton({room: id}) : null];
   const base = '#/class/' + id;
   return [...pageHead({title: c.name, subtitle: t('classSubtitle', {n: c.size}), actions}),
     tabs(base, [['overview', t('tabOverview'), 'chart'], ['students', t('tabStudents'), 'users'], ['work', t('tabWork'), 'book'], GROUPS_ENABLED ? ['groups', t('tabGroups'), 'layers'] : null, ['settings', t('tabClassSettings'), 'sliders']].filter(Boolean), tab),
@@ -327,23 +328,24 @@ function pageClass(id, tab) {
 }
 function classOverview(c, o) {
   if (!o.students.length) return inviteCard(c);
-  const s = o.students, first = s.reduce((n, x) => n + x.first, 0), correct = s.reduce((n, x) => n + x.first_correct, 0);
-  const flagged = s.map(x => ({s: x, reasons: attentionReasons(x)})).filter(x => x.reasons.length);
-  const names = Object.fromEntries(s.map(x => [x.id, x.nickname]));
+  const students = o.students;
+  const first = students.reduce((n, s) => n + s.first, 0);
+  const correct = students.reduce((n, s) => n + s.first_correct, 0);
+  const flagged = students.map(s => ({s, reasons: attentionReasons(s)})).filter(x => x.reasons.length);
+  const names = Object.fromEntries(students.map(s => [s.id, s.nickname]));
   return [
-    h('div', {class: 'kpis'},
-      kpi(t('kpiActiveWeek'), s.filter(x => x.last_seen && daysSince(x.last_seen) < 7).length + ' / ' + s.length, {tint: 'sky', iconName: 'pulse', sub: t('playedLast7')}),
-      kpi(t('kpiFirstTry'), fmtPct(pct(correct, first)), {tint: 'mint', iconName: 'target', toneName: tone(pct(correct, first)), sub: t('firstTrySub')}),
-      kpi(t('kpiAnswered'), num(s.reduce((n, x) => n + x.answers, 0)), {tint: 'mint', iconName: 'check', sub: periodText()}),
-      kpi(t('kpiPlayTime'), duration(s.reduce((n, x) => n + Number(x.seconds), 0)), {tint: 'sky', iconName: 'clock', sub: t('totalForClass')}),
-      kpi(t('kpiHelp'), num(s.reduce((n, x) => n + x.help, 0)), {tint: 'peach', iconName: 'help', sub: t('helpSub')})),
+    h('div', {class: 'report-strip'},
+      summaryValue(t('practised'), students.filter(s => s.first > 0).length + ' / ' + students.length),
+      summaryValue(t('kpiFirstTry'), fmtPct(pct(correct, first))),
+      summaryValue(t('firstAnswers'), num(first))),
     h('div', {class: 'cols'},
-      card(t('needsAttention'), t('needsAttentionLead'), attentionList(flagged.slice(0, 8)), null, 'peach'),
+      card(t('followUp'), null, attentionList(flagged)),
       card(t('nextStep'), t('nextStepLead'), classRecoView(c, o, names))),
-    h('div', {class: 'cols', style: 'margin-top:16px'},
-      card(t('byOperation'), t('byOperationLead'), operationsView(o.operations), null, 'mint'),
-      card(t('recentActivity'), null, feedList(o.feed.slice(0, 8).map(f => ({...f, name: names[f.learner]}))), null, 'sky')),
-    h('div', {style: 'margin-top:16px'}, card(t('topicMap'), t('topicMapLead'), heatmap(o)))];
+    first ? disclosure(t('topicDetailsLabel'), card(t('topicMap'), t('topicMapLead'), heatmap(o)),
+      card(t('byOperation'), t('byOperationLead'), operationsView(o.operations))) : null];
+}
+function summaryValue(label, value) {
+  return h('div', null, h('span', {text: label}), h('strong', {text: value}));
 }
 function inviteCard(c) {
   return emptyState(t('noStudentsTitle'), t('noStudentsTextBoth'), h('div', {class: 'stack', style: 'width:min(460px,100%)'},
@@ -370,13 +372,14 @@ function classRecoView(c, o, names) {
       h('div', {class: 'row'}, h('button', {type: 'button', class: 'btn primary sm', on: {click: () => openActivityModal({room: c.id, topic: ready.topic, difficulty: ready.difficulty + 1})}}, icon('book'), t('makeQuestionSet'))));
     return h('div', {class: 'empty small', text: o.skills.length ? t('noRecoGood') : t('noRecoYet')});
   }
-  return recos.map(r => h('div', {class: 'reco'},
+  const suggestions = recos.map(r => h('div', {class: 'reco'},
     h('h4', null, icon('sparkle'), skillName(r.topic, r.difficulty)),
     h('p', {text: t('recoClassText', {n: r.struggling.length, p: r.accuracy})}),
     h('div', {class: 'chips'}, r.struggling.map(id => badge(names[id] || '?'))),
     h('div', {class: 'row'},
       topicSendButton({room: c.id, members: r.struggling, topic: r.topic, difficulty: r.difficulty}),
       GROUPS_ENABLED && h('button', {type: 'button', class: 'btn ghost sm', on: {click: () => openGroupModal({room: c.id, members: r.struggling, name: t('groupNameSuggestion', {skill: topicName(r.topic)})})}}, icon('layers'), t('saveAsGroup')))));
+  return [suggestions[0], suggestions.length > 1 ? disclosure(t('moreSuggestions'), suggestions.slice(1)) : null];
 }
 function operationsView(rows, plain = false) {
   const totals = {};
@@ -410,11 +413,12 @@ function classStudents(c, o) {
   if (!o.students.length) return inviteCard(c);
   let sortKey = store.get('starfall.sort') || 'nickname', sortDir = sortKey === 'nickname' ? 1 : -1, query = '';
   const selected = new Set();
-  const columns = [['nickname', t('colStudent')], ['last_seen', t('colLastPlayed')], ['accuracy', t('colFirstTry')], ['answers', t('colAnswered'), 'num'],
-    ['independent', t('colIndependent'), 'num'], ['seconds', t('colTime'), 'num'], ['help', t('colHelp'), 'num'], ['trend', t('colTrend')], ['status', t('colStatus')]];
-  const value = (s, k) => k === 'accuracy' ? (pct(s.first_correct, s.first) ?? -1) : k === 'trend' ? (trend(s) ?? -999) : k === 'last_seen' ? (s.last_seen ? new Date(s.last_seen).getTime() : 0)
-    : k === 'status' ? attentionReasons(s).length : k === 'nickname' ? s.nickname.toLocaleLowerCase(locale()) : Number(s[k]);
-  const tableBox = h('div', {class: 'table-wrap'}), bar = h('div', {class: 'selection-bar', hidden: true});
+  const columns = [['nickname', t('colStudent')], ['last_seen', t('colLastPlayed')], ['accuracy', t('kpiFirstTry')], ['status', t('colStatus')]];
+  if (!columns.some(([key]) => key === sortKey)) { sortKey = 'nickname'; sortDir = 1; }
+  const value = (s, k) => k === 'accuracy' ? (pct(s.first_correct, s.first) ?? -1) :
+    k === 'last_seen' ? (s.last_seen ? new Date(s.last_seen).getTime() : 0) :
+    k === 'status' ? attentionReasons(s).length : s.nickname.toLocaleLowerCase(locale());
+  const tableBox = h('div', {class: 'table-wrap student-list'}), bar = h('div', {class: 'selection-bar', hidden: true});
   const search = h('input', {type: 'search', placeholder: t('searchStudents'), 'aria-label': t('searchStudents'), style: 'max-width:280px'});
   search.addEventListener('input', () => { query = search.value.trim().toLocaleLowerCase(locale()); draw(); });
   const drawBar = () => {
@@ -429,7 +433,9 @@ function classStudents(c, o) {
     const rows = o.students.filter(s => !query || s.nickname.toLocaleLowerCase(locale()).includes(query))
       .sort((a, b) => { const x = value(a, sortKey), y = value(b, sortKey); return (x > y ? 1 : x < y ? -1 : 0) * sortDir; });
     const all = h('input', {type: 'checkbox', 'aria-label': t('selectAll')});
+    all.disabled = !rows.length;
     all.checked = rows.length > 0 && rows.every(s => selected.has(s.id));
+    all.indeterminate = !all.checked && rows.some(s => selected.has(s.id));
     all.addEventListener('change', () => { for (const s of rows) all.checked ? selected.add(s.id) : selected.delete(s.id); draw(); });
     const head = h('tr', null, h('th', null, all), columns.map(([k, label, cls]) => h('th', {class: cls || null, 'aria-sort': sortKey === k ? (sortDir > 0 ? 'ascending' : 'descending') : null},
       h('button', {type: 'button', on: {click: () => { sortDir = sortKey === k ? -sortDir : (k === 'nickname' ? 1 : -1); sortKey = k; store.set('starfall.sort', k); draw(); }}}, label, sortKey === k ? (sortDir > 0 ? ' ↑' : ' ↓') : ''))));
@@ -437,20 +443,20 @@ function classStudents(c, o) {
       const box = h('input', {type: 'checkbox', 'aria-label': t('selectStudent', {name: s.nickname})});
       box.checked = selected.has(s.id);
       box.addEventListener('click', e => e.stopPropagation());
-      box.addEventListener('change', () => { box.checked ? selected.add(s.id) : selected.delete(s.id); drawBar(); all.checked = rows.every(x => selected.has(x.id)); });
+      box.addEventListener('change', () => { box.checked ? selected.add(s.id) : selected.delete(s.id); drawBar(); all.checked = rows.every(x => selected.has(x.id)); all.indeterminate = !all.checked && rows.some(x => selected.has(x.id)); });
       const reasons = attentionReasons(s);
       return h('tr', {class: 'clickable', on: {click: () => go('#/student/' + s.id)}},
         h('td', null, box),
-        h('td', null, h('div', {class: 'who'}, avatar(s.nickname), h('div', null, h('strong', {text: s.nickname}),
+        h('td', null, h('div', {class: 'who'}, avatar(s.nickname), h('div', null,
+          h('a', {class: 'report-link', href: '#/student/' + s.id, on: {click: e => e.stopPropagation()}, text: s.nickname}),
           accountBadge(findLearner(s.id))))),
-        h('td', {text: relTime(s.last_seen)}),
-        h('td', {style: 'min-width:130px'}, meter(pct(s.first_correct, s.first))),
-        h('td', {class: 'num', text: num(s.answers)}), h('td', {class: 'num', text: num(s.independent)}),
-        h('td', {class: 'num', text: duration(s.seconds)}), h('td', {class: 'num', text: num(s.help)}),
-        h('td', null, trendBadge(s)),
-        h('td', {class: 'status-cell'}, reasons.length ? h('div', {class: 'chips'}, reasons.slice(0, 2).map(r => badge(r.text, r.kind))) : badge(t('onTrack'), 'good', 'check')));
+        h('td', {'data-label': t('colLastPlayed'), text: relTime(s.last_seen)}),
+        h('td', {'data-label': t('kpiFirstTry'), text: fmtPct(pct(s.first_correct, s.first))}),
+        h('td', {class: 'status-cell'}, reasons.length ? badge(reasons[0].text, reasons[0].kind) :
+          s.first ? badge(t('onTrack'), 'good', 'check') : t('noAnswersPeriod')));
     }));
-    tableBox.replaceChildren(h('table', null, h('caption', {class: 'sr-only', text: t('tabStudents')}), h('thead', null, head), body));
+    tableBox.replaceChildren(h('table', null, h('caption', {class: 'sr-only', text: t('tabStudents')}), h('thead', null, head), body),
+      !rows.length ? h('p', {class: 'empty small', text: t('noSearchResults')}) : '');
     drawBar();
   };
   draw();
@@ -469,10 +475,7 @@ function accountBadge(l) {
 }
 
 function classWork(c, o) {
-  return [
-    h('div', {class: 'row', style: 'margin-bottom:16px'}, sendButton({room: c.id}),
-      h('button', {type: 'button', class: 'btn secondary', on: {click: () => openAssignModal({room: c.id})}}, icon('plus'), t('assignTopic'))),
-    sentWork(c, o)];
+  return o.students.length ? sentWork(c, o) : inviteCard(c);
 }
 // ---------- Sent work ----------
 // Everything sent to a group in one list, newest first: question sets and topic assignments, each with
@@ -540,8 +543,7 @@ function sentWork(c, o, {learner = null} = {}) {
           set ? (a.due_on ? t('dueOn', {date: dateText(a.due_on)}) : t('noDueDate')) : null].filter(Boolean).join(' · ')}),
         h('div', {class: 'row', style: 'gap:14px'}, progress, set ? h('small', {class: 'muted', text: avg == null ? t('noFinishersYet') : t('avgScore', {score: avg, total: a.total})}) : null),
         !set && x.status !== 'live' ? workResult(c, x, again) : null,
-        h('details', {class: 'fold'}, h('summary', {text: set ? t('resultsAndQuestions') : t('perStudent')}), detail),
-        actions));
+        h('details', {class: 'fold'}, h('summary', {text: t('workDetails')}), detail, actions)));
   };
   const seg = segmented([['live', t('filterLive', {n: counts.live})], ['over', t('filterOver', {n: counts.over})], ['all', t('filterAll', {n: items.length})]], filter,
     value => { filter = value; shown = 10; draw(); }, t('filterBy'));
@@ -566,18 +568,19 @@ function workResult(c, x, again) {
         .reduce((e, s) => ({first: e.first + s.first, correct: e.correct + s.first_correct}), {first: 0, correct: 0});
       const now = pct(during.correct, during.first), was = pct(before.correct, before.first);
       if (now == null) { box.replaceChildren(h('span', {class: 'muted', text: t('resultNone')})); return; }
-      const next = now < 70 ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => again(x)}}, icon('refresh'), t('nextPractiseAgain'))
-        : now >= 85 && a.difficulty < 2 ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => again({...x, a: {...a, difficulty: a.difficulty + 1}})}}, icon('send'), t('nextLevelUp'))
-        : h('span', {class: 'muted', text: t('resultGood')});
+      // Completion accuracy includes help. Only the independent skill report can recommend moving up.
+      const next = now < 70 ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => again(x)}},
+        icon('refresh'), t('nextPractiseAgain')) : null;
       box.replaceChildren(icon('chart'), h('span', null, was == null ? t('resultOnly', {after: fmtPct(now)}) : t('resultLine', {before: fmtPct(was), after: fmtPct(now)})),
-        badge(fmtPct(now), tone(now)), next);
+        badge(fmtPct(now), tone(now)), ...(next ? [next] : []));
     });
   return box;
 }
 // The parent and teacher boards use the same verified weekly scores.
 function classScoreTable(rows) {
   if (!rows.length) return h('div', {class: 'empty small', text: t('noScoresYet')});
-  const columns = [['easy_questions', 'easyCount'], ['medium_questions', 'mediumCount'], ['hard_questions', 'hardCount']];
+  const columns = [['easy_questions', 'easyCount'], ['medium_questions', 'mediumCount']];
+  if (rows.some(row => row.hard_questions > 0)) columns.push(['hard_questions', 'hardCount']);
   const heading = h('tr', null, h('th', {text: '#'}), h('th', {text: t('colStudent')}),
     ...columns.map(([, label]) => h('th', {class: 'num', text: t(label)})), h('th', {class: 'num', text: t('points')}));
   const scores = rows.map((row, i) => h('tr', null, h('td', {text: i + 1}),
@@ -598,13 +601,13 @@ function classSettings(c, o) {
   return h('div', {class: 'cols'},
     h('div', {class: 'stack'},
       card(t('classCode'), t('classCodeLead'), codeBox(c.id)),
-      card(t('roster'), t('rosterLead'), o.students.length ? h('div', {class: 'list'}, o.students.map(s => h('div', {class: 'list-row'}, avatar(s.nickname), h('div', {class: 'grow'}, h('strong', {text: s.nickname}), h('div', {class: 'small muted', text: t('joined', {date: dateText(s.joined_at)})})),
+      disclosure(t('manageStudents'), card(t('roster'), t('rosterLead'), o.students.length ? h('div', {class: 'list'}, o.students.map(s => h('div', {class: 'list-row'}, avatar(s.nickname), h('div', {class: 'grow'}, h('strong', {text: s.nickname}), h('div', {class: 'small muted', text: t('joined', {date: dateText(s.joined_at)})})),
         accountBadge(findLearner(s.id)),
         isManaged(findLearner(s.id)) ? h('button', {type: 'button', class: 'btn danger sm', on: {click: e => busy(e.currentTarget, () => deleteManaged(findLearner(s.id), c))}}, t('deleteAccount'))
           : h('button', {type: 'button', class: 'btn danger sm', on: {click: e => busy(e.currentTarget, async () => {
           if (!await confirmDialog(t('removeStudentConfirm', {name: s.nickname, room: c.name}), {confirmLabel: t('remove')})) return;
           await rpc('remove_class_member', {room: c.id, learner: s.id}); await refreshAll(t('membershipRemoved'));
-        })}}, t('remove'))))) : h('div', {class: 'empty small', text: t('noStudentsText')}))),
+        })}}, t('remove'))))) : h('div', {class: 'empty small', text: t('noStudentsText')})))),
     card(t('classBoard'), t('classBoardLead'), h('div', {class: 'stack'}, h('div', null, show), board), null, 'sky'));
 }
 
@@ -612,11 +615,12 @@ function classSettings(c, o) {
 function pageStudent(id, tab) {
   const l = findLearner(id);
   if (!l) return notFound();
-  const room = teacherClassOf(id);
+  const room = view === 'teacher' ? teacherClassOf(id) : null;
   const classes = classesOf(id);
   const back = view === 'teacher' && room ? ['#/class/' + room.id + '/students', room.name] : ['#/home', view === 'teacher' ? t('navOverview') : t('navMyChildren')];
-  const actions = [periodControl(),
-    canAssign(l, room) || room ? sendButton({room: room?.id, members: [id], learner: id, canTopic: canAssign(l, room)}) : null];
+  const learning = tab === 'progress' || tab === 'mistakes';
+  const actions = learning ? [reportPeriod(),
+    canAssign(l, room) ? sendButton({room: room?.id, members: [id], learner: id, canTopic: canAssign(l, room)}) : null] : null;
   const items = [['progress', t('tabProgress'), 'chart'], ['mistakes', t('tabMistakes'), 'x']], managed = isManaged(l);
   if (managed) items.push(['account', t('tabAccount'), 'key']);
   else if (l.owner) items.push(['access', t('tabAccess'), 'key'], ['classes', t('tabChildClasses'), 'users']);
@@ -635,7 +639,6 @@ function mistakeContext(m) {
   if (m.mode === 'topic') return {key: 'topic', label: t('ctxTopic'), detail: skillName(m.topic, m.difficulty)};
   return {key: 'adventure', label: t('ctxAdventure'), detail: skillName(m.topic, m.difficulty)};
 }
-const CONTEXT_TONES = {activity: 'aqua', assignment: 'aqua', topic: '', adventure: ''};
 // The submitted and the expected answer side by side: the evidence a teacher or parent can check.
 function answerPair(fact, value) {
   const parsed = parseFact(fact);
@@ -655,73 +658,36 @@ function mistakeNotes(m) {
   return [m.first_try === false ? badge(t('noteRetry')) : null, m.hint ? badge(t('noteHint'), '', 'help') : null, m.model ? badge(t('noteExample'), '', 'book') : null].filter(Boolean);
 }
 function studentMistakes(l, room) {
-  let all = store.get('starfall.mistakesScope') === 'all', filter = 'all', dayLimit = 7;
-  const holder = h('div');
-  const scope = segmented([['period', periodText()], ['all', t('allHistory')]], all ? 'all' : 'period', value => {
-    all = value === 'all'; store.set('starfall.mistakesScope', value); filter = 'all'; dayLimit = 7; load();
-  }, t('show'));
-  const load = () => holder.replaceChildren(later(() => getMistakes(l.id, all).then(show)));
-  function show(log) {
-    if (!log.total) return emptyState(t('noMistakesTitle'), all ? t('noMistakesEver') : t('noMistakesPeriod'));
-    const items = log.items.map(m => ({...m, context: mistakeContext(m)}));
-    const counts = {};
-    for (const m of items) counts[m.context.key] = (counts[m.context.key] || 0) + 1;
-    const keys = ['activity', 'assignment', 'topic', 'adventure'].filter(k => counts[k]);
-    // A tree: each day opens to where the mistakes happened (a question set, an assignment,
-    // topic practice or the adventure), and each of those opens to its questions. Newest day first.
-    const tree = h('div', {class: 'mtree'}), more = h('div', {class: 'row', style: 'justify-content:center'});
-    const today = isoDay(new Date()), yesterday = isoDay(dayDate(today, -1));
-    const dayLabel = day => (day === today ? t('today') + ' · ' : day === yesterday ? t('yesterday') + ' · ' : '')
-      + dayDate(day).toLocaleDateString(locale(), {weekday: 'long', day: 'numeric', month: 'long', year: day.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric'});
-    const timeText = value => new Date(value).toLocaleTimeString(locale(), {hour: '2-digit', minute: '2-digit'});
-    const groupKey = m => m.context.key + ':' + (m.activity || m.assignment || '');
-    const branch = (summary, body, open, extra = {}) => { const d = h('details', extra, h('summary', null, h('span', {class: 'chev'}, icon('right')), summary), body); d.open = open; return d; };
-    const questionTable = list => h('div', {class: 'table-scroll'}, stackOnPhone(h('table', {class: 'table-plain answers mistakes'},
-      h('thead', null, h('tr', null, h('th', {text: t('timeCol')}), h('th', {text: t('question')}), h('th', {class: 'num', text: t('givenAnswer')}), h('th', {class: 'num', text: t('rightAnswer')}),
-        h('th', {text: t('topic')}), h('th', {text: t('notes')}))),
-      h('tbody', null, list.map(m => h('tr', null, h('td', {class: 'nowrap', text: timeText(m.seen)}), ...answerPair(m.fact, m.value),
-        h('td', {class: 'small', text: m.kind === 'activity_answer' ? topicName(m.topic) : skillName(m.topic, m.difficulty)}),
-        h('td', null, h('div', {class: 'chips'}, mistakeNotes(m)))))))));
-    const fill = () => {
-      const chosen = items.filter(m => filter === 'all' || m.context.key === filter);
-      const days = new Map();
-      for (const m of chosen) { const day = isoDay(new Date(m.seen)); if (!days.has(day)) days.set(day, []); days.get(day).push(m); }
-      const list = [...days].slice(0, dayLimit);
-      tree.replaceChildren(...list.map(([day, dayItems], index) => {
-        const groups = new Map();
-        for (const m of dayItems) { const k = groupKey(m); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); }
-        const kinds = [...new Set(dayItems.map(m => m.context.key))];
-        return branch([h('strong', {class: 'grow', text: dayLabel(day)}), h('span', {class: 'chips'}, kinds.map(k => badge(t('ctxPlural_' + k), CONTEXT_TONES[k]))), withCauses(badge(t('nMistakes', {n: dayItems.length}), 'bad'), dayItems)],
-          // With one group the day already shows its count, so the group does not repeat it.
-          h('div', {class: 'mday-body'}, [...groups.values()].map((group, _, all) => {
-            const c = group[0].context, first = timeText(group.at(-1).seen), last = timeText(group[0].seen);
-            return branch([badge(c.label, CONTEXT_TONES[c.key]), h('span', {class: 'grow'}, h('strong', {text: c.key === 'activity' || c.key === 'assignment' ? c.detail : ''}),
-                h('span', {class: 'small muted', text: (c.key === 'activity' || c.key === 'assignment' ? ' · ' : '') + (first === last ? first : first + '–' + last)})),
-              all.length > 1 ? withCauses(badge(t('nMistakes', {n: group.length}), 'bad'), group) : null], questionTable(group), true, {class: 'mctx', 'data-ctx': c.key});
-          })), index === 0, {class: 'mday'});
-      }));
-      const left = days.size - list.length;
-      more.replaceChildren(left > 0 ? h('button', {type: 'button', class: 'btn secondary sm', text: t('moreDays', {n: left}), on: {click: () => { dayLimit += 14; fill(); }}}) : '');
-    };
-    fill();
-    const setAll = open => { for (const d of tree.querySelectorAll('details')) d.open = open; };
-    const filters = segmented([['all', t('allContexts') + ' (' + items.length + ')'], ...keys.map(k => [k, t('ctxPlural_' + k) + ' (' + counts[k] + ')'])], filter, value => { filter = value; dayLimit = 7; fill(); }, t('filterBy'));
-    return [h('div', {class: 'kpis four'},
-        kpi(t('kpiMistakes'), num(log.total), {tint: 'peach', iconName: 'x', sub: all ? t('allHistory') : periodText()}),
-        kpi(t('distinctQuestions'), num(new Set(items.map(m => m.fact)).size), {tint: 'peach', iconName: 'layers'}),
-        kpi(t('firstTryMistakes'), num(items.filter(m => m.first_try).length), {tint: 'peach', iconName: 'target', sub: t('firstTryMistakesSub')}),
-        kpi(t('mostRecent'), relTime(items[0].seen), {tint: 'sky', iconName: 'clock'})),
-      card(t('mistakeLog'), t('mistakeLogLead'), h('div', {class: 'stack'},
-        h('div', {class: 'row', style: 'justify-content:space-between'}, filters,
-          h('div', {class: 'row'},
-            h('button', {type: 'button', class: 'btn ghost sm', text: t('expandAll'), on: {click: () => setAll(true)}}),
-            h('button', {type: 'button', class: 'btn ghost sm', text: t('collapseAll'), on: {click: () => setAll(false)}}),
-            room ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openSendModal({room: room.id, members: [l.id], learner: l.id, canTopic: canAssign(l, room), topic: items[0].topic ?? 0, difficulty: items[0].difficulty ?? 0, mode: 'mistakes'})}}, icon('book'), t('makeFromMistakes')) : null)),
-        tree, more,
-        log.total > log.shown ? h('p', {class: 'small muted', text: t('showingLatest', {n: log.shown, total: log.total})}) : null))];
-  }
-  load();
-  return [h('div', {class: 'toolbar'}, h('h2', {text: t('tabMistakes')}), scope), holder];
+  return later(async () => {
+    const log = await getMistakes(l.id);
+    if (!log.items.length) return emptyState(t('noMistakesTitle'), t('noMistakesPeriod'));
+    const items = log.items;
+    const body = h('tbody'), more = h('button', {type: 'button', class: 'btn secondary sm', text: t('olderAnswers')});
+    let shown = 0;
+    function nextPage() {
+      const next = items.slice(shown, shown + 10);
+      for (const m of next) {
+        const context = mistakeContext(m);
+        body.append(h('tr', null, ...answerPair(m.fact, m.value),
+          h('td', null, h('span', {text: context.detail || context.label}),
+            m.hint || m.model || m.first_try === false ? h('div', {class: 'chips'}, mistakeNotes(m)) : null),
+          h('td', {text: dateTimeText(m.seen)})));
+      }
+      shown += next.length;
+      more.hidden = shown >= items.length;
+    }
+    more.addEventListener('click', nextPage);
+    nextPage();
+    const table = stackOnPhone(h('table', {class: 'table-plain answers mistakes'},
+      h('thead', null, h('tr', null, h('th', {text: t('question')}), h('th', {class: 'num', text: t('givenAnswer')}),
+        h('th', {class: 'num', text: t('rightAnswer')}), h('th', {text: t('practiceSource')}), h('th', {text: t('when')}))), body));
+    const practise = room ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () =>
+      openSendModal({room: room.id, members: [l.id], learner: l.id, topic: items[0].topic ?? 0,
+        difficulty: items[0].difficulty ?? 0, mode: 'mistakes'})}}, icon('book'), t('makeFromMistakes')) : null;
+    return card(t('questionsToReview'), t('wrongCount', {n: log.total}),
+      [h('div', {class: 'table-scroll'}, table), more,
+        log.total > log.shown ? h('p', {class: 'small muted', text: t('showingLatest', {n: log.shown, total: log.total})}) : null], practise);
+  });
 }
 
 // Every answer in a question set: each run per student, or each question with who missed it and what they typed.
@@ -782,43 +748,41 @@ function openAssignmentMistakes(a, names, only = null) {
           h('td', null, h('div', {class: 'chips'}, mistakeNotes(m))))))))))));
   }).catch(error => holder.replaceChildren(h('div', {class: 'empty small', text: error.message})));
 }
+function practiceSummary(report) {
+  // Both figures use the same set of first attempts in ordinary game practice.
+  const total = report.skills.reduce((sum, skill) => sum + skill.questions, 0);
+  const correct = report.skills.reduce((sum, skill) => sum + skill.first_correct, 0);
+  const display = count => total ? num(count) + ' / ' + num(total) : '—';
+  return {independent: display(report.independent), correct: display(correct), total};
+}
 function studentProgress(l, r, room) {
-  const hasPlay = r.answers || r.session_count || r.help || r.examples;
-  const top = [];
+  const practice = practiceSummary(r);
+  const hasPlay = practice.total > 0;
+  const top = hasPlay ? h('div', {class: 'report-strip'},
+    summaryValue(t('kpiFirstTry'), practice.correct),
+    summaryValue(t('kpiIndependent'), practice.independent),
+    summaryValue(t('kpiLastPlayed'), relTime(r.last_seen))) : h('p', {class: 'note', text: t('noPracticePeriod')});
   const queue = queueCard(l);
-  // The group's sent work, only what this learner gets.
-  const sent = room ? later(async () => h('div', {style: 'margin-bottom:16px'}, sentWork(room, await getOverview(room.id), {learner: l.id}))) : null;
-  if (!hasPlay) top.push(emptyState(t('noPlayTitle'), t('noPlayText')));
-  else top.push(h('div', {class: 'kpis four'},
-    kpi(t('kpiCorrect'), r.correct + ' / ' + r.answers, {tint: 'mint', iconName: 'check', toneName: tone(pct(r.correct, r.answers)), sub: fmtPct(pct(r.correct, r.answers))}),
-    kpi(t('kpiIndependent'), num(r.independent), {tint: 'mint', iconName: 'star', sub: t('independentSub')}),
-    kpi(t('kpiMistakes'), num(r.mistakes), {tint: 'peach', iconName: 'x'}),
-    kpi(t('kpiHelp'), num(r.help), {tint: 'peach', iconName: 'help', sub: t('examplesSub', {n: r.examples})}),
-    kpi(t('kpiPlayTime'), duration(r.seconds), {tint: 'sky', iconName: 'clock', sub: t('nSessions', {n: r.session_count})}),
-    kpi(t('kpiSpeed'), r.median_seconds == null ? '—' : t('unitSec', {n: Math.round(r.median_seconds)}), {tint: 'sky', iconName: 'pulse', sub: t('speedSub')}),
-    kpi(t('kpiInput'), r.choices + ' · ' + r.keypad, {tint: 'sky', iconName: 'sliders', sub: t('inputSub')}),
-    kpi(t('kpiLastPlayed'), relTime(r.last_seen), {tint: 'sky', iconName: 'clock'})));
+  const sent = room ? disclosure(t('workHistory'), later(async () => sentWork(room, await getOverview(room.id), {learner: l.id}))) : null;
   const reco = learnerRecommendation(r);
   const recoView = reco ? h('div', {class: 'reco'}, h('h4', null, icon('sparkle'), skillName(reco.topic, reco.difficulty)),
     h('p', {text: reco.kind === 'weak' ? t('recoLearnerWeak', {p: reco.accuracy, n: reco.questions}) : reco.kind === 'repeat' ? t('recoLearnerRepeat') : t('recoLearnerReady', {from: levelName(reco.from)})}),
     h('div', {class: 'row'},
-      // A next level they have not answered yet is not in their history, so it opens as a free choice.
-      canAssign(l, room) || room ? topicSendButton({room: room?.id, members: [l.id], learner: l.id, canTopic: canAssign(l, room), topic: reco.topic, difficulty: reco.difficulty}, reco.kind !== 'ready') : null))
+      canAssign(l, room) || room ? topicSendButton({room: room?.id, members: [l.id], learner: l.id, canTopic: canAssign(l, room), topic: reco.topic, difficulty: reco.difficulty}) : null))
     : h('div', {class: 'empty small', text: hasPlay ? t('noRecoGood') : t('noRecoYet')});
-  if (!hasPlay) return [top, queue, sent, card(t('nextStep'), null, recoView)];
-  return [top, queue, sent,
-    h('div', {class: 'cols'}, card(t('nextStep'), t('nextStepLearnerLead'), recoView), card(t('dailyActivity'), t('dailyActivityLead'), dayChart(r.daily), null, 'sky')),
-    h('div', {class: 'cols', style: 'margin-top:16px'}, card(t('byOperation'), t('byOperationLead'), operationsView(r.operations), null, 'mint'), card(t('byLevel'), t('byLevelLead'), levelsView(r.levels), null, 'mint')),
-    h('div', {class: 'cols', style: 'margin-top:16px'},
-      card(t('byTopic'), t('firstTrySub'), r.topics.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('topic')}), h('th', {text: t('colFirstTry')}), h('th', {class: 'num', text: t('kpiMistakes')}))),
-        h('tbody', null, r.topics.map(x => h('tr', null, h('td', {text: topicName(x.topic)}), h('td', {style: 'min-width:160px'}, meter(pct(x.first_correct, x.questions), x.first_correct + '/' + x.questions)), h('td', {class: 'num', text: x.mistakes}))))) : h('div', {class: 'empty small', text: t('noAnswersYet')}), null, 'mint'),
-      card(t('repeatedMistakes'), t('repeatedMistakesLead'), r.repeated.length ? h('div', {class: 'list'}, r.repeated.map(x => h('div', {class: 'list-row'}, h('strong', {class: 'grow', text: displayFact(x.fact)}), badge(t('nTimes', {n: x.mistakes}), 'bad')))) : h('div', {class: 'empty small', text: t('noRepeatedMistakes')}), null, 'peach')),
-    h('div', {class: 'cols', style: 'margin-top:16px'},
-      card(t('recentSessions'), null, r.sessions.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('mode')}), h('th', {class: 'num', text: t('colTime')}), h('th', {text: t('when')}))),
-        h('tbody', null, r.sessions.map(s => h('tr', null, h('td', {text: modeName(s.mode)}), h('td', {class: 'num', text: duration(s.seconds)}), h('td', {text: dateTimeText(s.last_seen)}))))) : h('div', {class: 'empty small', text: t('noSessions')}), null, 'sky'),
-      card(t('activityRuns'), null, r.runs.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('activity')}), h('th', {text: t('score')}), h('th', {text: t('when')}))),
-        h('tbody', null, r.runs.map(x => h('tr', null, h('td', {text: x.title}), h('td', null, badge(x.correct + ' / ' + x.total, tone(pct(x.correct, x.total))), x.answered < x.total ? h('small', {class: 'muted', text: ' ' + t('unfinished')}) : null), h('td', {text: dateTimeText(x.last_seen)}))))) : h('div', {class: 'empty small', text: t('noRuns')}), null, 'aqua')),
-    h('p', {class: 'small', style: 'margin-top:16px', text: t('reportFootnote', {s: r.supported, e: r.examples})})];
+  const topics = r.topics.length ? disclosure(t('topicDetailsLabel'),
+    h('div', {class: 'card'}, h('h3', {text: t('kpiFirstTry')}),
+      h('div', {class: 'list'}, r.topics.map(x => h('div', {class: 'list-row'},
+        h('span', {class: 'grow', text: topicName(x.topic)}),
+        h('span', {text: x.first_correct + ' / ' + x.questions}),
+        h('strong', {text: fmtPct(pct(x.first_correct, x.questions))})))))) : null;
+  const runs = r.runs.length ? disclosure(t('activityRuns'),
+    h('div', {class: 'card list'}, r.runs.map(x => h('div', {class: 'list-row'},
+      h('span', {class: 'grow'}, h('strong', {text: x.title}), h('div', {class: 'small muted', text: dateTimeText(x.last_seen)})),
+      x.answered < x.total ? badge(t('inProgress'), 'warn') : null, h('span', {text: x.correct + ' / ' + x.total}))))) : null;
+  return [top, hasPlay ? h('p', {class: 'small result-note', text: t('resultNote')}) : null,
+    h('div', {class: 'cols'}, hasPlay ? card(t('nextStep'), null, recoView) : null, queue),
+    topics, sent, runs];
 }
 // ---------- Assignment queue ----------
 // Everything a learner still has to play, in the order the game's Play button gives it, from every adult.
@@ -829,88 +793,51 @@ function queueName(item) {
   if (item.kind === 'set') return item.title + (item.ops?.length ? ' · ' + item.ops.map(o => OP_SIGNS[o] || o).join(' ') : '');
   return skillName(item.topic, item.difficulty);
 }
-// Days until a number of questions is played, from the learner's first-try answers per day.
-function queueEta(questions, pace) {
-  if (!questions) return t('queueEtaNow');
-  if (!pace) return t('queueNoPace');
-  const days = questions / pace;
-  return days < 1 ? t('queueEtaToday') : t('queueEtaDays', {d: Math.ceil(days)});
-}
-// With removable, the adult's own topic work in the list gets a Remove button.
-function queueRows(view, limit, removable = false) {
-  let ahead = 0;
-  const rows = view.items.map((item, i) => {
-    const left = queueLeft(item), eta = queueEta(ahead + left, view.pace);
-    ahead += left;
-    return h('div', {class: 'list-row'},
-      h('span', {class: 'dot aqua'}, icon(item.kind === 'set' ? 'book' : 'layers')),
-      h('div', {class: 'grow'}, h('strong', {text: (i + 1) + '. ' + queueName(item)}),
-        h('div', {class: 'small muted', text: [t('queueKind_' + item.kind), item.mine ? t('queueYou') : item.teacher,
-          item.ends_on ? t('queueDue', {date: dateText(item.ends_on)}) : null].filter(Boolean).join(' · ')})),
-      h('div', {class: 'small queue-left'}, h('div', {text: t('queueLeft', {n: left})}), h('div', {class: 'muted', text: eta})),
-      removable && item.mine && item.kind === 'topic' ? h('button', {type: 'button', class: 'btn ghost sm', on: {click: e => busy(e.currentTarget, async () => {
-        if (!await confirmDialog(t('removeAssignmentConfirm'), {confirmLabel: t('remove')})) return;
-        await rpc('remove_assignment', {assignment: item.id}); await refreshAll(t('assignmentRemoved'));
-      })}}, t('remove')) : null);
-  });
-  if (limit && rows.length > limit) return [...rows.slice(0, limit), h('p', {class: 'small muted', text: t('queueMore', {n: rows.length - limit})})];
-  return rows;
-}
-function queueCard(l) {
+// Changes on an individual report must never withdraw work from classmates.
+function queueCard(learner) {
   return later(async () => {
-    const [view] = await rpc('learner_queues', {members: [l.id]});
-    if (!view) return null;
-    const total = queueQuestions(view.items);
-    return h('div', {style: 'margin-bottom:16px'}, card(t('queueTitle'),
-      view.items.length ? t('queueSummary', {n: view.items.length, q: total}) + ' · ' + queueEta(total, view.pace) + '. ' + t('queueLead') : t('queueLead'),
-      view.items.length ? h('div', {class: 'list'}, queueRows(view, 12, true)) : h('div', {class: 'empty small', text: t('queueEmpty')}), null, 'aqua'));
+    const [view] = await rpc('learner_queues', {members: [learner.id]});
+    if (!view) throw Error(t('workLoadError'));
+    const items = view.items.filter(queueLeft);
+    const row = item => h('div', {class: 'list-row'},
+      h('div', {class: 'grow'}, h('strong', {text: queueName(item)}),
+        h('div', {class: 'small muted', text: [t('queueLeft', {n: queueLeft(item)}),
+          item.ends_on ? t('queueDue', {date: dateText(item.ends_on)}) : null,
+          item.mine ? t('queueYou') : item.teacher].filter(Boolean).join(' · ')})),
+      item.mine ? h('button', {type: 'button', class: 'btn ghost sm', on: {click: e => busy(e.currentTarget, async () => {
+        if (!await confirmDialog(t('removeForOne', {name: learner.nickname, work: queueName(item)}), {confirmLabel: t('remove')})) return;
+        await rpc('withdraw_work', {kind: item.kind, work: item.id, members: [learner.id]});
+        await refreshAll(t('assignmentRemoved'));
+      })}}, t('remove')) : null);
+    return card(t('upNext'), null, items.length ? h('div', {class: 'list'}, row(items[0]),
+      items.length > 1 ? disclosure(t('remainingWork', {n: items.length - 1}), items.slice(1).map(row)) : null)
+      : h('p', {text: t('nothingWaiting')}));
   });
-}
-function dayChart(days) {
-  if (!days.length) return h('div', {class: 'empty small', text: t('noAnswersYet')});
-  const map = new Map(days.map(d => [d.day, d]));
-  let list = periodDays().map(day => ({day, last: day, ...(map.get(day) || {answers: 0, correct: 0})}));
-  // Long ranges show one bar per week so every bar stays wide enough to read.
-  const weekly = list.length > 92;
-  if (weekly) {
-    const weeks = [];
-    for (let i = 0; i < list.length; i += 7) { const part = list.slice(i, i + 7);
-      weeks.push({day: part[0].day, last: part.at(-1).day, answers: part.reduce((n, d) => n + d.answers, 0), correct: part.reduce((n, d) => n + d.correct, 0)}); }
-    list = weeks;
-  }
-  const max = Math.max(1, ...list.map(d => d.answers));
-  const gap = list.length > 60 ? 1 : list.length > 31 ? 2 : 3;
-  const label = d => (d.day === d.last ? dateText(d.day) : shortDay(d.day) + ' – ' + dateText(d.last)) + ': ' + t('correctOf', {c: d.correct, n: d.answers});
-  return [h('div', {class: 'days', role: 'img', 'aria-label': t('dailyActivity'), style: `grid-template-columns:repeat(${list.length},minmax(0,56px));gap:${gap}px`}, list.map(d => h('div', {class: 'd', title: label(d)},
-    h('i', {style: `height:${(d.answers - d.correct) / max * 100}%`}), h('i', {class: 'c', style: `height:${d.correct / max * 100}%;border-radius:${d.answers > d.correct ? 0 : 'min(4px,30%) min(4px,30%) 0 0'}`})))),
-    h('div', {class: 'days-axis', style: list.length === 1 && list[0].day === list[0].last ? 'justify-content:center' : null},
-      h('span', {text: dateText(list[0].day)}), list.length === 1 && list[0].day === list[0].last ? null : h('span', {text: dateText(list.at(-1).last)})),
-    h('div', {class: 'legend'}, h('span', null, h('i', {style: 'background:var(--good)'}), t('legendCorrect')), h('span', null, h('i', {style: 'background:var(--bad-bar)'}), t('legendOther')), weekly ? h('span', {class: 'muted', text: t('weeklyBars')}) : null)];
-}
-function levelsView(levels) {
-  if (!levels.length) return h('div', {class: 'empty small', text: t('noAnswersYet')});
-  return h('div', {class: 'op-list'}, levels.map(x => h('div', {class: 'op'}, h('span', {class: 'sym', style: 'font-size:1rem', text: '★'.repeat(x.difficulty + 1)}),
-    h('div', null, h('div', {class: 'top'}, h('strong', {text: levelName(x.difficulty)}), h('span', {text: t('correctOf', {c: x.first_correct, n: x.questions})})), meter(pct(x.first_correct, x.questions))))));
 }
 
 // ---------- Parent pages ----------
 function pageParentHome() {
   const learners = myLearners();
-  const head = hero(t('helloName', {name: state.username}), t('parentHomeLead'));
-  if (!learners.length) return [head, emptyState(t('noChildrenTitle'), t('noChildrenText'), h('div', {class: 'row', style: 'justify-content:center'},
-    h('button', {type: 'button', class: 'btn primary', on: {click: () => openAddChild()}}, icon('plus'), t('addChild')),
-    h('button', {type: 'button', class: 'btn secondary', on: {click: () => openAddChild('code')}}, icon('key'), t('haveParentCode'))))];
-  return [head, h('div', {class: 'toolbar'}, h('h2', {text: t('navMyChildren')}), periodControl()),
-    h('div', {class: 'class-cards'}, learners.map(l => {
-      return h('a', {class: 'card class-card', href: '#/student/' + l.id},
-        h('div', {class: 'who'}, avatar(l.nickname, 'lg'), h('div', null, h('h3', {text: l.nickname}), h('small', {text: classesOf(l.id).map(c => c.name).join(', ') || t('noClassYet')}))),
-        later(() => getReport(l.id).then(r => [meter(pct(r.correct, r.answers)),
-          h('div', {class: 'stats'}, h('div', null, h('b', {text: num(r.answers)}), h('small', {text: t('answers')})),
-            h('div', null, h('b', {text: durationShort(r.seconds)}), h('small', {text: t('playTime')}))),
-          h('small', {class: 'muted', text: t('lastPlayedAt', {x: r.last_seen ? relTime(r.last_seen) : t('neverPlayed')})})])),
-        h('div', {class: 'chips'}, l.login ? badge(t('hasLogin'), 'ok', 'key') : badge(t('noLoginYet'), 'warn', 'key')));
-    }), h('button', {type: 'button', class: 'card class-card', style: 'place-content:center;justify-items:center;border-style:dashed;color:var(--muted)', on: {click: openAddChild}}, icon('plus'), h('strong', {text: t('addChild')}))),
-    h('div', {class: 'cols', style: 'margin-top:16px'}, joinClassCard(), card(t('howItWorks'), null, h('div', {class: 'list'}, [t('how1'), t('how2'), t('how3')].map((text, i) => h('div', {class: 'list-row'}, badge(String(i + 1), 'info'), h('p', {class: 'grow', style: 'color:var(--ink)', text})))), null, 'sky'))];
+  const add = h('button', {type: 'button', class: 'btn secondary', on: {click: () => openAddChild()}}, icon('plus'), t('addChild'));
+  const head = pageHead({title: t('navMyChildren'), actions: learners.length ? [reportPeriod(), add] : null});
+  if (!learners.length) return [head, emptyState(t('noChildrenTitle'), t('noChildrenText'),
+    h('div', {class: 'row', style: 'justify-content:center'}, add,
+      h('button', {type: 'button', class: 'btn primary', on: {click: () => openAddChild('code')}}, icon('key'), t('haveParentCode'))))];
+  return [head, h('div', {class: 'child-list'}, learners.map(l => {
+    const href = '#/student/' + l.id;
+    return h('section', {class: 'card child-card'},
+      h('div', {class: 'who'}, avatar(l.nickname, 'lg'), h('div', null, h('h2', {text: l.nickname}),
+        h('span', {class: 'small muted', text: classesOf(l.id).map(c => c.name).join(', ') || t('noClassYet')}))),
+      later(async () => {
+        const r = await getReport(l.id);
+        const reco = learnerRecommendation(r), practice = practiceSummary(r);
+        return [practice.total ? h('div', {class: 'child-result'}, summaryValue(t('kpiIndependent'), practice.independent),
+          summaryValue(t('kpiLastPlayed'), relTime(r.last_seen))) : h('p', {text: t('noPracticePeriod')}),
+          reco ? h('p', {class: 'practice-line'}, icon('sparkle'), t('tryNext', {skill: skillName(reco.topic, reco.difficulty)})) : null];
+      }),
+      h('div', {class: 'row'}, h('a', {class: 'btn primary', href, text: t('seeProgress')}),
+        h('a', {class: 'btn secondary', href: href + '/access', text: t(l.login ? 'gameLogin' : 'setUpLogin')})));
+  })), disclosure(t('joinClassTitle'), joinClassCard())];
 }
 function joinClassCard(learner) {
   const learners = myLearners();
@@ -1087,7 +1014,7 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
   let dueTouched = false;
   due.el.addEventListener('change', () => { dueTouched = true; warn(); });
   const amountSlot = h('div');
-  const dueSlot = h('div', {class: 'grid2 send-due'}, field(t('dueDateOptional'), due.el), amountSlot);
+  const dueSlot = h('div', {class: 'grid2 send-due'}, amountSlot, field(t('dueDateOptional'), due.el));
   const freeSet = setDetails({skills, onChange: warn, start: questions?.length ? 'given' : members?.length || topic || difficulty ? 'fill' : 'blank', questions, title});
   const historySet = setDetails({skills, onChange: warn, start: 'none', readOnly: true});
   // Why a form cannot be used here, or null when it can.
@@ -1121,7 +1048,11 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
     const my = ++token, reason = kindBlocked(kind);
     [...kindSeg.children].forEach((b, i) => b.classList.toggle('off', Boolean(kindBlocked(['topic', 'set'][i]))));
     lead.textContent = t('sendLead_' + source + '_' + kind);
+    options.hidden = !!setBlocked() && source === 'free' && kind === 'topic';
+    options.querySelector('summary').textContent = source === 'free' && kind === 'topic' ? t('assignmentOptions') :
+      t(source === 'free' ? 'sourceFree' : 'sourceHistory') + ' · ' + t(kind === 'topic' ? 'assignTopic' : 'questionSetShort');
     skillSlot.hidden = dueSlot.hidden = detailsSlot.hidden = Boolean(reason);
+    amountSlot.hidden = kind !== 'topic';
     put(amountSlot, kind === 'topic' ? [topicWork.amountField] : []);
     if (send) send.replaceChildren(...(kind === 'topic' ? [t('assign')] : [icon('send'), t('publish')]));
     put(mistakesSlot, kind === 'set' && !reason ? [mistakesToggle] : []);
@@ -1196,7 +1127,9 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
     example.textContent = example.hidden ? '' : t('sampleQuestion', {q: puzzleExample(skill, level)});
     preview.textContent = !ids.length ? t('chooseStudents') : !available ? '' :
       kind === 'topic' && !topicWork.valid() ? t('checkAmount') :
-      label + ' · ' + t('sendCounts', {n: ids.length, q: amount}) + ' · ' + (due.value ? dateText(due.value) : t('noDueDate'));
+      [ids.length === 1 ? findLearner(ids[0])?.nickname : findClass(who.room)?.name, label,
+        ids.length === 1 ? t('questionTotal', {n: amount}) : t('sendCounts', {n: ids.length, q: amount}),
+        due.value ? t('dueOn', {date: dateText(due.value)}) : t('noDueDate')].filter(Boolean).join(' · ');
     if (!ids.length || !available) { queuesFor = queues = null; warnSlot.replaceChildren(); return; }
     const key = [...ids].sort().join(',');
     if (queuesFor !== key) { queuesFor = key; queues = checkQueues(ids); warnSlot.replaceChildren(); }
@@ -1268,7 +1201,10 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
     } finally { submitting = inner.inert = false; }
   }
   const requiredHistory = h('div', {class: 'required-history'});
-  const {dialog} = modal({title: t('sendAssignments'), body: [head, lead, ...[who.el].flat(), skillSlot, example, dueSlot, mistakesSlot, requiredHistory, detailsSlot, warnSlot, history],
+  const options = disclosure(t('assignmentOptions'), head, lead);
+  options.open = source !== 'free' || kind !== 'topic';
+  const {dialog} = modal({title: t('sendAssignments'), body: [...[who.el].flat(),
+    difficulty === 2 ? h('p', {class: 'note', text: t('oldDifficulty')}) : null, skillSlot, example, dueSlot, options, mistakesSlot, requiredHistory, detailsSlot, warnSlot, history],
     actions: [{label: t('cancel')}, {label: t('assign'), kind: 'primary', run: submit}]});
   dialog.addEventListener('cancel', event => { if (submitting) event.preventDefault(); });
   dialog.querySelector('.modal-foot').prepend(preview);
@@ -1385,7 +1321,7 @@ function whoPicker({room, members, learner, onChange}) {
     target = learner ? fixedTarget([learner]) : current ? targetPicker(current, ids, onChange) : ownPicker(ids, onChange);
     holder.replaceChildren(target.el);
   };
-  const groupSel = !learner && current && owned.length > 1 && owned.some(c => c.id === current) ? select(owned.map(c => [c.id, c.name]), current) : null;
+  const groupSel = !learner && !members?.length && current && owned.length > 1 && owned.some(c => c.id === current) ? select(owned.map(c => [c.id, c.name]), current) : null;
   groupSel?.addEventListener('change', () => { current = groupSel.value; build(null); onChange(); });
   build(members);
   return {el: [groupSel ? field(t('class'), groupSel) : null, holder].filter(Boolean), get room() { return current; },
@@ -1417,8 +1353,8 @@ function skillPair(topicSel, levelSel, onChange) {
       limited = false;
       const topic = topicSel.value, level = levelSel.value;
       topicSel.onchange = null;
-      topicSel.replaceChildren(...TOPICS_EN.map((_, i) => h('option', {value: String(i), text: topicName(i)})));
-      levelSel.replaceChildren(...[0, 1, 2].map(i => h('option', {value: String(i), text: levelName(i)})));
+      topicSel.replaceChildren(...practiceOrder.map(i => h('option', {value: String(i), text: topicName(i)})));
+      levelSel.replaceChildren(...practiceLevels.map(i => h('option', {value: String(i), text: levelName(i)})));
       topicSel.disabled = levelSel.disabled = false;
       topicSel.value = topic || '0'; levelSel.value = level || '0';
     }
@@ -1428,7 +1364,7 @@ function skillPair(topicSel, levelSel, onChange) {
 function topicDetails(initial, onChange) {
   const amount = h('input', {type: 'number', min: 1, max: 100, value: String(initial), required: true});
   amount.addEventListener('input', onChange);
-  return {amountField: field(t('numberOfQuestions'), amount), el: [h('div', {class: 'note'}, icon('info'), h('span', {text: t('assignmentGameNote')}))],
+  return {amountField: field(t('numberOfQuestions'), amount), el: [],
     valid: () => amount.checkValidity(), focus: () => amount.focus(), amount: () => Number(amount.value)};
 }
 // The questions of a question set, filled from the shared topic and level. start says what a new form
@@ -1509,11 +1445,11 @@ function setDetails({skills, onChange, start = 'blank', readOnly = false, questi
 function fillRow(seg) { seg.classList.add('fill'); return seg; }
 // Keeps a topic and a level list to the given "topic:level" pairs; the level list follows the topic.
 function limitSkills(topicSel, levelSel, pairs) {
-  const topics = [...new Set([...pairs].map(k => Number(k.split(':')[0])))].sort((a, b) => a - b);
+  const topics = practiceOrder.filter(i => practiceLevels.some(d => pairs.has(i + ':' + d)));
   const keepTopic = topics.includes(Number(topicSel.value)) ? Number(topicSel.value) : topics[0];
   topicSel.replaceChildren(...topics.map(i => h('option', {value: String(i), text: topicName(i)})));
   const fillLevels = () => {
-    const levels = [0, 1, 2].filter(d => pairs.has(topicSel.value + ':' + d));
+    const levels = practiceLevels.filter(d => pairs.has(topicSel.value + ':' + d));
     const keep = levels.includes(Number(levelSel.value)) ? Number(levelSel.value) : levels[0];
     levelSel.replaceChildren(...levels.map(d => h('option', {value: String(d), text: levelName(d)})));
     if (levels.length) levelSel.value = String(keep);
@@ -1535,7 +1471,7 @@ function solvedSummary(data, onRule) {
   const row = (e, many) => h('div', {class: 'solved-row'}, h('span', {text: skillName(e.topic, e.difficulty)}), meter(pct(e.correct, e.first), e.correct + '/' + e.first),
     h('small', {class: 'muted', text: [t('solvedStats', {n: e.first, m: e.mistakes}), many ? t('solvedStudents', {n: e.learners, total: many}) : null].filter(Boolean).join(' · ')}));
   return {el, update(ids, mistakes = [], free = false) {
-    const sets = ids.map(id => new Set((data.byLearner.get(id) || []).map(s => s.topic + ':' + s.difficulty)));
+    const sets = ids.map(id => new Set((data.byLearner.get(id) || []).filter(s => practiceLevels.includes(s.difficulty)).map(s => s.topic + ':' + s.difficulty)));
     // A free choice limits nothing, so it lists what any of them answered and needs no rule.
     if (ruleSeg) ruleSeg.hidden = free;
     const pairs = !sets.length ? new Set() : free || rule === 'any' ? new Set(sets.flatMap(s => [...s])) : new Set([...sets[0]].filter(k => sets.every(s => s.has(k))));
@@ -1599,14 +1535,11 @@ async function yearMistakes(ids) {
   }
   return [...byFact.values()].sort((a, b) => b.learners - a.learners || b.mistakes - a.mistakes);
 }
-// The buttons around the portal all open the same dialog, each on its own tab.
-// The one send button of a recommendation: the menu opens on its topic and level, from their history
-// (where they struggle and their mistakes) unless the topic is new to them; the form is chosen there.
-function topicSendButton(options, fromHistory = true) {
-  return h('button', {type: 'button', class: 'btn primary sm', on: {click: () => openSendModal({...options, mode: fromHistory ? 'solved' : 'topic'})}}, icon('send'), t('sendOnTopic'));
+// A recommendation already names the exact skill and recipients.
+function topicSendButton(options) {
+  return h('button', {type: 'button', class: 'btn primary sm', on: {click: () => openSendModal(options)}}, icon('send'), t('sendOnTopic'));
 }
 function openActivityModal(options) { openSendModal({...options, mode: 'set'}); }
-function openAssignModal(options) { openSendModal({...options, mode: 'topic'}); }
 function sendButton(options, small = false) {
   return h('button', {type: 'button', class: 'btn ' + (small ? 'secondary sm' : 'primary'), on: {click: () => openSendModal(options)}}, icon('send'), t('sendAssignments'));
 }
