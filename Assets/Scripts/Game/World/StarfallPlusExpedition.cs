@@ -103,9 +103,9 @@ public sealed partial class StarfallPlusGame
     private void DrawExpeditionNotice()
     {
         if (currentExpeditionNotice == null || expeditionNoticeTime <= 0 || !FieldControlsAvailable || noticeTimer > 0) return;
-        UiCard(new Rect(355, 110, 565, 82), Gold);
-        UiText(currentExpeditionNotice.Title.Replace("ACHIEVEMENT · ", "New badge: "), new Rect(373, 117, 529, 30), 23, true, UiBlue);
-        UiText(currentExpeditionNotice.Body.Replace("color credits", "color credits"), new Rect(373, 152, 529, 31), 18, false, UiMuted);
+        HudPanel(new Rect(355, 110, 565, 82), LightHud);
+        UiText(currentExpeditionNotice.Title.Replace("ACHIEVEMENT · ", "New badge: "), new Rect(373, 117, 529, 30), 22, true, LightHud ? UiBlue : HudAmber);
+        UiText(currentExpeditionNotice.Body, new Rect(373, 147, 529, 40), 18, false, LightHud ? UiMuted : HudWhite);
     }
 
     private int TotalLearning(bool independent)

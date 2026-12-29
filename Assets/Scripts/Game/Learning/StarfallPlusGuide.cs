@@ -170,8 +170,9 @@ public sealed partial class StarfallPlusGame
     {
         if (!FieldControlsAvailable || learningProfile.GuideVersion >= 1) return;
         string[] tasks = { "Meet Bot", "Try moving", "Collect a resource", "Open Build & upgrade", "Choose an upgrade", "Finish the puzzle", "Prepare for wave", "Start the wave", "Protect the ship", "Tutorial complete" };
-        UiCard(new Rect(24, 112, 280, 65), Cyan);
-        UiText(tasks[Mathf.Clamp(learningProfile.GuideStep, 0, 9)], new Rect(40, 121, 248, 47), 22, true);
+        HudPanel(new Rect(24, 110, 284, 58), LightHud);
+        Fill(37, 128, 4, 22, HudAmber);
+        UiText(tasks[Mathf.Clamp(learningProfile.GuideStep, 0, 9)], new Rect(52, 110, 248, 58), 20, true, LightHud ? HudInk : HudWhite);
     }
 
     private void DrawGuideDialogue()

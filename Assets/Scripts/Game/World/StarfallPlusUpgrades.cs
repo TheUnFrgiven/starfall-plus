@@ -221,7 +221,7 @@ public sealed partial class StarfallPlusGame
             UiText(i == 0 ? "Metal" : "Crystals per solve", new Rect(box.x + 132, box.y + 102, 224, 44), 22, true);
         }
         UiText((dawnCleanDefense ? "Clean defense! " : "") + "Solve questions for crystals. Health +" + Mathf.Min(10, coreMaxHp - coreHp) + (ShieldEnabled ? ". Shield recharges before the next wave." : "."), new Rect(250, 500, 780, 65), 23, false, UiMuted, TextAnchor.MiddleCenter);
-        if (MenuButton(IsLessonExpedition ? (night == LessonNightCount ? "Collect & finish mission" : "Collect & start the next wave") : "Collect & keep exploring", new Rect(300, 610, 680, 76), Cyan, true, true)) ClaimWaveRewards();
+        if (DeckButton(IsLessonExpedition ? (night == LessonNightCount ? "Collect & finish mission" : "Collect & start the next wave") : "Collect & keep exploring", new Rect(300, 610, 680, 76), 0, true)) ClaimWaveRewards();
     }
 
     private void ClaimWaveRewards()
@@ -251,7 +251,7 @@ public sealed partial class StarfallPlusGame
     {
         if (rewardHudFlash <= 0) return;
         Color color = new Color(1, .8f, .35f, .35f + .3f * Mathf.Sin(corePulse * 8));
-        float left = GameHudX(993);
-        Fill(left, 18, 263, 3, color); Fill(left, 75, 263, 3, color);
+        Rect r = HudCrystalBounds;
+        Fill(r.x + 10, r.yMax - 5, r.width - 20, 3, color);
     }
 }
