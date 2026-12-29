@@ -73,6 +73,14 @@ for (const [i, [name, klass, profile]] of profiles.entries()) {
   const id = managed.get(name) ?? await call(owner, 'add_learner', {nickname: name});
   if (!managed.has(name)) await call(owner, 'join_class', {learner: id, code: klass});
   if (i % 2 === 0) await call(owner, 'set_comparisons', {learner: id, enabled: true});
+  // Only verified portal questions earn weekly points. Keep them separate from game event fixtures.
+  if (klass === room && i % 2 === 0 && !profile.inactive) {
+    for (let n = 0; n < 7 - i / 2; n++) {
+      const q = await call(owner, 'new_challenge', {learner: id, topic: 2, difficulty: n % 3});
+      const answer = 10 - Number(q.prompt.split(' ')[0]);
+      await call(owner, 'answer_challenge', {challenge: q.id, value: answer, helped: false});
+    }
+  }
   learners[name] = {id, owner, room: klass, ...profile};
 }
 await db.query('insert into auth.users values($1,$2,now(),$3,$4)', [uuid(900), 'ada_star@students.starfall.invalid', JSON.stringify({username: 'ada_star'}), JSON.stringify({starfall_learner: learners.Ada.id})]);

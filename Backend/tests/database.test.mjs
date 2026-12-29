@@ -92,6 +92,15 @@ test('real Postgres: parent/teacher isolation, replay guard and private class sc
  assert.equal((await db.query('select * from public.device_attempts')).rows.length,1);
  const summary=(await rpc('select public.dashboard_data() data')).data; assert.equal(summary.topics[0].first_checks,1); assert.equal(summary.topics[0].median_seconds,12);
  await actor(1); const board=(await rpc('select public.class_board($1,2,0) data',[room])).data; assert.equal(board.rows[0].points,1);
+ // The legacy topic and level parameters must not hide scores across subjects or levels.
+ await actor(0);
+ for (const [level,helped] of [[1,false],[2,false],[2,true]]) {
+   const q=(await rpc('select public.new_challenge($1,2,$2) data',[learner,level])).data;
+   await db.query('select public.answer_challenge($1,$2,$3)',[q.id,10-Number(q.prompt.split(' ')[0]),helped]);
+ }
+ await actor(1);
+ const score=(await rpc('select public.class_board($1,0,0) data',[room])).data.rows[0];
+ assert.deepEqual([score.easy_questions,score.medium_questions,score.hard_questions,score.questions,score.points],[1,1,1,3,6]);
  await actor(2); await assert.rejects(db.query('select public.class_board($1,2,0)',[room]));
  await assert.rejects(db.query('select public.account_email($1)',['adult_0']));
  await actor(0); await db.query('select public.leave_class($1,$2)',[learner,room]);
@@ -151,6 +160,17 @@ test('real Postgres: student logins, class activities, replay and private report
  await actor(outsider);
  assert.equal((await call('portal_state')).learners[0].login,null);
  await assert.rejects(call('student_activities',learner));
+ await assert.rejects(call('student_class_board',learner));
+ await actor(student);
+ assert.deepEqual((await call('student_class_board',learner)).rows,[]);
+ await actor(parent);
+ await call('set_comparisons',learner,true);
+ await actor(student);
+ const scores = (await call('student_class_board',learner)).rows;
+ assert.equal(scores.length,1);
+ assert.equal(scores[0].points,0);
+ assert.equal('id' in scores[0],false);
+ await actor(outsider);
  await assert.rejects(call('publish_activity',room,'Imposter',JSON.stringify(pool)));
  await actor(student);
  assert.deepEqual((await call('student_activities',learner)).activities[0].questions,pool);

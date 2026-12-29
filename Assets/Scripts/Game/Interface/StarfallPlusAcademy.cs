@@ -101,13 +101,13 @@ public sealed partial class StarfallPlusGame
             if (direction != 0)
             {
                 if (hubPage == HubPage.Home) homeChoice = (homeChoice + direction + HomeItems.Length) % HomeItems.Length;
-                else moreChoice = (moreChoice + direction + 3) % 3;
+                else moreChoice = (moreChoice + direction + 2) % 2;
                 menuNavPending = true;
             }
             if (Input.GetKeyDown(KeyCode.Return))
             {
                 if (hubPage == HubPage.Home) OpenHomeItem(HomeItems[Mathf.Min(homeChoice, HomeItems.Length - 1)]);
-                else NavigateHub(moreChoice == 0 ? HubPage.Achievements : moreChoice == 1 ? HubPage.Progress : HubPage.Armory);
+                else NavigateHub(moreChoice == 0 ? HubPage.Achievements : HubPage.Armory);
             }
             return true;
         }
@@ -136,7 +136,6 @@ public sealed partial class StarfallPlusGame
             if (Input.GetKeyDown(KeyCode.Return)) { PlayExpedition(selectedLesson); return true; }
             if (Input.GetKeyDown(KeyCode.P)) { StartStudySession(selectedLesson); return true; }
         }
-        if (hubPage == HubPage.Progress && Input.GetKeyDown(KeyCode.Tab)) profileTab = (profileTab + 1) % 3;
         if (hubPage == HubPage.Achievements)
         {
             UpdateCollectionNavigation();
@@ -256,9 +255,14 @@ public sealed partial class StarfallPlusGame
         Matrix4x4 matrix = GUI.matrix;
         GUI.matrix *= Matrix4x4.TRS(new Vector3(position.x, position.y, 0), Quaternion.identity, new Vector3(zoom, zoom, 1));
         pilotPosition = Vector2.zero; pilotAimAngle = angle; pilotWalking = false; pilotWeaponKick = pilotMuzzleFlash = 0;
-        Vector2 direction = AimDirection(angle);
-        pilotFacing = Mathf.Abs(direction.x) > Mathf.Abs(direction.y) ? direction.x < 0 ? 2 : 3 : direction.y < 0 ? 1 : 0;
-        DrawPilot();
+        float bob = reducedMotion ? 0 : Mathf.Sin(corePulse * 2) * .7f;
+        DrawLiveryPortrait(learningProfile.Accent, new Vector2(0, -8 + bob), 88);
+        pilotFacing = 0;
+        // Front pose's hands meet at the center of the sprite; place the weapon grip there.
+        pilotPosition = new Vector2(14, 0);
+        drawingMenuPilot = true;
+        DrawPilotWeapon();
+        drawingMenuPilot = false;
         GUI.matrix = matrix; pilotPosition = previousPosition; pilotAimAngle = previousAngle; pilotFacing = previousFacing;
         pilotWalking = previousWalk; pilotWeaponKick = previousKick; pilotMuzzleFlash = flash;
     }

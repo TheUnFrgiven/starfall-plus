@@ -36,7 +36,7 @@ public sealed partial class StarfallPlusGame
                 if (phase == Phase.Day && BuildAction.Contains(hudAt)) { OpenEquipmentBay(RecommendedUpgrade); break; }
                 if (phase == Phase.Day && QuestionAction.Contains(hudAt)) { StartResourceQuestion(); break; }
                 if (phase == Phase.Day && LaunchAction.Contains(hudAt)) { RequestNightLaunch(); break; }
-                if (MenuAction.Contains(hudAt)) { OpenAcademyMenu(HubPage.Home); break; }
+                if (MenuAction.Contains(hudAt)) { pauseOpen = true; break; }
             }
             if (Application.isMobilePlatform && phase == Phase.Night && aimFinger < 0 && touch.phase == TouchPhase.Began
                 && (at - AimStickCenter).sqrMagnitude < 105 * 105) aimFinger = touch.fingerId;
@@ -103,7 +103,7 @@ public sealed partial class StarfallPlusGame
         UiText("Move", new Rect(70, 711, 108, 40), 23, true, UiInk, TextAnchor.MiddleCenter);
         if (phase == Phase.Night) UiText(pilotJournal.ManualAim ? "Aim / fire" : "Auto aim / fire",
             new Rect(1089, 476, 134, 30), 18, true, UiInk, TextAnchor.MiddleCenter);
-        if (MenuButton(dashCooldown <= 0 ? "Boost" : dashCooldown.ToString("0.0") + "s", BoostAction, Cyan, dashCooldown <= 0)) touchBoost = true;
+        if (MenuButton(dashCooldown <= 0 ? "Boost" : dashCooldown.ToString("0.0") + "s", BoostAction, Cyan, dashCooldown <= 0, false, true)) touchBoost = true;
         if (phase == Phase.Night && MenuButton(pulseCharge >= 100 ? "Blast!" : Mathf.FloorToInt(pulseCharge) + "%", NovaAction, Gold, pulseCharge >= 100, pulseCharge >= 100)) touchNova = true;
         if (phase == Phase.Night) UiText("Blast", new Rect(1148, 652, 108, 26), 19, true, Color.white, TextAnchor.MiddleCenter);
     }

@@ -1,3 +1,4 @@
+import {Script} from 'node:vm';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 
 const local = process.argv.includes('--local');
@@ -30,6 +31,9 @@ const [template, css, script, bot, font, fontLicense] = await Promise.all([
   read('../../Assets/Resources/Art/BotGuide.png'),read('../../Assets/Resources/Fonts/NunitoRegular.ttf'),
   read('../../Assets/Resources/Fonts/OFL.txt','utf8')
 ]);
+// Parse the combined browser script without running it. A syntax error in any
+// view prevents the whole page, including sign-in, from starting.
+new Script(script, {filename: 'dashboard.js'});
 const js = value => JSON.stringify(value).replaceAll('<','\\u003c');
 const values = {
   API_URL:js(endpoint.href.replace(/\/$/,'')), PUBLIC_KEY:js(key),

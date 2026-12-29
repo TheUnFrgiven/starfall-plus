@@ -6,14 +6,13 @@ public sealed partial class StarfallPlusGame
 
     private void NavigateHub(HubPage page)
     {
-        // Practice pages wait until the child's teacher work is done; its questions are asked in Play.
-        if (HasAssignedWork && IsPracticePage(page)) page = HubPage.Home;
         hubPage = page; menuNavPending = false;
         if (page == HubPage.Home) homeChoice = 0;
         menuClearFocus = true;
     }
 
-    private HubPage MenuParent => hubPage == HubPage.Progress || hubPage == HubPage.Achievements || hubPage == HubPage.Armory ? HubPage.More
+    private HubPage MenuParent => hubPage == HubPage.Progress ? HubPage.Home
+        : hubPage == HubPage.Achievements || hubPage == HubPage.Armory ? HubPage.More
         : hubPage == HubPage.Difficulty ? HubPage.Lesson : hubPage == HubPage.Account ? HubPage.Settings
         : hubPage == HubPage.Lesson || hubPage == HubPage.Results || hubPage == HubPage.ClassActivities ? HubPage.Galaxy : HubPage.Home;
 
@@ -29,22 +28,26 @@ public sealed partial class StarfallPlusGame
                 OpenClassActivities();
             }
             else if (hubPage == HubPage.ClassActivities && currentActivity != null) OpenClassActivities();
+            else if (hubPage == HubPage.Settings && settingsFromPause) { settingsFromPause = false; ResumeExpedition(); }
             else NavigateHub(MenuParent);
         }
     }
 
-    // Teacher work replaces Learn maths with one Play button until the queue is empty.
-    // Nothing on screen tells the child that the questions were set by an adult.
-    private static readonly string[] WorkHome = { "Play", "Collection", "Settings" }, UsualHome = InfiniteEnabled
-        ? new[] { "Learn maths", "Infinite", "Collection", "Settings" } : new[] { "Learn maths", "Collection", "Settings" };
-    private string[] HomeItems => HasAssignedWork ? WorkHome : UsualHome;
+    private static readonly string[] HomeItems = { "New level", "Continue level", "Collection", "Settings", "Scoreboards" };
 
     private void OpenHomeItem(string item)
     {
         menuNavPending = false;
-        if (item == "Play") StartAssignedPlay();
-        else if (item == "Infinite") PlayExpedition(InfiniteExpedition);
-        else NavigateHub(item == "Learn maths" ? HubPage.Galaxy : item == "Collection" ? HubPage.More : HubPage.Settings);
+        if (item == "New level") NavigateHub(HubPage.Galaxy);
+        else if (item == "Continue level") { if (IsLessonExpedition || HasAssignedWork) ContinueAdventure(); }
+        else if (item == "Scoreboards") OpenScoreboards();
+        else if (item == "Collection") NavigateHub(HubPage.More);
+        else if (item == "Settings") { settingsFromPause = false; NavigateHub(HubPage.Settings); }
+    }
+
+    private void OpenScoreboards()
+    {
+        NavigateHub(HubPage.Progress);
     }
 
     private void DrawRelayHome()
@@ -54,12 +57,12 @@ public sealed partial class StarfallPlusGame
         DrawHomeArtwork();
         DrawMenuPilot(new Vector2(446, 413), -8, 2.6f);
         UiText(learningProfile.CadetName, new Rect(316, 562, 260, 40), 26, true, UiInk, TextAnchor.MiddleCenter);
-        string[] items = HomeItems;
-        homeChoice = Mathf.Min(homeChoice, items.Length - 1);
-        for (int i = 0; i < items.Length; i++)
+        homeChoice = Mathf.Clamp(homeChoice, 0, HomeItems.Length - 1);
+        for (int i = 0; i < HomeItems.Length; i++)
         {
-            Rect box = i == 0 ? new Rect(650, 295, 330, 82) : new Rect(650, 324 + i * 80, 330, 64);
-            if (MenuButton(items[i], box, Cyan, true, i == 0 || menuNavPending && homeChoice == i)) OpenHomeItem(items[i]);
+            Rect box = i == 0 ? new Rect(650, 295, 330, 82) : i == 1 ? new Rect(650, 388, 330, 76) : new Rect(650, 480 + (i - 2) * 68, 330, 58);
+            bool enabled = i != 1 || IsLessonExpedition || HasAssignedWork;
+            if (MenuButton(HomeItems[i], box, Cyan, enabled, i == homeChoice, i == 1 && enabled)) OpenHomeItem(HomeItems[i]);
         }
         if (menuNavPending && homeChoice == 0) Fill(634, 327, 5, 18, UiBlue);
     }
@@ -67,11 +70,12 @@ public sealed partial class StarfallPlusGame
     private void DrawMoreMenu()
     {
         HubHeading("Collection", "");
-        string[] labels = { "Unlockables", "Statistics", "Tools" };
-        HubPage[] pages = { HubPage.Achievements, HubPage.Progress, HubPage.Armory };
+        string[] labels = { "Unlockables", "Tools" };
+        HubPage[] pages = { HubPage.Achievements, HubPage.Armory };
+        moreChoice = Mathf.Clamp(moreChoice, 0, labels.Length - 1);
         for (int i = 0; i < labels.Length; i++)
         {
-            Rect row = new Rect(454, 274 + i * 118, 626, 82);
+            Rect row = new Rect(454, 330 + i * 118, 626, 82);
             if (MenuButton(labels[i], row, Cyan, true, menuNavPending && moreChoice == i)) NavigateHub(pages[i]);
         }
     }

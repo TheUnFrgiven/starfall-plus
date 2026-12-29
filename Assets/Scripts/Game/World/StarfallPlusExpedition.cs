@@ -7,7 +7,7 @@ public sealed partial class StarfallPlusGame
 {
     private StarfallPilotJournal pilotJournal = new StarfallPilotJournal();
     private bool journalLoaded;
-    private int profileTab, collectionTab;
+    private int collectionTab;
     private float achievementClock, pulseCharge = 35, pulseAge = 10, dashCooldown;
     private Vector2 pulseOrigin, lastMoveDirection = Vector2.down;
     private readonly List<AlloyDrop> alloyDrops = new List<AlloyDrop>();
@@ -103,9 +103,9 @@ public sealed partial class StarfallPlusGame
     private void DrawExpeditionNotice()
     {
         if (currentExpeditionNotice == null || expeditionNoticeTime <= 0 || !FieldControlsAvailable || noticeTimer > 0) return;
-        UiCard(new Rect(355, 110, 565, 82), Gold);
-        UiText(currentExpeditionNotice.Title.Replace("ACHIEVEMENT · ", "New badge: "), new Rect(373, 117, 529, 30), 23, true, UiBlue);
-        UiText(currentExpeditionNotice.Body.Replace("color credits", "color credits"), new Rect(373, 152, 529, 31), 18, false, UiMuted);
+        HudPanel(new Rect(355, 110, 565, 82), LightHud);
+        UiText(currentExpeditionNotice.Title.Replace("ACHIEVEMENT · ", "New badge: "), new Rect(373, 117, 529, 30), 22, true, LightHud ? UiBlue : HudAmber);
+        UiText(currentExpeditionNotice.Body, new Rect(373, 147, 529, 40), 18, false, LightHud ? UiMuted : HudWhite);
     }
 
     private int TotalLearning(bool independent)
@@ -238,22 +238,8 @@ public sealed partial class StarfallPlusGame
 
     private void DrawPilotProfile()
     {
-        HubHeading("Statistics", "Your adventure and learning.");
-        string[] tabs = { "Learning", "Adventure", "My group" };
-        for (int i = 0; i < 3; i++) if (MenuTab(tabs[i], new Rect(334 + i * 292, 240, 282, 58), profileTab == i)) profileTab = i;
-        if (profileTab == 0) { DrawLearningDashboard(); return; }
-        if (profileTab == 2) { DrawCloudComparison(); return; }
-        UiCard(new Rect(334, 320, 282, 390), Cyan); DrawMenuPilot(new Vector2(475, 473), 0, 2.1f);
-        UiText(learningProfile.CadetName, new Rect(354, 594, 242, 45), 28, true, UiInk, TextAnchor.MiddleCenter);
-        string[] labels = { "Waves protected", "Meteors stopped", "Tools upgraded", "Blast bursts", "Maths points", "Maths solved" };
-        int[] values = { pilotJournal.HighestNight, lifetimeKills, InstalledRanks, pilotJournal.Pulses, learningProfile.LearningXp, TotalLearning(true) + TotalLearning(false) };
-        for (int i = 0; i < 6; i++)
-        {
-            Rect card = new Rect(634 + i % 2 * 292, 320 + i / 2 * 134, 274, 122); UiCard(card, i % 2 == 0 ? Cyan : Gold);
-            UiText(values[i].ToString(), new Rect(card.x + 20, card.y + 9, 234, 55), 38, true, UiBlue);
-            UiText(labels[i], new Rect(card.x + 20, card.y + 73, 234, 36), 22);
-        }
-        UiText("Next goal: " + NextMilestone(), new Rect(334, 726, 866, 52), 22, false, UiMuted);
+        HubHeading("Scoreboards", "Your class scores this week.");
+        DrawCloudComparison();
     }
 
     private void DrawActivityProfile()

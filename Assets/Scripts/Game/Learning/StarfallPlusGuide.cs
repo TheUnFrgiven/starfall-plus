@@ -130,11 +130,11 @@ public sealed partial class StarfallPlusGame
             else if (hubPage == HubPage.Achievements)
                 OpenBot(collectionTab == 0 ? new[] { "These goals are progression tracks. Scroll to see them all. When a goal is ready, collect its credits. That same card then shows your next goal.", "For example: survive 1 wave, collect the reward, then work toward 5 waves. Your progress and claimed rewards are saved." }
                     : new[] { "Scroll to see all eight colors. Earn color credits from goals and daily practice. Unlock a color once, then wear it whenever you like. Your astronaut, tools and lights will match." });
-            else if (hubPage == HubPage.More) OpenBot(new[] { "Collection holds Unlockables, Statistics and Tools. Unlockables has your goals and colors. Statistics tracks your adventure and maths. Tools explains what each upgrade does." });
+            else if (hubPage == HubPage.More) OpenBot(new[] { "Collection holds Unlockables, Scoreboards and Tools. Unlockables has your goals and colors. Scoreboards shows weekly group scores. Tools explains what each upgrade does." });
             else if (hubPage == HubPage.Armory) OpenBot(new[] { "Tower and Blaster shoot meteors. Repair heals during a raid." + CollectorHelp, "Choose upgrades from Build & upgrade on your ship. This page explains their jobs." });
-            else if (hubPage == HubPage.Progress) OpenBot(new[] { "Statistics shows your adventure, learning and activity. The tabs let you see what you have achieved and which maths to revisit." });
+            else if (hubPage == HubPage.Progress) OpenBot(new[] { "Scoreboards show weekly group scores across subjects. Hard questions earn 3 points, medium 2, and easy 1." });
             else if (hubPage == HubPage.Settings) OpenBot(new[] { "Choose your name, sound, answer style and calmer motion here. Calmer motion also keeps me still so I am easier to tap." });
-            else OpenBot(new[] { (HasAssignedWork ? "Play starts your next mission. " : "Learn maths has short missions and practice. ") + (InfiniteEnabled ? "Infinite is for longer adventures. " : "") + "Collection holds Unlockables, Statistics and Tools.", "I am Bot. I float nearby on every screen. Tap me when you need an explanation; I pause when you point at me." });
+            else OpenBot(new[] { (HasAssignedWork ? "Continue level resumes your mission. " : "New level starts a maths mission or practice. ") + (InfiniteEnabled ? "Infinite is for longer adventures. " : "") + "Collection holds Unlockables, Scoreboards and Tools.", "I am Bot. I float nearby on every screen. Tap me when you need an explanation; I pause when you point at me." });
             return;
         }
         if (phase == Phase.Quiz)
@@ -170,8 +170,9 @@ public sealed partial class StarfallPlusGame
     {
         if (!FieldControlsAvailable || learningProfile.GuideVersion >= 1) return;
         string[] tasks = { "Meet Bot", "Try moving", "Collect a resource", "Open Build & upgrade", "Choose an upgrade", "Finish the puzzle", "Prepare for wave", "Start the wave", "Protect the ship", "Tutorial complete" };
-        UiCard(new Rect(24, 112, 280, 65), Cyan);
-        UiText(tasks[Mathf.Clamp(learningProfile.GuideStep, 0, 9)], new Rect(40, 121, 248, 47), 22, true);
+        HudPanel(new Rect(24, 110, 284, 58), LightHud);
+        Fill(37, 128, 4, 22, HudAmber);
+        UiText(tasks[Mathf.Clamp(learningProfile.GuideStep, 0, 9)], new Rect(52, 110, 248, 58), 20, true, LightHud ? HudInk : HudWhite);
     }
 
     private void DrawGuideDialogue()

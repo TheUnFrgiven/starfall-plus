@@ -4,10 +4,12 @@ public sealed partial class StarfallPlusGame
 {
     private static readonly Color UiInk = Hex("20364a"), UiMuted = Hex("586b7a"), UiBlue = Hex("286b99");
     private static readonly Color UiPaper = Hex("f3f6f7"), UiLine = Hex("c5d0d7");
-    private Rect MenuAction => new Rect(GameHudX(24), 18, 116, 60);
-    private Rect BuildAction => new Rect(GameHudWidth - 300 - 24 - 248 - 8, 702, 248, 72);
-    private Rect QuestionAction => new Rect(GameHudX(993), 96, 263, 58);
-    private Rect LaunchAction => new Rect(GameHudWidth - 300 - 24, 702, 300, 72);
+    private Rect MenuAction => new Rect(20, 15, 122, 60);
+    // Leave room for the movement stick on touch devices.
+    private float ActionRowLeft => Application.isMobilePlatform ? GameHudWidth - 814 : Mathf.Round((GameHudWidth - 794) * .5f);
+    private Rect QuestionAction => new Rect(ActionRowLeft, 702, 276, 72);
+    private Rect BuildAction => new Rect(ActionRowLeft + 288, 702, 248, 72);
+    private Rect LaunchAction => new Rect(ActionRowLeft + 548, 702, 246, 72);
     private static readonly Rect BoostAction = new Rect(1024, 572, 108, 80);
     private static readonly Rect NovaAction = new Rect(1148, 552, 108, 100);
     private float SafeCanvasScale => Mathf.Min(Screen.safeArea.width / DesignWidth, Screen.safeArea.height / DesignHeight);

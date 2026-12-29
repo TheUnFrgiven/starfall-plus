@@ -130,8 +130,8 @@ const STRINGS = {
   classCode: ['Group code', 'Grup kodu'], classCodeLead: ['Parents use this code to add their child. Joining shares the child’s progress with you.', 'Veliler çocuklarını bu kodla ekler. Katılınca çocuğun ilerlemesi sizinle paylaşılır.'],
   roster: ['Students in this group', 'Gruptaki öğrenciler'], rosterLead: ['A parent can rejoin with the group code.', 'Veli, grup koduyla tekrar katılabilir.'], joined: ['Joined {date}', 'Katılım: {date}'],
   removeStudentConfirm: ['Remove {name} from {room}?', '{name}, {room} grubundan çıkarılsın mı?'], membershipRemoved: ['Group membership removed.', 'Grup üyeliği kaldırıldı.'],
-  classBoard: ['Private group scores', 'Özel grup puanları'], classBoardLead: ['Weekly scores for students whose parents opted in. Nicknames only.', 'Velisi izin veren öğrencilerin haftalık puanları. Sadece takma adlar.'],
-  viewScores: ['Show scores', 'Puanları göster'], points: ['Points', 'Puan'], noScoresYet: ['No opted-in scores for this topic yet.', 'Bu konuda henüz izinli puan yok.'],
+  classBoard: ['Private group scores', 'Özel grup puanları'], classBoardLead: ['Weekly points come from group challenges in the portal. Correct answers without help earn 1 point on Easy, 2 on Medium and 3 on Hard. Up to 20 distinct questions count each day.', 'Haftalık puanlar paneldeki grup sorularından gelir. Yardımsız doğru yanıtlar kolayda 1, ortada 2, zorda 3 puan kazandırır. Günde en fazla 20 farklı soru sayılır.'],
+  viewScores: ['Show scores', 'Puanları göster'], points: ['Points', 'Puan'], easyCount: ['Easy', 'Kolay'], mediumCount: ['Medium', 'Orta'], hardCount: ['Hard', 'Zor'], noScoresYet: ['No opted-in scores yet.', 'Henüz izinli puan yok.'],
   topic: ['Topic', 'Konu'], difficulty: ['Difficulty', 'Zorluk'],
 
   // Student

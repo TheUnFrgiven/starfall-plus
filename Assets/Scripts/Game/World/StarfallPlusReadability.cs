@@ -66,7 +66,7 @@ public sealed partial class StarfallPlusGame
         UiText(advice, new Rect(196, 430, 888, 102), 26);
         UiText("A planning guide, not a promise. Your movement and timing matter too.", new Rect(196, 557, 888, 50), 20, false, UiMuted);
         if (MenuButton("Upgrade first", new Rect(196, 640, 430, 76), Cyan, true, true)) OpenEquipmentBay(coreHp < coreMaxHp * .45f ? (ShieldEnabled ? Upgrade.CoreShield : Upgrade.Regeneration) : RecommendedUpgrade);
-        if (MenuButton("Start the shower", new Rect(644, 640, 440, 76), Gold)) LaunchWarnedRaid();
+        if (DeckButton("Start the shower", new Rect(644, 640, 440, 76), 0, true)) LaunchWarnedRaid();
         if (MenuButton("Back", new Rect(24, 20, 116, 58), Cyan)) raidBriefOpen = false;
     }
 

@@ -145,6 +145,8 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private float hurtFlash;
     private bool buildPanelOpen;
     private bool pauseOpen;
+    private bool drawingMenuPilot;
+    private bool settingsFromPause;
     private bool showTutorial = true;
     private Upgrade selectedUpgrade;
     private MathQuestion question;
@@ -269,7 +271,15 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         if (phase == Phase.Day || phase == Phase.Night)
         {
             MovePilot(dt);
-            if (phase == Phase.Day) CollectNearbyNodes();
+            if (phase == Phase.Day)
+            {
+                CollectNearbyNodes();
+                if (!buildPanelOpen && !learningPanelOpen)
+                {
+                    FirePilotWeapon(dt);
+                    StepProjectiles(dt);
+                }
+            }
         }
         if (phase == Phase.Warning)
         {
@@ -593,7 +603,6 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         if (phase == Phase.Warning || phase == Phase.Night)
             Fill(view.x, view.y, view.width, view.height, new Color(.035f, .055f, .12f, phase == Phase.Night ? .20f : .10f));
         if (hurtFlash > 0) Fill(view.x, view.y, view.width, view.height, new Color(.92f, .12f, .12f, .18f * hurtFlash));
-        DrawDeckWayfinding();
     }
 
     private void DrawOuterSpace()
@@ -652,50 +661,22 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
 
     private void DrawHud()
     {
-        // A single rail expands across the game viewport while its contents keep their original proportions.
-        Fill(0, 0, GameHudWidth, 90, Hex("0b1927"));
-        Fill(2, 2, GameHudWidth - 4, 86, Hex("112438"));
-        Fill(GameHudX(8), 12, 3, 58, Cyan);
-        Fill(GameHudX(338), 11, 2, 64, Hex("284357"));
-        Fill(GameHudX(738), 11, 2, 64, Hex("284357"));
-        Fill(GameHudX(982), 11, 2, 64, Hex("284357"));
-        if (MenuButton("Home", MenuAction, Cyan)) pauseOpen = true;
-        UiText("WAVE " + night, GameHudRect(new Rect(162, 13, 150, 36)), 25, true, Hex("f0f7fb"));
-        if (IsLessonExpedition)
-            UiText("MISSION · " + night + "/" + LessonNightCount, GameHudRect(new Rect(164, 53, 160, 28)), 15, true, Hex("a7bdcc"));
-        DrawHealthAndShield();
-        DrawClearMaterial(MaterialKind.Alloy, alloy, GameHudRect(new Rect(752, 18, 225, 60)));
-        DrawClearMaterial(MaterialKind.Crystal, crystal, GameHudRect(new Rect(993, 18, 263, 60)));
-        if (FieldControlsAvailable)
+        DrawMissionHud();
+        if (!FieldControlsAvailable) return;
+        if (phase == Phase.Day)
         {
-            bool day = phase == Phase.Day;
-            if (day)
-            {
-                if (MenuButton("Build / upgrade", BuildAction, Cyan, true, true)) OpenEquipmentBay(RecommendedUpgrade);
-                if (MenuButton("Solve for crystals", QuestionAction, Gold, true, true)) StartResourceQuestion();
-                if (MenuButton("Start wave " + night, LaunchAction, Gold)) RequestNightLaunch();
-            }
-            else
-            {
-                DrawAbilityHud();
-            }
+            bool firstTower = turretCount == 0, canBuild = firstTower && CanBuy(Upgrade.IonTurret);
+            if (DeckButton("Solve for crystals", QuestionAction, 2, firstTower && !canBuild)) StartResourceQuestion();
+            if (DeckButton("Build & upgrade", BuildAction, 3, canBuild)) OpenEquipmentBay(RecommendedUpgrade);
+            if (DeckButton("Start night " + night, LaunchAction, 0, !firstTower)) RequestNightLaunch();
         }
-        if (noticeTimer > 0 && !string.IsNullOrEmpty(notice) && !buildPanelOpen && phase != Phase.Quiz)
+        else DrawAbilityHud();
+        if (noticeTimer > 0 && !string.IsNullOrEmpty(notice))
         {
-            UiRound(GameHudRect(new Rect(355, 110, 565, 58)), Hex("102438"), 6);
-            Fill(GameHudX(355), 121, 3, 36, Cyan);
-            UiText(notice, GameHudRect(new Rect(372, 117, 531, 44)), 18, true, Hex("edf5fa"));
+            float left = GameHudWidth * .5f - 285;
+            HudPanel(new Rect(left, 110, 570, 58), false);
+            UiText(notice, new Rect(left + 15, 113, 540, 52), 18, true, HudWhite, TextAnchor.MiddleCenter);
         }
-    }
-
-    private void DrawClearMaterial(MaterialKind kind, int amount, Rect rect)
-    {
-        Color accent = kind == MaterialKind.Alloy ? Cyan : Gold;
-        UiRound(rect, Hex("172d40"), 6);
-        Fill(rect.x, rect.y + 9, 3, rect.height - 18, accent);
-        DrawPickup(kind, new Vector2(rect.x + 31, rect.center.y), 34, Color.white);
-        UiText(amount.ToString(), new Rect(rect.x + 58, rect.y + 2, rect.width - 70, 32), 26, true, Hex("f0f7fb"));
-        UiText(kind == MaterialKind.Alloy ? "METAL" : "CRYSTALS", new Rect(rect.x + 60, rect.y + 32, rect.width - 70, 22), 14, true, Hex("a7bdcc"));
     }
 
     private void DrawAbilityHud()
@@ -751,11 +732,15 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private void DrawPause()
     {
         OverlayShade(.48f);
-        MenuCard(new Rect(435, 260, 410, 266), Gold);
-        TextCentered("GAME MENU", 460, 282, 360, 46, titleStyle);
-        TextCentered("Your run is paused", 460, 331, 360, 30, smallStyle);
-        if (PixelButton("CONTINUE PLAYING", 478, 382, 324, 52, Hex("277c8e"))) pauseOpen = false;
-        if (PixelButton("MAIN MENU", 478, 444, 324, 48, PanelLight)) OpenAcademyMenu(HubPage.Home);
+        PixelPanel(new Rect(435, 232, 410, 322), Gold, false, true);
+        UiText("Game paused", new Rect(460, 252, 360, 46), 29, true, Hex("9bd8ff"), TextAnchor.MiddleCenter);
+        if (PixelButton("CONTINUE PLAYING", 478, 316, 324, 52, Hex("277c8e"))) pauseOpen = false;
+        if (PixelButton("SETTINGS", 478, 377, 324, 52, Hex("277c8e")))
+        {
+            settingsFromPause = true;
+            OpenAcademyMenu(HubPage.Settings);
+        }
+        if (PixelButton("MAIN MENU", 478, 438, 324, 52, PanelLight)) { settingsFromPause = false; OpenAcademyMenu(HubPage.Home); }
     }
 
     private void DrawEndScreen(bool won) => DrawLearningEndScreen(won);
