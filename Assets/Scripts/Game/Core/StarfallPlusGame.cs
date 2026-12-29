@@ -732,8 +732,8 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private void DrawPause()
     {
         OverlayShade(.48f);
-        MenuCard(new Rect(435, 232, 410, 322), Gold);
-        UiText("Game paused", new Rect(460, 252, 360, 46), 29, true, UiInk, TextAnchor.MiddleCenter);
+        PixelPanel(new Rect(435, 232, 410, 322), Gold, false, true);
+        UiText("Game paused", new Rect(460, 252, 360, 46), 29, true, Hex("9bd8ff"), TextAnchor.MiddleCenter);
         if (PixelButton("CONTINUE PLAYING", 478, 316, 324, 52, Hex("277c8e"))) pauseOpen = false;
         if (PixelButton("SETTINGS", 478, 377, 324, 52, Hex("277c8e")))
         {
