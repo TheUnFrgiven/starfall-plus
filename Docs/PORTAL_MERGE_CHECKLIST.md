@@ -34,11 +34,11 @@ Start from the repaired website branch. Integrate the academy changes at `62a840
 
 ## 3. Resolve the conflicts and test the combined build
 
-The trial merge of `06aa98a` with `62a8409` reported 15 conflicted files. The list below groups them by responsibility. Run the trial again after either branch moves.
+The initial trial found 15 conflicts. Repeating the trial after the simplification at `1a999f2` against `62a8409` found 16 conflicted files. Both branches now define lesson choices in the portal helpers. The list below groups them by responsibility. Run the trial again after either branch moves.
 
 - [ ] Game shell and menu — `StarfallPlusGame.cs`, `StarfallPlusAcademy.cs`, `StarfallPlusMenuArt.cs`, `StarfallPlusMenuWidgets.cs`.
 - [ ] Guide and accounts — `StarfallPlusFloatingBot.cs`, `StarfallPlusGuide.cs`, `StarfallPlusAccount.cs`. Keep the separate `StarfallPlusClassScores.cs` partial and its metadata.
 - [ ] Field and upgrades — `StarfallPlusExpedition.cs`, `StarfallPlusPilot.cs`, `StarfallPlusReadability.cs`, `StarfallPlusUpgrades.cs`.
-- [ ] Portal and status — `i18n.js`, `insights.js`, `views.js`, `PROJECT_STATUS.md`. Port lesson definitions into the simplified UI and preserve equivalent English and Turkish controls.
+- [ ] Portal and status — `i18n.js`, `insights.js`, `portal.js`, `views.js`, `PROJECT_STATUS.md`. Replace the 14-topic display order with the full stage order when server support ships. Keep the date picker, the two-level controls and equivalent English and Turkish labels.
 - [ ] **SQL needs manual review even with no Git conflict.** The academy migration defines an older six-argument assignment function. Port validation for the new topics into the seven-argument version with queue priority. Keep optional dates, current report fields, ownership checks and the atomic replacement transaction. Reconcile activity-answer support and report functions. Test upgrading a populated copy and installing from scratch.
 - [ ] Run structure, dashboard build, backend and Unity EditMode checks again. Test an old save, a new learner, a parent, a teacher and a student on desktop and a physical phone. Record observed deployments and any remaining gaps before merging the game.
