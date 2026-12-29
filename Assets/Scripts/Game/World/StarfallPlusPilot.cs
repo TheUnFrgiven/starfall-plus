@@ -3,6 +3,7 @@ using UnityEngine;
 // The pilot: walking, drawing, aiming and the plasma carbine.
 public sealed partial class StarfallPlusGame
 {
+    private const float PilotRenderScale = 1.5f;
     private float pilotAimAngle = 90, pilotMuzzleFlash;
     private float pilotWeaponKick;
     private int pilotTargetId;
@@ -30,6 +31,11 @@ public sealed partial class StarfallPlusGame
 
     private void DrawPilot()
     {
+        Matrix4x4 drawMatrix = GUI.matrix;
+        GUI.matrix = drawMatrix
+            * Matrix4x4.Translate(new Vector3(pilotPosition.x, pilotPosition.y, 0))
+            * Matrix4x4.Scale(new Vector3(PilotRenderScale, PilotRenderScale, 1))
+            * Matrix4x4.Translate(new Vector3(-pilotPosition.x, -pilotPosition.y, 0));
         DrawPixelEllipse(pilotPosition + new Vector2(0, 33), 22, 7, new Color(.01f, .02f, .04f, .65f));
         float bob = PilotBob;
         bool behind = pilotFacing == 1;
@@ -46,13 +52,14 @@ public sealed partial class StarfallPlusGame
         }
         else { Fill(pilotPosition.x - 13, pilotPosition.y - 17, 26, 34, Cream); Fill(pilotPosition.x - 9, pilotPosition.y - 11, 18, 9, Cyan); }
         if (!behind) DrawPilotWeapon();
+        GUI.matrix = drawMatrix;
     }
 
     private void DrawPilotJetpack(float bob)
     {
         float flicker = reducedMotion ? .6f : .45f + .55f * Mathf.Abs(Mathf.Sin(corePulse * (pilotWalking ? 24 : 9)));
         float length = (pilotWalking ? 16 : 7) * flicker;
-        Vector2 pack = pilotPosition + new Vector2(0, 9 + bob);
+        Vector2 pack = pilotPosition + new Vector2(0, -7 + bob);
         Fill(pack.x - 11, pack.y - 7, 5, 15, Hex("627c8d"));
         Fill(pack.x + 6, pack.y - 7, 5, 15, Hex("627c8d"));
         Fill(pack.x - 9, pack.y - 5, 3, 10, Hex("d1dee4"));
@@ -84,14 +91,14 @@ public sealed partial class StarfallPlusGame
     }
     private float PilotBob => reducedMotion ? 0 : pilotWalking ? Mathf.Abs(Mathf.Sin(pilotWalkCycle)) * -3 : Mathf.Sin(corePulse * 2) * .7f;
     private Vector2 PilotGunPivot => pilotPosition + PilotGripOffsets[pilotFacing] + new Vector2(0, PilotBob);
-    private float PilotWeaponWidth => pilotFacing < 2 ? 29 : 42;
+    private float PilotWeaponWidth => (pilotFacing < 2 ? 29 : 42) * (drawingMenuPilot ? 1.4f : 1f);
     private float PilotRecoil => pilotWeaponKick;
     private Vector2 PilotMuzzle => PilotGunPivot + AimDirection(pilotAimAngle) * (PilotWeaponWidth * .66f - PilotRecoil);
 
     private Meteor FindPilotTarget()
     {
         // Re-evaluate each frame: the pilot always tracks the closest live enemy in range.
-        Meteor next = FindTarget(PilotGunPivot, 600);
+        Meteor next = FindTarget(PilotGunPivot, 700);
         pilotTargetId = next == null ? 0 : next.Id;
         return next;
     }
@@ -116,9 +123,10 @@ public sealed partial class StarfallPlusGame
     {
         fireTimer -= dt;
         bool mobileAimActive = Application.isMobilePlatform && touchAim.sqrMagnitude > .025f;
+        bool freeAimPractice = phase == Phase.Day && (Application.isMobilePlatform ? mobileAimActive : Input.GetMouseButton(0));
         // Auto mode stays automatic on touch screens. The right stick is only an aim input
-        // when Manual is explicitly selected in Settings.
-        bool manual = pilotJournal.ManualAim;
+        // during a wave when Manual is selected; outside waves, holding aim can test-fire.
+        bool manual = pilotJournal.ManualAim || freeAimPractice;
         Meteor target = manual ? null : FindPilotTarget();
         if (!manual && target == null) return;
         if (manual) pilotTargetId = 0;

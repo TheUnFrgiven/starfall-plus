@@ -78,12 +78,4 @@ public sealed partial class StarfallPlusGame
         return closest;
     }
 
-    private void DrawDeckWayfinding()
-    {
-        // Floor color strips identify quarters; labels live on readable screen-space cards.
-        Color[] colors = { Cyan, Gold, Hex("bca4f2"), Mint };
-        Vector2[] at = { DeckPoint(445, 270), DeckPoint(835, 270), DeckPoint(445, 485), DeckPoint(835, 485) };
-        for (int i = 0; i < at.Length; i++) Fill(at[i].x - 70, at[i].y, 140, 6, new Color(colors[i].r, colors[i].g, colors[i].b, .6f));
-    }
-
 }

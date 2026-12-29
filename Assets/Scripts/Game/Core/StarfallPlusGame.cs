@@ -145,6 +145,8 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private float hurtFlash;
     private bool buildPanelOpen;
     private bool pauseOpen;
+    private bool drawingMenuPilot;
+    private bool settingsFromPause;
     private bool showTutorial = true;
     private Upgrade selectedUpgrade;
     private MathQuestion question;
@@ -269,7 +271,15 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         if (phase == Phase.Day || phase == Phase.Night)
         {
             MovePilot(dt);
-            if (phase == Phase.Day) CollectNearbyNodes();
+            if (phase == Phase.Day)
+            {
+                CollectNearbyNodes();
+                if (!buildPanelOpen && !learningPanelOpen)
+                {
+                    FirePilotWeapon(dt);
+                    StepProjectiles(dt);
+                }
+            }
         }
         if (phase == Phase.Warning)
         {
@@ -593,7 +603,6 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         if (phase == Phase.Warning || phase == Phase.Night)
             Fill(view.x, view.y, view.width, view.height, new Color(.035f, .055f, .12f, phase == Phase.Night ? .20f : .10f));
         if (hurtFlash > 0) Fill(view.x, view.y, view.width, view.height, new Color(.92f, .12f, .12f, .18f * hurtFlash));
-        DrawDeckWayfinding();
     }
 
     private void DrawOuterSpace()
@@ -751,11 +760,16 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private void DrawPause()
     {
         OverlayShade(.48f);
-        MenuCard(new Rect(435, 260, 410, 266), Gold);
-        TextCentered("GAME MENU", 460, 282, 360, 46, titleStyle);
-        TextCentered("Your run is paused", 460, 331, 360, 30, smallStyle);
-        if (PixelButton("CONTINUE PLAYING", 478, 382, 324, 52, Hex("277c8e"))) pauseOpen = false;
-        if (PixelButton("MAIN MENU", 478, 444, 324, 48, PanelLight)) OpenAcademyMenu(HubPage.Home);
+        PixelPanel(new Rect(435, 232, 410, 322), Gold, false, true);
+        TextCentered("GAME MENU", 460, 252, 360, 46, new GUIStyle(titleStyle) { normal = { textColor = Hex("ffd08a") } });
+        TextCentered("Your run is paused", 460, 301, 360, 30, new GUIStyle(smallStyle) { normal = { textColor = Hex("d5e2ed") } });
+        if (PixelButton("CONTINUE PLAYING", 478, 350, 324, 52, Hex("277c8e"))) pauseOpen = false;
+        if (PixelButton("SETTINGS", 478, 411, 324, 52, Hex("277c8e")))
+        {
+            settingsFromPause = true;
+            OpenAcademyMenu(HubPage.Settings);
+        }
+        if (PixelButton("MAIN MENU", 478, 472, 324, 52, PanelLight)) { settingsFromPause = false; OpenAcademyMenu(HubPage.Home); }
     }
 
     private void DrawEndScreen(bool won) => DrawLearningEndScreen(won);

@@ -543,12 +543,11 @@ function workResult(c, x, again) {
 }
 function classSettings(c, o) {
   const board = h('div');
-  const topic = topicSelect(0), level = levelSelect(0);
   const show = h('button', {type: 'button', class: 'btn secondary', text: t('viewScores')});
   show.addEventListener('click', () => busy(show, async () => {
-    const result = await rpc('class_board', {room: c.id, topic: Number(topic.value), difficulty: Number(level.value)});
-    board.replaceChildren(result.rows.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: '#'}), h('th', {text: t('colStudent')}), h('th', {class: 'num', text: t('points')}))),
-      h('tbody', null, result.rows.map((r, i) => h('tr', null, h('td', {text: i + 1}), h('td', {text: r.nickname}), h('td', {class: 'num', text: r.points}))))) : h('div', {class: 'empty small', text: t('noScoresYet')}));
+    const result = await rpc('class_board', {room: c.id, topic: 0, difficulty: 0});
+    board.replaceChildren(result.rows.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: '#'}), h('th', {text: t('colStudent')}), h('th', {class: 'num', text: t('easyCount')}), h('th', {class: 'num', text: t('mediumCount')}), h('th', {class: 'num', text: t('hardCount')}), h('th', {class: 'num', text: t('points')}))),
+      h('tbody', null, result.rows.map((r, i) => h('tr', null, h('td', {text: i + 1}), h('td', {text: r.nickname}), h('td', {class: 'num', text: r.easy_questions}), h('td', {class: 'num', text: r.medium_questions}), h('td', {class: 'num', text: r.hard_questions}), h('td', {class: 'num', text: r.points})))) : h('div', {class: 'empty small', text: t('noScoresYet')}));
   }));
   return h('div', {class: 'cols'},
     h('div', {class: 'stack'},
@@ -560,7 +559,7 @@ function classSettings(c, o) {
           if (!await confirmDialog(t('removeStudentConfirm', {name: s.nickname, room: c.name}), {confirmLabel: t('remove')})) return;
           await rpc('remove_class_member', {room: c.id, learner: s.id}); await refreshAll(t('membershipRemoved'));
         })}}, t('remove'))))) : h('div', {class: 'empty small', text: t('noStudentsText')}))),
-    card(t('classBoard'), t('classBoardLead'), h('div', {class: 'stack'}, h('div', {class: 'grid2'}, field(t('topic'), topic), field(t('difficulty'), level)), h('div', null, show), board), null, 'sky'));
+    card(t('classBoard'), t('classBoardLead'), h('div', {class: 'stack'}, h('div', null, show), board), null, 'sky'));
 }
 
 // ---------- Student page ----------
@@ -920,8 +919,9 @@ function classForChild(l, c) {
   const topic = topicSelect(0), level = levelSelect(0), board = h('div'), challengeBox = h('div');
   const show = h('button', {type: 'button', class: 'btn secondary sm', text: t('viewScores')});
   show.addEventListener('click', () => busy(show, async () => {
-    const result = await rpc('class_board', {room: c.id, topic: Number(topic.value), difficulty: Number(level.value)});
-    board.replaceChildren(result.rows.length ? h('table', {class: 'table-plain'}, h('tbody', null, result.rows.map((r, i) => h('tr', null, h('td', {text: i + 1}), h('td', {text: r.nickname}), h('td', {class: 'num', text: r.points}))))) : h('div', {class: 'empty small', text: t('noScoresYet')}));
+    const result = await rpc('class_board', {room: c.id, topic: 0, difficulty: 0});
+    board.replaceChildren(result.rows.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: '#'}), h('th', {text: t('colStudent')}), h('th', {class: 'num', text: t('easyCount')}), h('th', {class: 'num', text: t('mediumCount')}), h('th', {class: 'num', text: t('hardCount')}), h('th', {class: 'num', text: t('points')}))),
+      h('tbody', null, result.rows.map((r, i) => h('tr', null, h('td', {text: i + 1}), h('td', {text: r.nickname}), h('td', {class: 'num', text: r.easy_questions}), h('td', {class: 'num', text: r.medium_questions}), h('td', {class: 'num', text: r.hard_questions}), h('td', {class: 'num', text: r.points})))) : h('div', {class: 'empty small', text: t('noScoresYet')}));
   }));
   const tryChallenge = h('button', {type: 'button', class: 'btn secondary sm', text: t('tryChallenge')});
   tryChallenge.addEventListener('click', () => busy(tryChallenge, async () => {

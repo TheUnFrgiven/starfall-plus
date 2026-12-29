@@ -2,10 +2,8 @@ using System;
 using UnityEngine;
 
 // Work that teachers or a parent set for this learner: question sets and topic work,
-// in one queue ordered by the server. While anything waits, the home menu offers Play instead of
-// Learn maths, and every question inside the game comes from the front of the queue, however the
-// child got into the game. Play runs a maths mission. Practice pages stay closed until the queue is
-// empty; then the usual menu returns. The child is never told the questions are
+// in one queue ordered by the server. Assigned questions stay prioritized inside the selected lesson
+// or practice session and never replace home buttons. The child is never told the questions are
 // homework: no teacher names, counts or completion messages are shown in the game.
 // Order and counting live in StarfallQueueState (Logic); this file connects it to the game.
 public sealed partial class StarfallPlusGame
@@ -17,7 +15,7 @@ public sealed partial class StarfallPlusGame
 
     private bool HasAssignedWork => accountLearner.Length > 0 && !queueState.IsEmpty;
     private StarfallQueueItem QueueFront => queueState.Front;
-    private bool PlayingAssignedWork => HasAssignedWork && !menuOpen && !studySession;
+    private bool PlayingAssignedWork => HasAssignedWork && (!menuOpen || phase == Phase.Quiz);
     private int QueueQuestionsLeft => queueState.QuestionsLeft;
 
     private void RefreshAssignedQueue(bool force = false)
@@ -47,9 +45,6 @@ public sealed partial class StarfallPlusGame
     {
         queueState.Apply(items);
         SaveAssignedQueue();
-        // Work that arrives while the child browses practice pages brings them back to Play. A practice
-        // round or activity already under way may finish first.
-        if (HasAssignedWork && menuOpen && !studySession && currentActivity == null && IsPracticePage(hubPage)) NavigateHub(HubPage.Home);
     }
 
     private void ClearAssignedQueue()
@@ -57,9 +52,6 @@ public sealed partial class StarfallPlusGame
         queueState.Clear();
         queueCheckedAt = -QueueRefreshSeconds;
     }
-
-    private static bool IsPracticePage(HubPage page) => page == HubPage.Galaxy || page == HubPage.Lesson ||
-        page == HubPage.Difficulty || page == HubPage.ClassActivities;
 
     // Continues the mission under way, or starts one on the topic of the next question.
     private void StartAssignedPlay()
