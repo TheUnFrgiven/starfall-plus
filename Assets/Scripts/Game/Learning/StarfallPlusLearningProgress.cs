@@ -82,6 +82,7 @@ public sealed partial class StarfallPlusGame
             Value = value, Correct = correct, FirstTry = questionAttempts == 0, Hint = questionHintVisible, Model = modelUsed,
             Demonstrated = demonstrationPending, Independent = correct && questionAttempts == 0 && !questionSupported,
             Seconds = Mathf.Round(Mathf.Clamp(Time.unscaledTime - questionStarted, 0, 3600) * 10) / 10,
+            Assignment = string.IsNullOrEmpty(question.QueueItem) ? "free" : question.QueueItem,
             Kind = kind, InputMode = inputMode, Session = playSessionId, Mode = playSessionMode };
         if (kind == "answer") CountQueueAnswer(question, record.FirstTry);
         learningProfile.Attempts.Add(record);
@@ -101,13 +102,17 @@ public sealed partial class StarfallPlusGame
         if (!questionExplained || visualSteps < VisualStepTarget) return;
         int lesson = question.Lesson, level = question.Difficulty; string old = question.FactKey;
         // Demonstration is useful evidence of support, never a completed answer or a purchase.
+        // An example requested before the first answer still leaves one assigned question.
+        // After a graded miss the original already counted. Never grade the substitute as a set item.
+        string waiting = questionAttempts == 0 ? question.QueueItem : null;
         RecordAttempt(0, false, "demonstration");
         var fact = learningProfile.Fact(old); fact.Supported++; fact.LastAnsweredDay = LocalDay; fact.ReviewOn = DateTime.Now.AddDays(1).ToString("yyyy-MM-dd");
         learningQuestion = StarfallCurriculum.NextPractice(learningProfile, lesson, level, UnityEngine.Random.Range(0, int.MaxValue), old, studySession ? studyFacts : null);
         if (studySession) studyFacts.Add(learningQuestion.Key);
         previousFactKey = learningQuestion.Key; AssignLearningQuestion(learningQuestion, level);
         bool practice = learningPractice; ResetLearningQuestion(practice);
-        if (studySession) { questionSupported = true; modelUsed = true; }
+        question.QueueItem = waiting;
+        questionSupported = modelUsed = true;
         answerFeedback = "Your turn! Try this similar question. Help is here if you need it."; SaveLearningProfile();
     }
 

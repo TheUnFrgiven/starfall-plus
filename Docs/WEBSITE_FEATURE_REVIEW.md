@@ -4,7 +4,7 @@
 
 **Start here.** Keep the teacher journey to Groups → Students → Assign practice → Results. Keep the parent journey to My children → Next in the game → Progress. Give account setup its own place.
 
-This is a decision list. No feature marked Remove has been deleted by this review. Hide means keep available on demand. The final section identifies features already hidden. IDs are stable for this review.
+This records the original recommendations. W083 is complete on the combined branch. The other removal decisions remain open. Hide means keep available on demand. The final section identifies features already hidden. IDs are stable for this review.
 
 ## Issues in priority order
 
@@ -12,9 +12,9 @@ This is a decision list. No feature marked Remove has been deleted by this revie
 
 - **Blocker • Old game downloads** — The landing page links to Mac 0.1.0 and Android 0.1.1. This branch labels them as early playtests. Verify the supported client version before publishing 25-topic assignments. Release a compatible configured client and change the download links together.
 
-- **High • Class-wide sends** — The group form defaults to everyone. Require an explicit audience or show a prominent class-wide confirmation, especially when 12 children would receive a single intended task.
+- **Fixed • Class-wide sends** — The group form now requires a recipient choice. Switching groups resets that choice. The summary distinguishes the whole group from selected students.
 
-- **High • Shared computers** — Copy list puts multiple student passwords and parent codes on the clipboard. The roster also places permanent deletion near ordinary management. Prefer individual cards and keep deletion in the student account only.
+- **High • Shared computers** — Copy list still places private codes and any generated passwords on the clipboard, now with an explicit warning. A blocked copy or cancelled print no longer suppresses the warning before closing. Permanent deletion is only on the student account page.
 
 - **High • Classroom evidence** — Adults can answer private website challenges on a child’s behalf. Keep weekly points separate from the learning report. I recommend retiring the portal contest and ranking together.
 
@@ -24,7 +24,7 @@ This is a decision list. No feature marked Remove has been deleted by this revie
 
 - **Medium • Different time windows** — The main report, the last two weeks, a year of history and the four-week baseline answer different questions. Label each period or hide the comparison. The trend now names the prior week.
 
-- **Medium • Teacher onboarding** — Creating a group leads into Settings. Take first-time teachers to Add students. Explain the difference between a group code, a parent claim code and a student login on that screen.
+- **Fixed • Teacher onboarding** — A new group opens Students. New learners get individual cards. Existing families can use the group code without creating a duplicate student.
 
 - **Medium • Preview versus real school use** — Local browser checks used synthetic data. Real email invitations, Google sign-in, recovery, offline replay from a device and the classroom projector still need an end-to-end pass.
 
@@ -52,7 +52,7 @@ These proposals affect the website only. They leave the game’s Stats, saved pr
 
 - [ ] **W074** Copy the entire list of student passwords to the clipboard — Unnecessary exposure on shared computers. Keep individual cards.
 
-- [ ] **W083** Direct Delete account shortcut in the group roster — Remove this shortcut to avoid confusing it with leaving a group.
+- [x] **W083** Direct Delete account shortcut in the group roster — The roster now links to Account. Deletion remains there with a warning.
 
 - [ ] **W097** History intersection versus union switch for multiple students — Replace the all/any rule with a plain list of suggested students per topic.
 
@@ -132,7 +132,7 @@ These proposals affect the website only. They leave the game’s Stats, saved pr
 | W041 | Remove | Duplicate New group action | Keep one obvious button on the group list. |
 | W042 | Keep | Group names, student count and Open group | Make the entire group name a link. |
 | W043 | Keep | Assign practice directly from a group card | Keep the recipient summary before sending. |
-| W044 | Simplify | Group first-try percentage | Add the number of learners who contributed. |
+| W044 | Simplify | Group first-try percentage | The group card now shows how many students answered in the selected period. |
 | W045 | Keep | Cross-group follow-up list with direct progress links | Show a short actionable list. |
 | W046 | Keep | Overview, Students and Work tabs | These are the three everyday tasks. |
 | W047 | Hide | Group settings tab | Keep administration separate from teaching. |
@@ -176,7 +176,7 @@ These proposals affect the website only. They leave the game’s Stats, saved pr
 | W080 | Simplify | Group join code and copy action | Clearly distinguish it from the private parent code. Make copying easier than typing the long code. |
 | W081 | Simplify | Group settings roster and joined date | Use the main roster for routine work and hide membership details. |
 | W082 | Keep | Remove a student from a group | Explicitly say their profile and progress remain. |
-| W083 | Remove | Direct Delete account shortcut in the group roster | Remove this shortcut to avoid confusing it with leaving a group. |
+| W083 | Remove | Direct Delete account shortcut in the group roster | The roster now links to Account. Deletion remains there with a warning. |
 | W084 | Hide | Permanent deletion of an unclaimed, teacher-managed account | Keep only in the individual account with consequences and confirmation. |
 
 ## Assigning practice
@@ -185,7 +185,7 @@ These proposals affect the website only. They leave the game’s Stats, saved pr
 |---|---|---|---|
 | W085 | Keep | One assignment form from home, group, roster or learner | Preserve the chosen context. |
 | W086 | Simplify | Group picker | Hide when there is only one possible group. |
-| W087 | Simplify | Whole group versus named recipients | Require a clear audience on first send. Do not rely on noticing a preselected whole class. |
+| W087 | Simplify | Whole group versus named recipients | New group assignments now require an explicit choice. |
 | W088 | Keep | Fixed individual recipient and parent selection of own children | Keep targeted work separate from group-wide work. |
 | W089 | Keep | Topic assignment with game-generated puzzles | Make this the default. |
 | W090 | Keep | Five stages and 25 topics | Use the same order and names in the game and portal. |
@@ -223,9 +223,9 @@ These proposals affect the website only. They leave the game’s Stats, saved pr
 
 | ID | Recommendation | Feature | Why or what to change |
 |---|---|---|---|
-| W115 | Keep | Ongoing, Finished and All work filters | Keep ongoing first and distinguish expired from completed. |
+| W115 | Keep | Ongoing, Finished and All work filters | All opens first so just-completed work stays visible. Status labels distinguish expired from completed. |
 | W116 | Keep | Topic and set title, audience, due date, completion and show more | Show who still needs to finish. |
-| W117 | Keep | Per-student progress, correct answers, last activity and not started | Allow teachers to follow up directly. |
+| W117 | Keep | Per-student progress, correct answers, last activity and not started | Topic results now link to the student and show first-try and unaided counts separately. |
 | W118 | Hide | Average, best score and number of tries | A best replay is different from independent first-try progress. |
 | W119 | Hide | Four weeks before versus during an assignment | Show sample sizes. Avoid implying that the assignment caused a change. |
 | W120 | Keep | Send again or practise again | Require review of recipients, level and date. |

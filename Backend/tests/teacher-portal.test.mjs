@@ -110,3 +110,44 @@ test('one strong pupil cannot put classmates or helped answers into a higher lev
   assert.equal(result.topic, 24);
   assert.deepEqual([...result.members], ['a']);
 });
+
+test('a new group assignment requires an explicit audience and preserves a targeted send', () => {
+  let choose;
+  const targetPicker = runInNewContext(portal.slice(portal.indexOf('function targetPicker(')) + '\ntargetPicker', {
+    membersOf: () => ['ada', 'bora'], findLearner: id => ({id}), groupsOf: () => [],
+    studentPicker: (_, ids) => ({value: () => ids}), select: () => ({addEventListener() {}}),
+    h: () => ({replaceChildren() {}}), t: key => key, GROUPS_ENABLED: false,
+    segmented: (_, value, change) => { choose = change; }
+  });
+  const group = targetPicker('room');
+  assert.equal(group.members().length, 0);
+  assert.throws(() => group.value(), /chooseStudents/);
+  choose('class');
+  assert.equal(group.value(), null);
+  assert.deepEqual([...group.members()], ['ada', 'bora']);
+  choose('students');
+  assert.throws(() => group.value(), /chooseStudents/);
+  assert.deepEqual([...targetPicker('room', ['ada']).value()], ['ada']);
+});
+
+test('a blocked clipboard does not mark one-time cards as saved', async () => {
+  const accounts = await script('accounts.js');
+  const copy = portal.slice(portal.indexOf('async function copyText('), portal.indexOf('// Student checklist'));
+  const cards = accounts.slice(accounts.indexOf('function showLoginCards('), accounts.indexOf('function printCards('));
+  let actions, copied = false;
+  const prompts = [];
+  const show = runInNewContext([copy, cards, 'showLoginCards'].join('\n'), {
+    navigator: {clipboard: {async writeText() { if (!copied) throw Error('denied'); }}},
+    t: key => key, h() {}, toast() {}, icon() {}, formatCode: () => '', modal: config => { actions = config.actions; },
+    confirmDialog: async message => { prompts.push(message); return message === 'copyPrivateList'; }
+  });
+  show([{nickname: 'Sample'}], 'Group');
+  const run = key => actions.find(a => a.label === key).run();
+  await run('copyList');
+  assert.equal(await run('done'), false);
+  assert.deepEqual(prompts, ['copyPrivateList', 'cardsNotSavedConfirm']);
+  copied = true;
+  await run('copyList');
+  assert.equal(await run('done'), undefined);
+  assert.equal(prompts.length, 3);
+});

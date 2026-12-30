@@ -160,7 +160,7 @@ function openCreateStudents(room) {
   show();
 }
 
-// Passwords exist only in this dialog, so closing it without printing or copying asks first.
+// A cancelled print dialog looks the same as a successful print. Confirm before discarding one-time passwords.
 function showLoginCards(rows, roomName, {passwords = true} = {}) {
   let saved = !passwords;
   const failed = rows.filter(r => r.error);
@@ -183,8 +183,11 @@ function showLoginCards(rows, roomName, {passwords = true} = {}) {
       rows.some(r => r.invite === 'sent') ? h('div', {class: 'note'}, icon('mail'), h('span', {text: t('invitesSentNote', {n: rows.filter(r => r.invite === 'sent').length})})) : null,
       h('div', {class: 'table-wrap', style: 'box-shadow:none'}, table)],
     actions: [
-      {label: t('copyList'), icon: 'copy', run: async () => { await copyText(csv(), t('listCopied')); saved = true; return false; }},
-      {label: t('printCards'), icon: 'print', run: () => { printCards(rows, roomName, passwords); saved = true; return false; }},
+      {label: t('copyList'), icon: 'copy', run: async () => {
+        if (await confirmDialog(t('copyPrivateList'), {confirmLabel: t('copyList'), danger: false}) &&
+            await copyText(csv(), t('listCopied'))) saved = true;
+        return false; }},
+      {label: t('printCards'), icon: 'print', run: () => { printCards(rows, roomName, passwords); return false; }},
       {label: t('done'), kind: 'primary', run: async () => {
         if (!saved && !await confirmDialog(t('cardsNotSavedConfirm'), {confirmLabel: t('closeAnyway')})) return false;
       }}]});
@@ -261,12 +264,6 @@ function managedAccount(l) {
         h('div', {class: 'toggle-row'}, h('div', null, h('strong', {text: t('comparisons')}), h('p', {text: t('comparisonsLead')})),
           toggle(l.comparisons, async value => { await rpc('set_comparisons', {learner: l.id, enabled: value}); await refreshAll(t('saved')); }, t('comparisons'))))),
       card(t('deleteAccount'), t('deleteAccountLead'), h('div', null, remove))));
-}
-// Deletes a managed account from a list without opening its page.
-async function deleteManaged(l, room) {
-  if (!await confirmDialog(t('deleteAccountConfirm', {name: l.nickname}), {confirmLabel: t('deleteAccount')})) return;
-  await gateway({action: 'remove_student', learner: l.id}, true);
-  await refreshAll(t('accountDeleted', {name: l.nickname}));
 }
 
 // ---------- Group board ----------

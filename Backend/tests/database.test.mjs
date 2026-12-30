@@ -1007,3 +1007,54 @@ test('real Postgres: queue order and set questions stay with their owners', asyn
  await actor(parent);
  assert.equal((await call('learner_queues',[fox]))[0].items.find(q => q.id === foxWork).questions.length,2);
 });
+
+test('a topic answer only advances its assigned work and a retry is not another first try', async t => {
+ const db = await setup();
+ t.after(() => db.close());
+ const [parent,teacher,login] = [1,2,3].map(n => '00000000-0000-0000-0000-00000000050'+n);
+ const insertUser = (id,handle,app = {}) => db.query('insert into auth.users values($1,$2,now(),$3,$4)',
+   [id,handle+'@example.test',JSON.stringify({username:handle,portal_account:true}),JSON.stringify(app)]);
+ const actor = async (id,role='authenticated') => {
+   await db.exec('reset role');
+   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);
+   await db.exec('set role '+role);
+ };
+ const call = async (name,...args) => (await db.query(
+   'select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') result',args)).rows[0].result;
+ await insertUser(parent,'due_parent'); await insertUser(teacher,'due_teacher');
+ await actor(parent);
+ const fox = await call('add_learner','Moon fox');
+ await db.exec('reset role'); await insertUser(login,'moon_fox',{starfall_learner:fox});
+ await actor(teacher); const room = await call('create_class','Due class');
+ await actor(parent); await call('join_class',fox,room);
+ await actor(teacher);
+ const first = await call('assign_practice',room,24,0,3,null,[fox]);
+ const second = await call('assign_practice',room,24,0,3,null,[fox]);
+ await actor(parent);
+ const home = await call('assign_practice',null,24,0,3,null,[fox]);
+ await actor(login);
+ const log = (id, fields) => call('record_device_attempt',String(id).padStart(32,'c'),fox,JSON.stringify({
+   Kind:'answer',Topic:24,Difficulty:0,Fact:'24:3 + 4 = 7   ?',Value:1,FirstTry:true,
+   Correct:true,Independent:true,Hint:false,Model:false,Seconds:2,Assignment:first,...fields
+ }));
+ await log(1,{Correct:false,Independent:false,Value:0});
+ await log(1,{Correct:false,Independent:false,Value:0});
+ await log(2,{FirstTry:false,Hint:true});
+ await log(3,{Model:true});
+ await log(4,{Assignment:'free',Correct:false,Independent:false,Value:0});
+ const left = async () => Object.fromEntries((await call('student_queue',fox)).items.map(q => [q.id,q.remaining]));
+ assert.deepEqual(await left(),{[first]:1,[second]:3,[home]:3});
+ await log(5,{});
+ assert.deepEqual(await left(),{[second]:3,[home]:3});
+ await actor(teacher);
+ const assignments = (await call('class_overview',room,30)).assignments;
+ const result = assignments.find(a=>a.id===first).progress[0];
+ assert.deepEqual([result.done,result.correct,result.independent,result.mistakes],[3,2,1,1]);
+ assert.equal(assignments.find(a=>a.id===second).progress.length,0);
+ assert.equal((await call('assignment_mistakes',first)).length,1);
+ assert.equal((await call('assignment_mistakes',second)).length,0);
+ const mistakes = (await call('mistake_log',fox,new Date(Date.now()-86400000).toISOString(),null)).items;
+ assert.deepEqual(mistakes.map(x=>x.assignment).sort(),[first,null].sort());
+ await actor(parent);
+ assert.equal((await call('assignment_mistakes',home)).length,0);
+});

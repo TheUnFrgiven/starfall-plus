@@ -289,9 +289,10 @@ function classCard(c, o) {
   const link = '#/class/' + c.id;
   const students = o?.students || [];
   const first = students.reduce((n, s) => n + s.first, 0), correct = students.reduce((n, s) => n + s.first_correct, 0);
+  const participation = first ? t('answeredCount', {n: students.filter(s => s.first > 0).length, total: students.length}) : t('nStudents', {n: c.size});
   return h('section', {class: 'card group-row'},
     h('a', {class: 'group-title', href: link}, h('span', {class: 'dot aqua'}, icon('users')),
-      h('div', null, h('h3', {text: c.name}), h('span', {class: 'small muted', text: t('nStudents', {n: c.size})}))),
+      h('div', null, h('h3', {text: c.name}), h('span', {class: 'small muted', text: participation}))),
     h('div', {class: 'group-result'}, !o ? t('loadGroupFailed') : !students.length ? t('noStudentsTitle') :
       first ? [h('span', {class: 'small muted', text: t('kpiFirstTry')}), meter(pct(correct, first))] : t('noAnswersPeriod')),
     h('div', {class: 'row'}, h('a', {class: 'btn secondary', href: link, text: t('openGroup')}),
@@ -493,7 +494,7 @@ function sentWork(c, o, {learner = null} = {}) {
     .sort((x, y) => String(y.a.created_at).localeCompare(String(x.a.created_at)));
   const counts = {live: items.filter(x => x.status === 'live').length};
   counts.over = items.length - counts.live;
-  let filter = counts.live ? 'live' : 'all', shown = 10;
+  let filter = 'all', shown = 10;
   const listBox = h('div', {class: 'list sent-list'}), more = h('div', {class: 'row', style: 'justify-content:center'});
   const again = x => openSendModal(x.kind === 'set'
     ? {room: c.id, members: learner ? [learner] : x.a.learners, learner, mode: 'set', questions: x.a.questions, title: x.a.title}
@@ -502,7 +503,7 @@ function sentWork(c, o, {learner = null} = {}) {
     : x.status === 'ended' ? badge(t('dueDone')) : badge(t('statusLive'), 'info');
   const row = x => {
     const a = x.a, set = x.kind === 'set';
-    const progress = h('div', {class: 'meter', style: 'flex:1;min-width:140px;max-width:320px'}, h('div', {class: 'bar good'}, h('i', {style: `width:${pct(x.finished, x.targets.length) || 0}%`})), h('b', {text: x.finished + '/' + x.targets.length}));
+    const progress = h('div', {class: 'meter', style: 'flex:1;min-width:140px;max-width:320px'}, h('div', {class: 'bar good'}, h('i', {style: `width:${pct(x.finished, x.targets.length) || 0}%`})), h('b', {text: t('finishedCount', {n: x.finished, total: x.targets.length})}));
     const done = set ? a.results.filter(r => r.answered >= a.total && x.targets.includes(r.learner)) : [];
     const avg = done.length ? Math.round(done.reduce((n, r) => n + r.correct, 0) / done.length * 10) / 10 : null;
     const detail = set
@@ -512,9 +513,16 @@ function sentWork(c, o, {learner = null} = {}) {
             h('td', {class: 'num', text: r ? r.runs : '—'}), h('td', {text: r ? relTime(r.last_seen) : '—'}),
             h('td', {class: 'num'}, r ? h('button', {type: 'button', class: 'btn ghost sm', on: {click: () => openActivityAnswers(a, names, id)}}, t('seeAnswers')) : null)); })))),
         h('div', {class: 'chips', style: 'margin-top:10px'}, a.questions.map((q, i) => badge((i + 1) + '. ' + q.left + ' ' + OPS[q.op] + ' ' + q.right)))]
-      : [h('div', {class: 'list'}, x.targets.map(id => { const p = a.progress.find(y => y.learner === id); return h('div', {class: 'list-row'},
-          h('span', {class: 'grow', text: names[id] || '?'}), h('span', {class: 'small muted', text: (p?.done || 0) + ' / ' + a.target}), p?.done ? badge(fmtPct(pct(p.correct, p.done)), tone(pct(p.correct, p.done))) : null,
-          p?.mistakes ? badge(t('nMistakes', {n: p.mistakes}), 'bad') : null); })),
+      : [stackOnPhone(h('table', {class: 'table-plain'},
+          h('thead', null, h('tr', null, ['colStudent', 'colAnswered', 'kpiFirstTry', 'kpiIndependent'].map(key => h('th', {text: t(key)})))),
+          h('tbody', null, x.targets.map(id => {
+            const p = a.progress.find(y => y.learner === id);
+            const score = n => !p?.done || n == null ? '—' : n + ' / ' + p.done;
+            return h('tr', null,
+              h('td', null, learner || !names[id] ? names[id] || '?' : h('a', {class: 'report-link', href: '#/student/' + id, text: names[id]})),
+              h('td', {text: p?.done ? p.done + ' / ' + a.target : t('notStarted')}),
+              h('td', {text: score(p?.correct)}), h('td', {text: score(p?.independent)}));
+          })))),
         a.progress.some(p => p.mistakes && x.targets.includes(p.learner)) ? h('button', {type: 'button', class: 'btn secondary sm', style: 'margin-top:8px', on: {click: () => openAssignmentMistakes(a, names, learner)}}, icon('search'), t('seeWrongAnswers')) : null];
     const actions = h('div', {class: 'row', style: 'gap:6px'},
       set && a.results.length && !learner ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openActivityAnswers(a, names)}}, icon('search'), t('seeAllAnswers')) : null,
@@ -527,6 +535,11 @@ function sentWork(c, o, {learner = null} = {}) {
           if (!await confirmDialog(t('removeAssignmentConfirm'), {confirmLabel: t('remove')})) return;
           await rpc('remove_assignment', {assignment: a.id}); await refreshAll(t('assignmentRemoved'));
         })}}, t('remove')));
+    const results = h('details', {class: 'fold'}, h('summary', {text: t('workDetails')}), detail, actions);
+    // Only load the four-week comparison when the teacher asks for this result.
+    if (!set && x.status !== 'live') results.addEventListener('toggle', () => {
+      if (results.open) results.lastElementChild.before(workResult(c, x));
+    }, {once: true});
     return h('div', {class: 'list-row sent-row'},
       h('span', {class: 'dot aqua'}, icon(set ? 'book' : 'layers')),
       h('div', {class: 'grow stack', style: 'gap:6px;min-width:0'},
@@ -535,10 +548,9 @@ function sentWork(c, o, {learner = null} = {}) {
           : t(a.due_on ? 'assignmentMeta' : 'assignmentMetaOpen', {n: a.target, who: whoText(a.learners), date: a.due_on && dateText(a.due_on)}),
           set ? (a.due_on ? t('dueOn', {date: dateText(a.due_on)}) : t('noDueDate')) : null].filter(Boolean).join(' · ')}),
         h('div', {class: 'row', style: 'gap:14px'}, progress, set ? h('small', {class: 'muted', text: avg == null ? t('noFinishersYet') : t('avgScore', {score: avg, total: a.total})}) : null),
-        !set && x.status !== 'live' ? workResult(c, x, again) : null,
-        h('details', {class: 'fold'}, h('summary', {text: t('workDetails')}), detail, actions)));
+        results));
   };
-  const seg = segmented([['live', t('filterLive', {n: counts.live})], ['over', t('filterOver', {n: counts.over})], ['all', t('filterAll', {n: items.length})]], filter,
+  const seg = segmented([['all', t('filterAll', {n: items.length})], ['live', t('filterLive', {n: counts.live})], ['over', t('filterOver', {n: counts.over})]], filter,
     value => { filter = value; shown = 10; draw(); }, t('filterBy'));
   function draw() {
     const list = items.filter(x => filter === 'all' || (filter === 'live' ? x.status === 'live' : x.status !== 'live'));
@@ -549,8 +561,8 @@ function sentWork(c, o, {learner = null} = {}) {
   return card(t('sentWork'), learner ? t('sentWorkLeadOne') : t('sentWorkLead'), h('div', {class: 'stack'}, seg, listBox, more), null, 'aqua');
 }
 // The result of a topic assignment that is over: first-try accuracy on its topic and level in the four
-// weeks before it, against during it, for the learners it was for, with a next step to send.
-function workResult(c, x, again) {
+// weeks before it, against the answers on the assignment.
+function workResult(c, x) {
   const a = x.a, box = h('div', {class: 'work-result small'}, h('span', {class: 'muted', text: t('loading')}));
   const start = isoDay(new Date(a.created_at));
   const during = a.progress.filter(p => x.targets.includes(p.learner)).reduce((e, p) => ({first: e.first + p.done, correct: e.correct + p.correct}), {first: 0, correct: 0});
@@ -561,11 +573,8 @@ function workResult(c, x, again) {
         .reduce((e, s) => ({first: e.first + s.first, correct: e.correct + s.first_correct}), {first: 0, correct: 0});
       const now = pct(during.correct, during.first), was = pct(before.correct, before.first);
       if (now == null) { box.replaceChildren(h('span', {class: 'muted', text: t('resultNone')})); return; }
-      // Completion accuracy includes help. Only the independent skill report can recommend moving up.
-      const next = now < 70 ? h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => again(x)}},
-        icon('refresh'), t('nextPractiseAgain')) : null;
-      box.replaceChildren(icon('chart'), h('span', null, was == null ? t('resultOnly', {after: fmtPct(now)}) : t('resultLine', {before: fmtPct(was), after: fmtPct(now)})),
-        badge(fmtPct(now), tone(now)), ...(next ? [next] : []));
+      box.replaceChildren(h('span', {text: was == null ? t('resultOnly', {after: fmtPct(now)}) :
+        t('resultLine', {before: fmtPct(was), after: fmtPct(now)})}));
     });
   return box;
 }
@@ -596,7 +605,7 @@ function classSettings(c, o) {
       card(t('classCode'), t('classCodeLead'), codeBox(c.id)),
       disclosure(t('manageStudents'), card(t('roster'), t('rosterLead'), o.students.length ? h('div', {class: 'list'}, o.students.map(s => h('div', {class: 'list-row'}, avatar(s.nickname), h('div', {class: 'grow'}, h('strong', {text: s.nickname}), h('div', {class: 'small muted', text: t('joined', {date: dateText(s.joined_at)})})),
         accountBadge(findLearner(s.id)),
-        isManaged(findLearner(s.id)) ? h('button', {type: 'button', class: 'btn danger sm', on: {click: e => busy(e.currentTarget, () => deleteManaged(findLearner(s.id), c))}}, t('deleteAccount'))
+        isManaged(findLearner(s.id)) ? h('a', {class: 'btn secondary sm', href: '#/student/' + s.id + '/account', text: t('tabAccount')})
           : h('button', {type: 'button', class: 'btn danger sm', on: {click: e => busy(e.currentTarget, async () => {
           if (!await confirmDialog(t('removeStudentConfirm', {name: s.nickname, room: c.name}), {confirmLabel: t('remove')})) return;
           await rpc('remove_class_member', {room: c.id, learner: s.id}); await refreshAll(t('membershipRemoved'));
@@ -934,7 +943,7 @@ function openCreateClass() {
     const room = await rpc('create_class', {name: name.value.trim()});
     if (state.role === 'parent') { await rpc('set_portal_role', {choice: 'both'}); }
     invalidate(); await loadState(); view = 'teacher'; store.set('starfall.view', 'teacher');
-    go('#/class/' + room + '/settings'); toast(t('classCreated'));
+    go('#/class/' + room + '/students'); toast(t('classCreated'));
   }}]});
   name.focus();
 }
@@ -1121,7 +1130,7 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
     example.textContent = example.hidden ? '' : t('sampleQuestion', {q: puzzleExample(skill, level)});
     preview.textContent = !ids.length ? t('chooseStudents') : !available ? '' :
       kind === 'topic' && !topicWork.valid() ? t('checkAmount') :
-      [ids.length === 1 ? findLearner(ids[0])?.nickname : findClass(who.room)?.name, label,
+      [who.value() === null ? findClass(who.room)?.name + ' · ' + t('targetClass') : nameList(ids.map(id => findLearner(id)?.nickname || '?')), label,
         ids.length === 1 ? t('questionTotal', {n: amount}) : t('sendCounts', {n: ids.length, q: amount}),
         due.value ? t('dueOn', {date: dateText(due.value)}) : t('noDueDate')].filter(Boolean).join(' · ');
     if (!ids.length || !available) { queuesFor = queues = null; warnSlot.replaceChildren(); return; }
@@ -1159,7 +1168,9 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
     const room = who.room || null, ids = who.members(), members = who.value();
     if (!ids.length) throw Error(t('chooseStudents'));
     const view = room ? '#/class/' + room + '/work' : learner ? '#/student/' + learner : null;
-    const action = view && location.hash !== view ? {label: t('seeSentWork'), run: () => { location.hash = view; }} : null;
+    const [page, currentRoom] = route();
+    const switchedGroup = room && page === 'class' && currentRoom !== room;
+    const action = view && !switchedGroup && location.hash !== view ? {label: t('seeSentWork'), run: () => { location.hash = view; }} : null;
     if (kind === 'topic' && !topicWork.valid()) { topicWork.focus(); throw Error(t('checkAmount')); }
     if (kind === 'set' && source === 'history' && !details().matches()) throw Error(t('solvedOnly'));
     const work = kind === 'topic' ? {skill, level, amount: topicWork.amount()} :
@@ -1190,6 +1201,8 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
         }
         throw error;
       }
+      // A teacher who changed the group in this dialog should see the receiving group's work.
+      if (switchedGroup) window.history.replaceState(null, '', view);
       try { await refreshAll(t(kind === 'topic' ? 'assignmentSaved' : 'activityPublished'), action); }
       catch { toast(t('sentRefreshFailed'), true); }
     } finally { submitting = inner.inert = false; }

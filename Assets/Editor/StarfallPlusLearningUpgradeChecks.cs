@@ -75,6 +75,8 @@ internal static class StarfallPlusLearningUpgradeChecks
                 Require(!(bool)p.Get("questionExplained") && p.Phase == "Quiz" && p.Number("alloy") == 20, "Similar practice did not replace demonstration safely.");
                 p.Call("SubmitLearningValue", ((StarfallQuestion)p.Get("learningQuestion")).Answer);
                 Require(p.Number("turretCount") == 1, "Solving the replacement did not authorize the upgrade.");
+                var retry = ((StarfallLearningProfile)p.Get("learningProfile")).Attempts.Last();
+                Require(!retry.Independent && retry.Model && retry.Assignment == "free", "Worked retry became independent work.");
             }
             using (var p = new StarfallPlusEconomyChecks.Probe())
             {
@@ -182,8 +184,18 @@ internal static class StarfallPlusLearningUpgradeChecks
                 Require((int)p.Call("get_QueueQuestionsLeft") == 1 && p.Phase == "Day", "A crystal question was not counted for the teacher's work.");
                 p.Set("menuOpen", true); p.Call("ContinueAdventure");
                 Require(p.Number("night") == 2 && !(bool)p.Get("menuOpen"), "Returning from the menu must continue the mission under way.");
+                p.Call("StartResourceQuestion");
+                p.Call("RequestTeachingSupport", true); p.Set("visualSteps", 100); p.Call("TrySimilarQuestion");
+                int before = p.Number("crystal");
+                p.Call("SubmitLearningValue", ((StarfallQuestion)p.Get("learningQuestion")).Answer);
+                var supported = ((StarfallLearningProfile)p.Get("learningProfile")).Attempts.Last();
+                Require(supported.Assignment == "more-work" && !supported.Independent && supported.Model &&
+                    p.Number("crystal") == before + 1 && (int)p.Call("get_QueueQuestionsLeft") == 0,
+                    "A worked example must advance the assigned topic once, as supported practice.");
+                more.id = "upgrade-work";
+                p.Call("ApplyAssignedQueue", new[] { more }, Array.Empty<StarfallAttempt>());
                 p.Set("alloy", 9); p.Set("crystal", 5); p.StartUpgrade("IonTurret");
-                Require((string)askedType.GetField("QueueItem").GetValue(p.Get("question")) == "more-work", "An upgrade question did not come from the teacher's work.");
+                Require((string)askedType.GetField("QueueItem").GetValue(p.Get("question")) == "upgrade-work", "An upgrade question did not come from the teacher's work.");
             }
             using (var p = new StarfallPlusEconomyChecks.Probe())
             {

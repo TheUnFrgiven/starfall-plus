@@ -28,6 +28,7 @@ Reviewed 29–30 December 2026. A check means the change or verification already
 
 - [x] Resolve the 16 conflicts against the academy tip. Preserve optional dates and the seven-argument assignment function with priority. Retain the current independent-answer reports. Add the help and topic migrations after the existing website migrations.
 - [x] Run structure, portal build, backend, Unity Edit Mode and play-through checks. Build Mac and Android locally. Inspect the game preview, teacher and parent views, and narrow-screen result tables with synthetic data.
+- [x] Recheck the latest branch tips, require explicit recipients, and verify locally that a queued topic, supported answer, wrong answer, retry and duplicate delivery reach the correct reports. Test overlapping parent and school assignments in PostgreSQL.
 - [ ] Install the matching Windows Build Support module and build Windows. Play on a physical Android device.
 - [ ] Compare migration history against staging before applying changes. Check for any earlier experimental versions of the academy functions. Release the compatible game and website together. Do not send new topics to older clients.
 - [ ] Verify login, parent linking, recovery and email delivery with synthetic accounts on the real deployment. Send one assignment to one learner, reconnect after offline play and confirm the teacher and parent see the same results without duplicates.

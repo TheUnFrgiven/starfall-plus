@@ -782,7 +782,7 @@ function toggle(checked, onChange, label) {
   return h('span', {class: 'switch'}, input, h('span'));
 }
 async function copyText(text, message) {
-  try { await navigator.clipboard.writeText(text); toast(message); } catch { toast(t('copyFailed'), true); }
+  try { await navigator.clipboard.writeText(text); toast(message); return true; } catch { toast(t('copyFailed'), true); return false; }
 }
 
 // Student checklist used by topic work, groups and targeted work.
@@ -811,17 +811,18 @@ function targetPicker(room, initial = null, onChange) {
   const learners = membersOf(room).map(findLearner).filter(Boolean);
   const inClass = new Set(learners.map(l => l.id));
   const groups = groupsOf(room).map(g => ({...g, learners: g.learners.filter(id => inClass.has(id))}));
-  let mode = initial?.length ? 'students' : 'class';
+  let mode = initial?.length ? 'students' : '';
   const picker = studentPicker(learners, initial || [], {onChange});
   const groupSelect = select(groups.map(g => [g.id, g.name + ' (' + g.learners.length + ')']), groups[0]?.id);
   groupSelect.addEventListener('change', () => onChange?.());
   const holder = h('div');
-  const show = () => holder.replaceChildren(mode === 'group' ? (groups.length ? groupSelect : h('p', {class: 'small', text: t('noGroupsYet')})) : mode === 'students' ? picker.el : h('p', {class: 'small', text: t('wholeClassHint', {n: learners.length})}));
+  const show = () => holder.replaceChildren(!mode ? '' : mode === 'group' ? (groups.length ? groupSelect : h('p', {class: 'small', text: t('noGroupsYet')})) : mode === 'students' ? picker.el : h('p', {class: 'small', text: t('wholeClassHint', {n: learners.length})}));
   const seg = segmented([['class', t('targetClass')], GROUPS_ENABLED ? ['group', t('targetGroup')] : null, ['students', t('targetStudents')]].filter(Boolean), mode, value => { mode = value; show(); onChange?.(); }, t('whoGetsIt'));
   show();
   return {
     el: h('div', {class: 'field'}, h('span', {text: t('whoGetsIt')}), seg, holder),
     value() {
+      if (!mode) throw Error(t('chooseStudents'));
       if (mode === 'class') return null;
       if (mode === 'group') {
         const g = groups.find(x => x.id === groupSelect.value);
@@ -834,6 +835,7 @@ function targetPicker(room, initial = null, onChange) {
     },
     // The learners chosen right now, without complaining about an empty choice.
     members() {
+      if (!mode) return [];
       if (mode === 'class') return learners.map(l => l.id);
       if (mode === 'group') return groups.find(x => x.id === groupSelect.value)?.learners || [];
       return picker.value();

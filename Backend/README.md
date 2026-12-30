@@ -24,7 +24,9 @@ On Windows, run the Supabase CLI from `Backend` with `npx supabase …`. If `nod
 1. A teacher creates a group and adds students. A parent links an existing profile with the parent code or creates a child profile and joins a group with its group code.
 2. Choose **Assign practice**. Pick a group or students, a topic, Easy or Medium, a question count and an optional deadline. A custom set can contain 1–20 arithmetic questions.
 3. Students choose **Play** or **Continue**. The next assigned question appears when they solve for crystals or build an upgrade. Free choice returns after the queue is complete.
-4. **Work** shows assignment results. An individual report separates first tries and independent answers from question set runs. The game has five-night missions and five-question practice. Infinite is currently disabled.
+4. Open **Work** and expand **Results and options**. Topic results show how many questions were answered, how many were correct on the first try (including help) and how many were solved without help. An individual report separates first tries and independent answers from question set runs. The game has five-night missions and five-question practice. Infinite is currently disabled.
+
+Apply the assignment evidence migration after checking migration history and before rolling out the matching client. New answers identify the assignment that supplied the question. Free practice, replayed events and retries cannot advance another assignment. Older untagged answers still match by topic, level and date, so avoid overlapping same-topic work with older game versions.
 
 ### Historical setup notes for the previous project
 

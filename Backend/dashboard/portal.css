@@ -449,5 +449,11 @@ button.wait-chip:hover span{text-decoration:underline}button.wait-chip:focus-vis
 @media(max-width:560px){
   .sent-row>.dot{display:none}
   .sent-row .stack-sm{min-width:0;width:100%}
-  .sent-row .stack-sm td{white-space:normal;overflow-wrap:anywhere}
+  .stack-sm tr{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stack-sm td,.stack-sm td.nowrap{min-width:0;white-space:normal;overflow-wrap:anywhere}
+  .stack-sm td code{white-space:normal;overflow-wrap:anywhere}
+}
+@media(max-width:390px){
+  .page-head .actions:has(.report-period){display:grid;grid-template-columns:minmax(0,1fr)}
+  .report-period .dd-label{white-space:normal}
 }

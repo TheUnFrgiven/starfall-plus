@@ -10,6 +10,8 @@ public sealed class StarfallAttempt
 {
     public string Id = Guid.NewGuid().ToString("N"), At = DateTime.UtcNow.ToString("o"), Fact, Kind = "answer";
     public string InputMode, Session, Mode, Activity;
+    // Empty on old saved attempts. New answers identify the served assignment or free practice.
+    public string Assignment;
     public int Topic, Difficulty, Value, Stage;
     public bool Correct, FirstTry, Hint, Model, Demonstrated, Independent;
     public float Seconds;
