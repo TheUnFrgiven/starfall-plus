@@ -54,7 +54,7 @@ public sealed partial class StarfallPlusGame
     private void DrawRaidBriefing()
     {
         OverlayShade(.8f); UiCard(new Rect(160, 86, 960, 662), Gold);
-        UiText("Ready for wave " + night + "?", new Rect(196, 110, 888, 55), 36, true);
+        UiText("Ready for night " + night + "?", new Rect(196, 110, 888, 55), 36, true);
         UiText("A shower of " + SwarmCount(night).ToString("N0") + " elemental meteors is on its way.", new Rect(196, 180, 888, 52), 26);
         UiText("Your tools", new Rect(196, 265, 340, 36), 25, true, UiBlue);
         UiRound(new Rect(196, 315, 888, 24), Hex("e0e9f3"), 11);
@@ -62,11 +62,11 @@ public sealed partial class StarfallPlusGame
         UiText(ReadinessRatio < .65f ? "Let's give the ship more power" : ReadinessRatio < 1.05f ? "One more upgrade could help" : "Your ship is ready to try!", new Rect(196, 361, 888, 48), 30, true, UiBlue);
         string advice = ReadinessRatio < .65f ? "This shower is much stronger than your tools. Upgrade first to give your ship a chance. There is no rush."
             : ReadinessRatio < 1.05f ? "More meteors need more power. Build another tower or improve your tools before you start."
-            : "Keep moving and use Blast when it is ready. Later waves bring bigger showers, so keep learning and upgrading.";
+            : "Keep moving and use Blast when it is ready. Later nights bring bigger showers, so keep learning and upgrading.";
         UiText(advice, new Rect(196, 430, 888, 102), 26);
         UiText("A planning guide, not a promise. Your movement and timing matter too.", new Rect(196, 557, 888, 50), 20, false, UiMuted);
         if (MenuButton("Upgrade first", new Rect(196, 640, 430, 76), Cyan, true, true)) OpenEquipmentBay(coreHp < coreMaxHp * .45f ? (ShieldEnabled ? Upgrade.CoreShield : Upgrade.Regeneration) : RecommendedUpgrade);
-        if (DeckButton("Start the shower", new Rect(644, 640, 440, 76), 0, true)) LaunchWarnedRaid();
+        if (DeckButton("Start night " + night, new Rect(644, 640, 440, 76), 0, true)) LaunchWarnedRaid();
         if (MenuButton("Back", new Rect(24, 20, 116, 58), Cyan)) raidBriefOpen = false;
     }
 

@@ -1,8 +1,21 @@
 'use strict';
 /* Starfall+ Learning Portal text in English and Turkish: key: [English, Turkish]. */
-const TOPICS_EN = ['Addition', 'Subtraction', 'Make ten', 'Multiplication', 'Division', 'Mixed maths', 'Make twenty', 'Make zero', 'Doubles', 'Near doubles', 'Count by twos', 'Count by fives', 'Count by tens', 'Missing number'];
-const TOPICS_TR = ['Toplama', 'Çıkarma', '10’u tamamla', 'Çarpma', 'Bölme', 'Karışık işlemler', '20’yi tamamla', 'Sıfıra indir', 'İkizler', 'Neredeyse ikizler', 'İkişer sayma', 'Beşer sayma', 'Onar sayma', 'Eksik sayı'];
+const TOPICS_EN = ['Addition', 'Subtraction', 'Make ten', 'Multiplication', 'Division', 'Mixed maths', 'Make twenty', 'Make zero', 'Doubles', 'Near doubles', 'Count by twos', 'Count by fives', 'Count by tens', 'Missing number',
+  'Counting', 'Bigger or smaller', 'Count backwards', 'Odd or even', 'Equal groups', 'Halves', 'Missing factor', 'Add or subtract', 'Multiply or divide', 'Choose the sign', 'True or false'];
+const TOPICS_TR = ['Toplama', 'Çıkarma', '10’u tamamla', 'Çarpma', 'Bölme', 'Karışık işlemler', '20’yi tamamla', 'Sıfıra indir', 'İkizler', 'Neredeyse ikizler', 'İkişer sayma', 'Beşer sayma', 'Onar sayma', 'Eksik sayı',
+  'Sayma', 'Büyük veya küçük', 'Geriye sayma', 'Tek veya çift', 'Eşit gruplar', 'Yarısını bulma', 'Eksik çarpan', 'Toplama veya çıkarma', 'Çarpma veya bölme', 'İşareti seç', 'Doğru veya yanlış'];
+const LESSON_STAGES = [
+  [14, 15, 0, 1, 7], [2, 8, 9, 6, 13], [10, 11, 12, 16, 17], [18, 3, 4, 19, 20], [21, 22, 23, 24, 5]
+];
 const STRINGS = {
+  lessonStage: ['Stage', 'Aşama'], puzzleExample: ['Example puzzle', 'Örnek soru'],
+  stage0: ['Number basics', 'Temel sayılar'], stage1: ['Number tricks', 'Sayı stratejileri'],
+  stage2: ['Patterns', 'Örüntüler'], stage3: ['Groups and sharing', 'Gruplar ve paylaşma'], stage4: ['Mixed practice', 'Karışık alıştırmalar'],
+  pickLarger: ['Bigger of {a} and {b}', '{a} ile {b} sayılarından büyüğü'],
+  pickSmaller: ['Smaller of {a} and {b}', '{a} ile {b} sayılarından küçüğü'],
+  halfOf: ['Half of {n}', '{n} sayısının yarısı'], oddEven: ['{n} is odd or even?', '{n} tek mi çift mi?'],
+  evenAnswer: ['Even', 'Çift'], oddAnswer: ['Odd', 'Tek'], trueAnswer: ['True', 'Doğru'], falseAnswer: ['False', 'Yanlış'],
+  setScope: ['Question sets use arithmetic. Choose Topic for all 25 puzzles.', 'Soru setleri işlem içerir. 25 bulmaca için Konu seçin.'],
   manageStudents: ['Manage group membership', 'Grup üyeliğini yönet'],
   workDetails: ['Results and options', 'Sonuçlar ve seçenekler'],
   lastDays: ['Last {n} days', 'Son {n} gün'],
@@ -18,7 +31,7 @@ const STRINGS = {
   topicDetailsLabel: ['Results by topic', 'Konuya göre sonuçlar'],
   workHistory: ['Past and current assignments', 'Geçmiş ve güncel ödevler'],
   inProgress: ['In progress', 'Devam ediyor'],
-  resultNote: ['Both scores use the first answer to each practice question. “Without help” excludes hints and worked examples.', 'İki sonuç da her alıştırmanın ilk yanıtını kullanır. “Yardımsız” ipucu ve çözümlü örnek kullanılanları içermez.'],
+  resultNote: ['Both scores use first answers in regular practice. Question sets are shown separately. “Without help” excludes hints and worked examples.', 'İki sonuç da normal alıştırmalardaki ilk yanıtları kullanır. Soru setleri ayrı gösterilir. “Yardımsız” ipucu ve çözümlü örnek kullanılanları içermez.'],
   noPracticePeriod: ['No regular practice in this period.', 'Bu dönemde normal alıştırma yapılmadı.'],
   questionsToReview: ['Questions to review', 'Gözden geçirilecek sorular'],
   wrongCount: ['Incorrect answers · {n}', 'Yanlış yanıtlar · {n}'],
@@ -50,6 +63,7 @@ const STRINGS = {
   removalNotice: ['Sending will remove {n} assignments for the selected students.', 'Gönderdiğinizde seçili öğrencilerden {n} ödev kaldırılacak.'],
   fewerQuestions: ['Only {n} distinct questions fit this selection. Check the list before sending.', 'Yalnızca {n} farklı soru oluşturuldu. Göndermeden önce listeyi kontrol edin.'],
   keepEdits: ['Your questions were kept. Fill again to replace them with a new selection.', 'Sorularınız korundu. Yeni bir seçimle değiştirmek için tekrar doldurun.'],
+  answerHelp: ['Help', 'Yardım'], answerWithHelp: ['Used help', 'Yardım aldı'], answerWithoutHelp: ['No help used', 'Yardım almadı'],
   docTitle: ['Starfall+ Learning Portal', 'Starfall+ Öğrenme Paneli'],
   portalName: ['Learning Portal', 'Öğrenme Paneli'],
   loading: ['Loading…', 'Yükleniyor…'],
@@ -122,7 +136,7 @@ const STRINGS = {
   needsAttention: ['Needs attention', 'İlgi bekleyenler'], needsAttentionLead: ['Students who have stopped playing or are finding things hard.', 'Oynamayı bırakan veya zorlanan öğrenciler.'],
   nobodyNeedsAttention: ['No students flagged for this period.', 'Bu dönemde dikkat gerektiren bir öğrenci bulunmadı.'], viewReport: ['View progress', 'İlerlemeyi gör'],
   reasonNever: ['Has not played yet', 'Henüz hiç oynamadı'], reasonInactive: ['No play for {n} days', '{n} gündür oynamadı'],
-  reasonLowAccuracy: ['Only {p}% correct', 'Doğruluk %{p}'], reasonDropping: ['Accuracy down {n} points', 'Doğruluk {n} puan düştü'], reasonHelp: ['Asks for help often', 'Sık yardım istiyor'],
+  reasonLowAccuracy: ['Only {p}% correct', 'Doğruluk %{p}'], reasonDropping: ['Down {n} points vs prior week', 'Önceki haftaya göre {n} puan düşük'], reasonHelp: ['Asks for help often', 'Sık yardım istiyor'],
   recentActivity: ['Recent activity', 'Son hareketler'], noActivityYet: ['Nothing yet. Activity appears as students play.', 'Henüz bir şey yok. Öğrenciler oynadıkça burada görünür.'],
   feedActivity: ['{name} finished “{title}” with {score}/{total}', '{name}, “{title}” etkinliğini {score}/{total} ile tamamladı'],
   feedSession: ['{name} played {mode} for {time}', '{name} {time} {mode} oynadı'],
@@ -134,10 +148,10 @@ const STRINGS = {
   kpiHelp: ['Help requests', 'Yardım isteği'], helpSub: ['hints and worked examples', 'ipucu ve çözümlü örnek'],
   nextStep: ['Suggested next step', 'Önerilen sonraki adım'], nextStepLead: ['Based on first-try answers without help.', 'Yardımsız ilk denemelere göre.'],
   recoClassText: ['{n} students are finding this hard. Group average: {p}%.', '{n} öğrenci bu konuda zorlanıyor. Grup ortalaması: %{p}.'],
-  classReady: ['Ready for a step up', 'Bir üst seviyeye hazır'], classReadyText: ['The group is strong at {skill} ({from}). Try {to}.', 'Grup {skill} ({from}) konusunda çok iyi. {to} seviyesini deneyin.'],
+  classReady: ['Ready for a step up', 'Bir üst seviyeye hazır'], classReadyText: ['Try {skill} at {to} with the students below. They did well on {from} without help.', 'Aşağıdaki öğrenciler {skill} konusunda {from} seviyesinde yardımsız başarılı oldu. {to} seviyesini deneyin.'],
   noRecoGood: ['No practice suggestion right now.', 'Şu anda bir çalışma önerisi yok.'], noRecoYet: ['Suggestions appear once students have answered a few questions.', 'Öğrenciler birkaç soru çözünce öneriler burada görünür.'],
   makeQuestionSet: ['Make a question set', 'Soru seti hazırla'], saveAsGroup: ['Save as group', 'Grup olarak kaydet'], groupNameSuggestion: ['{skill} support', '{skill} destek'],
-  byOperation: ['By operation', 'İşlemlere göre'], byOperationLead: ['First-try accuracy for + − × ÷', '+ − × ÷ için ilk denemede doğruluk'], correctOf: ['{c} of {n} correct', '{n} sorunun {c}’i doğru'],
+  byOperation: ['By operation', 'İşlemlere göre'], byOperationLead: ['First tries, including question sets', 'Soru setleri dahil ilk denemeler'], correctOf: ['{c} of {n} correct', '{n} sorunun {c}’i doğru'],
   noAnswersYet: ['No answers yet in this period.', 'Bu dönemde henüz cevap yok.'], noData: ['No data', 'Veri yok'],
   topicMap: ['Topic map', 'Konu haritası'], topicMapLead: ['First-try accuracy for each student and topic. Select a name to open the report.', 'Her öğrenci ve konu için ilk denemede doğruluk. Rapor için isme tıklayın.'],
   noStudentsTitle: ['No students yet', 'Henüz öğrenci yok'], noStudentsText: ['Give this group code to parents. They add their child in the portal and the progress appears here.', 'Bu grup kodunu velilere verin. Veliler çocuklarını panelden ekler, ilerleme burada görünür.'],

@@ -1,6 +1,6 @@
 # Starfall+ project record
 
-Updated 2 December 2026. The live Android playtest and the local classroom update have separate verification records.
+Updated 30 December 2026. The combined game and portal branch has separate local, fixture and hosted verification records in Docs/PROJECT_STATUS.md.
 
 ## Identity and source of truth
 
@@ -12,7 +12,7 @@ Updated 2 December 2026. The live Android playtest and the local classroom updat
 
 ## State
 
-The pixel-art astronaut and elemental meteor game includes original music, collections and cosmetics, progressive unlocks, contextual Bot guidance, an expanded ship, 14 maths topics and online accounts. Adult signup, confirmation email and the earlier parent dashboard were verified on the hosted setup. Google OAuth, hosted classroom and offline-sync verification, full cross-device saves, iOS export and long-session balance remain open.
+The pixel-art astronaut and elemental meteor game includes original music, collections and cosmetics, progressive unlocks, contextual Bot guidance, an expanded ship, 25 maths topics in five stages and online accounts. The combined branch includes the lesson and menu update. It has not been released. See Docs/PROJECT_STATUS.md for the compatibility and rollout boundary. Adult signup, confirmation email and the earlier parent dashboard were verified on the hosted setup. Google OAuth, hosted classroom and offline-sync verification, full cross-device saves, iOS export and long-session balance remain open.
 
 Android 0.1.1 is a normal saved-game APK for ARMv7/ARM64, Android 8.0+ and OpenGL ES 3.1. The official toolchain is installed; the build, APK signature/manifest, 16 KB ARM64 alignment, Android interruption checks and 21,000 learning checks passed. Physical-phone gameplay, input, accounts and performance remain unverified. Share the APK through WhatsApp as a document/file; see `Docs/ANDROID_TESTING.md`. Private signing files and native build caches stay ignored.
 

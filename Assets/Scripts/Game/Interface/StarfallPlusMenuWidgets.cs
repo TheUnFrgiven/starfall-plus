@@ -55,20 +55,20 @@ public sealed partial class StarfallPlusGame
         return amount;
     }
 
-    private bool MenuButton(string label, Rect rect, Color accent, bool enabled = true, bool selected = false, bool prominent = false)
+    private bool MenuButton(string label, Rect rect, Color accent, bool enabled = true, bool selected = false)
     {
         if (rect.height < 48) { rect.y -= (48 - rect.height) * .5f; rect.height = 48; }
         bool available = enabled && GUI.enabled;
         bool hover = available && rect.Contains(Event.current.mousePosition);
         bool pressed = hover && Input.GetMouseButton(0);
-        bool gameStyle = !menuOpen && phase != Phase.Quiz;
         if (accent.maxColorComponent < .65f) accent = UiBlue;
-        Color face = prominent ? UiBlue : !available ? gameStyle ? Hex("435365") : Hex("e6ebf2") : gameStyle ? (hover ? Hex("205f89") : Hex("174b70"))
-            : selected ? UiBlue : Color.Lerp(accent, Color.white, hover ? .78f : .94f);
-        Color text = prominent ? Color.white : !available ? gameStyle ? Hex("9aabb9") : Hex("66758a") : gameStyle ? Hex("ffad63") : selected ? Color.white : UiInk;
+        Color face = !available ? Hex("e6ebf2") : selected ? UiBlue : Color.Lerp(accent, Color.white, hover ? .78f : .94f);
+        Color text = !available ? Hex("66758a") : selected ? Color.white : UiInk;
+        bool orange = selected && available && accent == Gold;
+        if (orange) { face = hover ? Hex("ffad56") : Hex("ff9238"); text = Hex("1b2b40"); }
         Rect drawn = new Rect(rect.x, rect.y + (pressed ? 1 : 0), rect.width, rect.height);
-        PixelSurface(new Rect(drawn.x, drawn.y + 2, drawn.width, drawn.height), gameStyle ? Hex("071525") : Hex("c7d5e2"), 6);
-        PixelSurface(drawn, prominent ? Hex("205d96") : gameStyle ? Hex("347da6") : selected && available ? Hex("205d96") : available ? Hex("829cb5") : UiLine, 6);
+        PixelSurface(new Rect(drawn.x, drawn.y + 2, drawn.width, drawn.height), Hex("c7d5e2"), 6);
+        PixelSurface(drawn, orange ? Hex("bd5918") : selected && available ? Hex("205d96") : available ? Hex("829cb5") : UiLine, 6);
         PixelSurface(new Rect(drawn.x + 2, drawn.y + 2, drawn.width - 4, drawn.height - 4), face, 4);
         GUIStyle type = UiStyle(rect.height >= 64 ? 23 : 19, text, true, TextAnchor.MiddleCenter);
         while (type.fontSize > 17 && type.CalcSize(new GUIContent(label)).x > rect.width - 24) type.fontSize--;

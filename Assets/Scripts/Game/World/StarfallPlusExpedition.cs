@@ -7,7 +7,7 @@ public sealed partial class StarfallPlusGame
 {
     private StarfallPilotJournal pilotJournal = new StarfallPilotJournal();
     private bool journalLoaded;
-    private int collectionTab;
+    private int profileTab, collectionTab;
     private float achievementClock, pulseCharge = 35, pulseAge = 10, dashCooldown;
     private Vector2 pulseOrigin, lastMoveDirection = Vector2.down;
     private readonly List<AlloyDrop> alloyDrops = new List<AlloyDrop>();
@@ -53,6 +53,7 @@ public sealed partial class StarfallPlusGame
             if ((migrateLegacyColors && learningProfile.Stars >= legacyStars[i] || learningProfile.Accent == i) && !pilotJournal.Liveries.Contains(i)) pilotJournal.Liveries.Add(i);
         if (!pilotJournal.Liveries.Contains(learningProfile.Accent)) learningProfile.Accent = 0;
         StarfallUnlocks.Migrate(pilotJournal);
+        StarfallUnlocks.StartCareer(pilotJournal, learningProfile.Accent, lifetimeKills, astronautLevel, AscensionPower, turretCount, InstalledRanks);
         journalLoaded = true;
         InitializeRelayAudio();
         InitializeRelayMusic();
@@ -118,22 +119,22 @@ public sealed partial class StarfallPlusGame
     {
         switch (i)
         {
-            case 0: return turretCount;
-            case 1: return pilotJournal.HighestNight;
+            case 0: return pilotJournal.TowerBuilt ? 1 : 0;
+            case 1: return pilotJournal.NightsSurvived;
             case 2: return InstalledRanks;
             case 3: return pilotJournal.Pulses;
             case 4: return pilotJournal.CleanDefenses;
-            case 5: return lifetimeKills;
+            case 5: return pilotJournal.MeteorsStopped;
             case 6: return TotalLearning(false);
             case 7: return TotalLearning(true);
             case 8: return learningProfile.Stars;
             case 9: return pilotJournal.HighestNight;
-            case 10: return astronautLevel;
-            default: return AscensionPower;
+            case 10: return pilotJournal.LevelsGained;
+            default: return pilotJournal.PowerGained;
         }
     }
     private int UnlockValue(StarfallUnlockTrack track, int stage)
-        => track.Metric == 0 && stage > 0 ? InstalledRanks : AchievementValue(track.Metric);
+        => track.Metric == 0 && stage > 0 ? pilotJournal.Builds : AchievementValue(track.Metric);
 
     private void RefreshAchievements()
     {
@@ -144,7 +145,7 @@ public sealed partial class StarfallPlusGame
             int stage = StarfallUnlocks.Stage(pilotJournal, track);
             if (stage >= track.Targets.Length || UnlockValue(track, stage) < track.Targets[stage] || pilotJournal.NotifiedStages.Contains(track.Key(stage))) continue;
             pilotJournal.NotifiedStages.Add(track.Key(stage)); changed = true;
-            Announce("Reward ready", track.Goal(stage) + ". Claim it in Collection > Unlockables.", Gold);
+            Announce("Reward ready", track.Goal(stage) + ". Claim it in Unlockables.", Gold);
         }
         if (changed) SavePilotJournal();
     }
@@ -171,6 +172,9 @@ public sealed partial class StarfallPlusGame
     private void RecordEngineeringBuilt()
     {
         pilotJournal.Builds++; ActivityToday().Builds++;
+        if (selectedUpgrade == Upgrade.IonTurret) pilotJournal.TowerBuilt = true;
+        if (selectedUpgrade == Upgrade.PlasmaRifle || selectedUpgrade == Upgrade.OrbitDrones || selectedUpgrade == Upgrade.Regeneration)
+            pilotJournal.PowerGained++;
         pilotJournal.Setpoints[(int)selectedUpgrade] = question.Answer;
         RefreshAchievements(); SavePilotJournal();
     }
@@ -192,8 +196,8 @@ public sealed partial class StarfallPlusGame
 
     private void RecordExpeditionVictory()
     {
-        if (night <= pilotJournal.HighestNight) return;
-        pilotJournal.HighestNight = night; ActivityToday().Victories++;
+        pilotJournal.NightsSurvived++;
+        pilotJournal.HighestNight = Mathf.Max(night, pilotJournal.HighestNight); ActivityToday().Victories++;
         if (dawnCleanDefense) pilotJournal.CleanDefenses++;
         RefreshAchievements(); SavePilotJournal();
     }
@@ -201,45 +205,29 @@ public sealed partial class StarfallPlusGame
     private Color LiveryEnergy(int index) => Hex(StarfallCosmetics.Energy[Mathf.Clamp(index, 0, StarfallCosmetics.Count - 1)]);
     private Color LiveryArmor(int index) => Hex(StarfallCosmetics.Armor[Mathf.Clamp(index, 0, StarfallCosmetics.Count - 1)]);
 
-    private void ApplyLivery()
-    {
-        if (cachedLivery == learningProfile.Accent) return;
-        foreach (Texture2D old in liveryTextures.Values) Destroy(old);
-        liveryTextures.Clear(); cachedLivery = learningProfile.Accent;
-        if (cachedLivery == 0) return;
-        foreach (Texture2D source in new[] { pilotTexture, carbineTexture, turretHeadTexture, turretMountTexture, shieldTexture, droneArt, botArt })
-        {
-            if (source == null || !source.isReadable || liveryTextures.ContainsKey(source)) continue;
-            Color32[] colors = source.GetPixels32();
-            for (int i = 0; i < colors.Length; i++)
-            {
-                colors[i] = LiveryPixel(colors[i], source == pilotTexture, cachedLivery);
-            }
-            var variant = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = source.name + " livery" };
-            variant.SetPixels32(colors); variant.Apply(false, true); liveryTextures.Add(source, variant);
-        }
-    }
     private Texture2D LiveryTexture(Texture2D original) => original != null && liveryTextures.TryGetValue(original, out Texture2D variant) ? variant : original;
 
     private void DrawCollection() => DrawPolishedCollection();
 
-    private void EquipLivery(int index)
-    {
-        if (index < 0 || index >= StarfallCosmetics.Count) return;
-        if (!pilotJournal.Liveries.Contains(index))
-        {
-            if (pilotJournal.Tokens < LiveryPrices[index]) return;
-            pilotJournal.Tokens -= LiveryPrices[index]; pilotJournal.Liveries.Add(index);
-        }
-        learningProfile.Accent = index; ApplyLivery(); SaveLearningProfile(); SavePilotJournal();
-        PlayRelaySound(2);
-        Announce("LIVERY EQUIPPED", LiveryNames[index] + " · your astronaut and installed equipment now match.", LiveryEnergy(index));
-    }
-
     private void DrawPilotProfile()
     {
-        HubHeading("Scoreboards", "Your class scores this week.");
-        DrawCloudComparison();
+        HubHeading("Stats", "Your adventure and learning on this device.");
+        if (MenuButton("Open online overview", new Rect(865, 139, 335, 62), Gold, true, true)) Application.OpenURL(OverviewUrl());
+        string[] tabs = { "Learning", "Adventure", "My group" };
+        for (int i = 0; i < 3; i++) if (MenuTab(tabs[i], new Rect(334 + i * 292, 240, 282, 58), profileTab == i)) profileTab = i;
+        if (profileTab == 0) { DrawLearningDashboard(); return; }
+        if (profileTab == 2) { DrawCloudComparison(); return; }
+        UiCard(new Rect(334, 320, 282, 390), Cyan); DrawMenuPilot(new Vector2(475, 473), 0, 2.1f);
+        UiText(learningProfile.CadetName, new Rect(354, 594, 242, 45), 28, true, UiInk, TextAnchor.MiddleCenter);
+        string[] labels = { "Nights protected", "Meteors stopped", "Upgrades made", "Blast bursts", "Maths points", "Maths solved" };
+        int[] values = { pilotJournal.NightsSurvived, pilotJournal.MeteorsStopped, pilotJournal.Builds, pilotJournal.Pulses, learningProfile.LearningXp, TotalLearning(true) + TotalLearning(false) };
+        for (int i = 0; i < 6; i++)
+        {
+            Rect card = new Rect(634 + i % 2 * 292, 320 + i / 2 * 134, 274, 122); UiCard(card, i % 2 == 0 ? Cyan : Gold);
+            UiText(values[i].ToString(), new Rect(card.x + 20, card.y + 9, 234, 55), 38, true, UiBlue);
+            UiText(labels[i], new Rect(card.x + 20, card.y + 73, 234, 36), 22);
+        }
+        UiText("Next goal: " + NextMilestone(), new Rect(334, 726, 866, 52), 22, false, UiMuted);
     }
 
     private void DrawActivityProfile()
@@ -251,7 +239,7 @@ public sealed partial class StarfallPlusGame
             StarfallActivityDay day = pilotJournal.Days.Find(d => d.Date == key);
             Rect row = new Rect(334, 375 + i * 51, 866, 44); UiRound(row, i % 2 == 0 ? Hex("e4edfa") : UiPaper, 8);
             UiText(date.ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture), new Rect(352, row.y, 132, row.height), 21, true);
-            UiText(day == null ? "A new day to discover" : day.Solved + " puzzles · " + day.Builds + " upgrades · " + day.Kills + " meteors · " + day.Victories + " waves", new Rect(504, row.y, 676, row.height), 20, false, UiMuted);
+            UiText(day == null ? "A new day to discover" : day.Solved + " puzzles · " + day.Builds + " upgrades · " + day.Kills + " meteors · " + day.Victories + " nights", new Rect(504, row.y, 676, row.height), 20, false, UiMuted);
         }
         UiText("Little steps add up. Keep exploring at your own pace.", new Rect(334, 741, 866, 35), 21, false, UiMuted);
     }

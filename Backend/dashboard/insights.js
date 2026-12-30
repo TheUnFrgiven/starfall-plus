@@ -3,6 +3,30 @@
    Recommendations use first-try answers in regular play, so supported learning is never
    counted as independent success. */
 
+// Group and learner summaries count the same regular first tries. Exact question
+// sets have their own results and can be replayed, so never add them to these figures.
+function practiceBy(skills, key) {
+  const totals = new Map();
+  for (const skill of skills) {
+    const id = skill[key], row = totals.get(id) || {first: 0, first_correct: 0};
+    row.first += skill.first ?? skill.questions;
+    row.first_correct += skill.first_correct;
+    totals.set(id, row);
+  }
+  return totals;
+}
+function practiceOverview(report) {
+  const totals = practiceBy(report.skills, 'learner');
+  return {...report, students: report.students.map(s => ({...s, first: 0, first_correct: 0, ...totals.get(s.id)}))};
+}
+function practiceTopics(skills) {
+  const totals = practiceBy(skills, 'topic');
+  return practiceOrder.filter(topic => totals.get(topic)?.first).map(topic => {
+    const {first, first_correct} = totals.get(topic);
+    return {topic, questions: first, first_correct};
+  });
+}
+
 function attentionReasons(s) {
   const reasons = [];
   if (!s.last_seen) reasons.push({kind: 'warn', text: t('reasonNever')});
@@ -34,6 +58,13 @@ function readyToLevelUp(skills) {
   return skills.filter(s => s.difficulty === 0 && (s.first ?? s.questions) >= 10 && pct(s.independent_correct, s.first ?? s.questions) >= 85)
     .sort((a, b) => (b.first ?? b.questions) - (a.first ?? a.questions))[0];
 }
+// Only name pupils whose own regular first tries support a step up.
+function readyLearners(skills) {
+  const best = readyToLevelUp(skills);
+  if (!best) return null;
+  const members = skills.filter(s => s.topic === best.topic && readyToLevelUp([s])).map(s => s.learner);
+  return {topic: best.topic, members};
+}
 // One learner's weakest skill from their report.
 function learnerRecommendation(report) {
   const weak = (report.skills || []).filter(s => s.difficulty <= 1 && s.questions >= 4 && s.independent_correct != null && s.independent_correct / s.questions < 0.75)
@@ -41,21 +72,23 @@ function learnerRecommendation(report) {
   if (weak) return {kind: 'weak', topic: weak.topic, difficulty: weak.difficulty, accuracy: pct(weak.independent_correct, weak.questions), questions: weak.questions};
   if (report.repeated?.length) {
     const topic = Number(String(report.repeated[0].fact).split(':')[0]);
-    if (Number.isInteger(topic) && topic >= 0 && topic < 14) return {kind: 'repeat', topic, difficulty: 0};
+    if (Number.isInteger(topic) && topic >= 0 && topic < TOPICS_EN.length) return {kind: 'repeat', topic, difficulty: 0};
   }
   const ready = readyToLevelUp(report.skills || []);
   if (ready) return {kind: 'ready', topic: ready.topic, difficulty: ready.difficulty + 1, from: ready.difficulty};
   return null;
 }
 
-// Stable samples use the same fact notation as the game and reports.
+// A custom question set stores a binary equation. Other formats are delivered by topic.
+const SET_TOPICS = [0, 1, 7, 2, 8, 9, 6, 13, 10, 11, 12, 3, 4, 19, 21, 22, 5];
 function puzzleExample(id, level) {
   const keys = [
-    ['3+4','8+7','36+27'], ['8-3','17-9','62-28'], ['7+3=?10','3+7=?10','6+4=?10'],
-    ['3*2','7*6','12*9'], ['12/4','42/6','96/8'], ['2*3','48/8','54-18'],
-    ['17+3=?20','8+12=?20','13+7=?20'], ['4-4=?0','9-9=?0','18-18=?0'],
-    ['4+4','9+9','17+17'], ['3+4','8+9','16+17'], ['4+2','16+2','32+2'],
-    ['10+5','40+5','75+5'], ['20+10','80+10','150+10'], ['4+3=?7','7+9=?16','36+27=?63']
+    ['3+4','8+7'], ['8-3','17-9'], ['7+3=?10','3+7=?10'], ['3*2','7*6'], ['12/4','42/6'],
+    ['2*3','48/8'], ['17+3=?20','8+12=?20'], ['4-4=?0','9-9=?0'], ['4+4','9+9'], ['3+4','8+9'],
+    ['4+2','16+2'], ['10+5','40+5'], ['20+10','80+10'], ['4+3=?7','7+9=?16'],
+    ['4+1','14+1'], ['Bigger of 2 and 7 = ?', 'Smaller of 17 and 13 = ?'], ['6-1','17-1'], ['7 is ?', '18 is ?'],
+    ['3*3','4*7'], ['8/2','18/2'], ['3*4=?12','4*8=?32'], ['8-2','8+9'], ['2*3','42/6'],
+    ['3 ? 2 = 6','18 ? 3 = 6'], ['3 + 4 = 7   ?', '14 − 6 = 9   ?']
   ];
   return parseFact(id + ':' + keys[id][level]).text;
 }
@@ -74,6 +107,9 @@ function makeQuestion(topic, level) {
     case 2: return {left: 10, op: '-', right: between(level === 0 ? 5 : 0, 10)};
     case 3: return mul();
     case 4: return div();
+    case 19: return {left: between(1, small) * 2, op: '/', right: 2};
+    case 21: return between(0, 1) ? add() : sub();
+    case 22: return between(0, 1) ? mul() : div();
     case 5: return [add, sub, mul, div][between(0, 3)]();
     case 6: return {left: 20, op: '-', right: between(0, 20)};
     case 7: { const a = between(1, small); return {left: a, op: '-', right: a}; }
@@ -88,7 +124,7 @@ function questionFromFact(fact) {
   const m = String(fact || '').replace(/^\d+:/, '').replaceAll(' ', '').match(/^(\d+)([+*/-])(\d+)(?:=\?(\d+))?$/);
   if (!m) return null;
   const a = Number(m[1]), b = Number(m[3]), op = m[2];
-  if (m[4] !== undefined) { const result = Number(m[4]); return op === '+' ? {left: result, op: '-', right: a} : {left: a, op: '-', right: b}; }
+  if (m[4] !== undefined) { const result = Number(m[4]); if (op === '*') return {left: result, op: '/', right: a}; return op === '+' ? {left: result, op: '-', right: a} : {left: a, op: '-', right: b}; }
   return {left: a, op, right: b};
 }
 function validQuestion(q) {

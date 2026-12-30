@@ -144,9 +144,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     private float corePulse;
     private float hurtFlash;
     private bool buildPanelOpen;
-    private bool pauseOpen;
-    private bool drawingMenuPilot;
-    private bool settingsFromPause;
+    private bool pauseOpen, pauseSettingsOpen;
     private bool showTutorial = true;
     private Upgrade selectedUpgrade;
     private MathQuestion question;
@@ -214,6 +212,15 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         corePulse += dt;
         UpdateExpeditionPresentation(dt);
         UpdateRelayMusic(dt);
+        if (pauseOpen)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.M))
+            {
+                if (pauseSettingsOpen) ClosePauseSettings();
+                else pauseOpen = false;
+            }
+            return;
+        }
         UpdateWorkedExample();
         UpdatePlaySession();
         UpdateCloudAccount();
@@ -274,11 +281,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
             if (phase == Phase.Day)
             {
                 CollectNearbyNodes();
-                if (!buildPanelOpen && !learningPanelOpen)
-                {
-                    FirePilotWeapon(dt);
-                    StepProjectiles(dt);
-                }
+                if (FieldControlsAvailable) { FirePilotWeapon(dt); StepProjectiles(dt); }
             }
         }
         if (phase == Phase.Warning)
@@ -376,7 +379,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         meteors.Clear(); bolts.Clear();
         pulseCharge = Mathf.Max(35, pulseCharge); pulseAge = 10;
         activeEnemyCount = 0;
-        incomingText = "METEOR STORM  ·  WAVE " + night;
+        incomingText = "METEOR STORM  ·  NIGHT " + night;
         SaveExpedition();
     }
 
@@ -384,7 +387,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     {
         phase = Phase.Night;
         SeedOpeningSwarm();
-        notice = "Wave " + night + " · keep the SHIP standing until dawn.";
+        notice = "Night " + night + " · Protect the Core until dawn.";
         noticeTimer = 4;
         SpawnBurst(corePosition, Cyan, 22);
     }
@@ -400,8 +403,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         dawnCleanDefense = !waveCoreHit;
         dawnCrystalReward = 0;
         dawnRewardsPending = true;
-        if (!IsLessonExpedition) RecordExpeditionVictory();
-        else ActivityToday().Victories++;
+        RecordExpeditionVictory();
         noticeTimer = 0;
         SpawnBurst(corePosition, Gold, 34);
         RecordContinuousMilestone();
@@ -427,7 +429,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         selectedAnswer = -1;
         ResetLearningQuestion(false);
         questionIntro = !learningProfile.LessonSeen[question.Lesson];
-        answerFeedback = "Take your time. You can ask for a hint or move the cells.";
+        answerFeedback = "Take your time. Ask for a hint if you need one.";
         answerFeedbackColor = Cream;
         phase = Phase.Quiz;
     }
@@ -526,7 +528,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
 
     private void OnGUI()
     {
-        ConsumeBotPointer();
+        if (!pauseOpen) ConsumeBotPointer();
         Rect safe = Screen.safeArea;
         float scale = SafeCanvasScale;
         float offsetX = safe.x + (safe.width - DesignWidth * scale) * .5f;
@@ -539,6 +541,16 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         GUI.enabled = originalEnabled && !guideOpen;
         GUI.matrix = interfaceMatrix;
         InitStyles();
+        if (pauseOpen && pauseSettingsOpen)
+        {
+            Fill(0, 0, 1280, 800, Hex("f2f6fa"));
+            if (MenuLink("<  Back", new Rect(207, 35, 180, 58))) ClosePauseSettings();
+            GUI.matrix *= Matrix4x4.Translate(new Vector3(-127, 0, 0));
+            DrawPolishedSettings();
+            GUI.matrix = previous;
+            GUI.enabled = originalEnabled;
+            return;
+        }
         if (menuOpen && phase != Phase.Quiz) { DrawAcademyMenu(); DrawExpeditionNotice(); GUI.enabled = originalEnabled; DrawFloatingBot(); DrawGuideDialogue(); GUI.matrix = previous; return; }
         bool controlsEnabled = originalEnabled;
         bool fieldBlocked = guideOpen || raidBriefOpen || pauseOpen || buildPanelOpen || learningPanelOpen ||
@@ -567,22 +579,21 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         GUI.matrix = interfaceMatrix;
 
         DrawTouchControls();
-        GUI.enabled = controlsEnabled && !guideOpen;
+        GUI.enabled = controlsEnabled && !guideOpen && !pauseOpen;
         if (phase == Phase.Warning) DrawRaidPopup();
         if (phase == Phase.Dawn) DrawDawnPopup();
         if (phase == Phase.Quiz) DrawQuizPopup();
         if (buildPanelOpen && phase == Phase.Day) DrawBuildPanel();
         if (learningPanelOpen && phase == Phase.Day) DrawLearningPanel();
         if (phase == Phase.UpgradeReveal) DrawUpgradeReveal();
-        if (pauseOpen) DrawPause();
         if (phase == Phase.Victory) DrawEndScreen(true);
         if (phase == Phase.Defeat) DrawEndScreen(false);
         DrawExpeditionNotice();
         GUI.enabled = controlsEnabled && !guideOpen;
         if (raidBriefOpen) DrawRaidBriefing();
         GUI.enabled = controlsEnabled;
-        DrawFloatingBot();
-        DrawGuideDialogue();
+        if (pauseOpen) DrawPause();
+        else { DrawFloatingBot(); DrawGuideDialogue(); }
         GUI.matrix = previous;
     }
 
@@ -603,6 +614,7 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         if (phase == Phase.Warning || phase == Phase.Night)
             Fill(view.x, view.y, view.width, view.height, new Color(.035f, .055f, .12f, phase == Phase.Night ? .20f : .10f));
         if (hurtFlash > 0) Fill(view.x, view.y, view.width, view.height, new Color(.92f, .12f, .12f, .18f * hurtFlash));
+        DrawDeckWayfinding();
     }
 
     private void DrawOuterSpace()
@@ -729,18 +741,20 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
 
     private void DrawDawnPopup() => DrawWaveRewards();
 
+    private void ClosePauseSettings()
+    {
+        SaveMenuPreferences();
+        pauseSettingsOpen = false;
+    }
+
     private void DrawPause()
     {
         OverlayShade(.48f);
         PixelPanel(new Rect(435, 232, 410, 322), Gold, false, true);
         UiText("Game paused", new Rect(460, 252, 360, 46), 29, true, Hex("9bd8ff"), TextAnchor.MiddleCenter);
         if (PixelButton("CONTINUE PLAYING", 478, 316, 324, 52, Hex("277c8e"))) pauseOpen = false;
-        if (PixelButton("SETTINGS", 478, 377, 324, 52, Hex("277c8e")))
-        {
-            settingsFromPause = true;
-            OpenAcademyMenu(HubPage.Settings);
-        }
-        if (PixelButton("MAIN MENU", 478, 438, 324, 52, PanelLight)) { settingsFromPause = false; OpenAcademyMenu(HubPage.Home); }
+        if (PixelButton("SETTINGS", 478, 377, 324, 52, Hex("277c8e"))) pauseSettingsOpen = true;
+        if (PixelButton("MAIN MENU", 478, 438, 324, 52, PanelLight)) OpenAcademyMenu(HubPage.Home);
     }
 
     private void DrawEndScreen(bool won) => DrawLearningEndScreen(won);

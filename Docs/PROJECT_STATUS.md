@@ -1,6 +1,17 @@
 # Starfall+ project status
 
-Updated 30 December 2026. The review below covers the website branch. The group account migration section describes the previous deployment.
+Updated 30 December 2026. Historical deployment notes below describe their own dates.
+
+## Combined branch, 30 December 2026
+
+`codex/starfall-combined` combines the repaired portal at `11b4272` and the academy at `62a8409`. See the [merge decisions](PORTAL_MERGE_CHECKLIST.md) and [website inventory](WEBSITE_FEATURE_REVIEW.md). This branch has not been promoted to production.
+
+- **Desktop** — Mac build passed. An isolated preview showed the home menu, deck, pause, Settings, restart prompt, maths and unlockables. The Windows build stopped because this Unity installation lacks StandaloneWindows64 support.
+- **Game checks** — 37 Edit Mode tests and the collection, baseline, learning, swarm/economy, desktop sign-in and Android checks passed. The learning probe exercises a serialized profile checkpoint, a new learner, a same-topic restart and queue priority. Previous profiles without a checkpoint do not adopt unowned mission files from a shared device.
+- **Mobile** — Android build and interruption checks passed. No device play or real Google sign-in was verified. Both local builds excluded the private client configuration.
+- **Portal fixture** — Local and production-format dashboard builds and 31 backend/portal tests passed. Chrome checked a one-student True or false assignment placed first, the corresponding teacher and parent reports, question sets, history, help evidence and the five-stage selector. Expanded work lists fit widths from 320 to 1366 pixels. Synthetic data only.
+- **Hosted** — Anonymous Chrome still saw a blank page and a JavaScript parse error at the canonical portal. The public game page links to an older separate dashboard. No hosted database changes, sign-in or release were performed in this integration.
+- **Rollout** — Reconcile migration history first. The two new migrations are `20261230000100_activity_answer_support.sql` and `20261230000200_lesson_path.sql`. Test with a compatible 25-topic game before making new assignments available.
 
 ## Simplified portal and branch comparison, 30 December 2026
 

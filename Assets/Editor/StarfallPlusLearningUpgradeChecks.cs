@@ -11,6 +11,19 @@ internal static class StarfallPlusLearningUpgradeChecks
     {
         try
         {
+            using (var p = new StarfallPlusEconomyChecks.Probe())
+            {
+                p.Call("PlayExpedition", 24);
+                p.Set("night", 3); p.Set("crystal", 16); p.Call("SaveExpedition");
+                string saved = JsonUtility.ToJson(p.Get("learningProfile"));
+                p.Set("learningProfile", new StarfallLearningProfile()); p.Call("RestoreProfileMission");
+                Require(!(bool)p.Call("get_CanContinueMission"), "New learner inherited a mission.");
+                p.Set("learningProfile", JsonUtility.FromJson<StarfallLearningProfile>(saved)); p.Call("RestoreProfileMission");
+                Require((bool)p.Call("get_CanContinueMission") && p.Number("expeditionLesson") == 24 &&
+                    p.Number("night") == 3 && p.Number("crystal") == 16, "Continue lost a saved mission.");
+                p.Set("selectedLesson", 24); p.Call("RequestNewMission"); p.Call("RequestNewMission");
+                Require(p.Number("night") == 1 && p.Number("crystal") == 5, "Play new kept the old mission.");
+            }
             for (int topic = 0; topic < 14; topic++) for (int level = 0; level < 3; level++) for (int seed = 0; seed < 500; seed++)
             {
                 var q = StarfallCurriculum.CreateSkill(topic, level, seed);
@@ -24,10 +37,12 @@ internal static class StarfallPlusLearningUpgradeChecks
                 if (topic == 9) Require(q.Second == q.First + 1, "Near double is incorrect.");
             }
             var profile = JsonUtility.FromJson<StarfallLearningProfile>("{\"Version\":1,\"Independent\":[4,3,2,1,0,0],\"Accent\":7}"); profile.Validate();
-            Require(profile.Independent.Length == 14 && profile.Independent[0] == 4 && profile.Accent == 7, "Old learning progress changed.");
+            Require(profile.Independent.Length == 25 && profile.Independent[0] == 4 && profile.Accent == 7, "Old learning progress changed.");
             using (var p = new StarfallPlusEconomyChecks.Probe())
             {
                 p.Set("online", new StarfallOnlineConfig { url = "https://example.test", publishableKey = "public-test-key", emailReady = true });
+                Require(!(bool)p.Get("accountCreate"), "Students should see Sign in first.");
+                p.Set("accountCreate", true);
                 p.Set("parentAccepted", true); p.Set("accountUsername", "parent_1"); p.Set("accountEmail", "parent@example.test"); p.Set("accountPassword", "short");
                 Require(((string)p.Call("AccountFormHint")).Contains("5/12"), "Short password has no actionable explanation.");
                 p.Set("accountPassword", "test-only-long-password");
@@ -74,25 +89,40 @@ internal static class StarfallPlusLearningUpgradeChecks
             }
             using (var p = new StarfallPlusEconomyChecks.Probe())
             {
-                // Teacher work: Play replaces Learn maths and Infinite, questions come from the front of the queue,
+                // Teacher work: Play replaces Play new and Infinite, questions come from the front of the queue,
                 // a question set gives one graded try per question, and the usual menu returns when the queue is empty.
                 p.Set("accountToken", "test-token"); p.Set("accountExpires", Time.unscaledTime + 3600f); p.Set("accountLearner", "learner-check");
                 var set = new StarfallQueueItem { kind = "set", id = "set-check", remaining = 2, stage = 0,
                     questions = new[] { new StarfallActivityQuestion { left = 9, op = "-", right = 4 }, new StarfallActivityQuestion { left = 3, op = "*", right = 4 } } };
                 var topicWork = new StarfallQueueItem { kind = "topic", id = "topic-check", topic = 3, difficulty = 1, remaining = 2 };
-                Require(set.IsValid && topicWork.IsValid && !new StarfallQueueItem { kind = "topic", id = "x", topic = 14, remaining = 1 }.IsValid &&
+                Require(set.IsValid && topicWork.IsValid && !new StarfallQueueItem { kind = "topic", id = "x", topic = 25, remaining = 1 }.IsValid &&
                     !new StarfallQueueItem { kind = "focus", id = "y", topic = 1, remaining = 1 }.IsValid, "Queue item validation changed.");
                 string Home() => string.Join(",", (string[])p.Call("get_HomeItems"));
-                const string usualHome = "Learn maths,Collection,Settings";
+                const string usualHome = "Play new,Unlockables,Stats,Settings";
                 Require(Home() == usualHome, "Home menu without teacher work changed, or Infinite is still offered.");
                 // Leaving the menu with no mission under way must not open Infinite.
                 p.Set("menuOpen", true); p.Call("ContinueAdventure");
                 Require((bool)p.Get("menuOpen") && p.Get("hubPage").ToString() == "Galaxy", "Leaving the menu opened Infinite.");
                 // The child starts an ordinary mission first; work that arrives later must still reach the game.
                 p.Call("PlayExpedition", 0);
-                p.Call("ApplyAssignedQueue", (object)new[] { set, topicWork });
-                Require((bool)p.Call("get_HasAssignedWork") && Home() == "Play,Collection,Settings" && (int)p.Call("get_QueueQuestionsLeft") == 4,
+                p.Set("alloy", 17); p.Set("night", 3);
+                p.Call("OpenHomeItem", "Continue");
+                Require(!(bool)p.Get("menuOpen") && p.Number("alloy") == 17 && p.Number("night") == 3, "Continue reset mission progress.");
+                Require((float)p.Call("get_SuitScale") == 1.5f, "Field suit lost its scale.");
+                p.Set("pauseOpen", true); p.Set("pauseSettingsOpen", true);
+                p.Call("ClosePauseSettings");
+                Require((bool)p.Get("pauseOpen") && !(bool)p.Get("pauseSettingsOpen"), "Settings resumed play.");
+                p.Set("pauseOpen", false);
+                p.Call("OpenHomeItem", "Play new");
+                p.Call("RequestNewMission");
+                Require((bool)p.Get("confirmNewMission") && p.Number("night") == 3, "Play new skipped confirmation.");
+                p.Set("confirmNewMission", false);
+                p.Call("ApplyAssignedQueue", new[] { set, topicWork }, Array.Empty<StarfallAttempt>());
+                Require((bool)p.Call("get_HasAssignedWork") && Home() == "Continue,Unlockables,Stats,Settings" && (int)p.Call("get_QueueQuestionsLeft") == 4,
                     "Teacher work did not switch the home menu to Play.");
+                p.Set("gameOutdated", true);
+                Require(!(bool)p.Call("get_HasAssignedWork") && Home() == "Continue," + usualHome, "An outdated game offered teacher work.");
+                p.Set("gameOutdated", false);
                 for (int stage = 0; stage < 2; stage++)
                 {
                     object q = p.Call("NextLearningQuestion"); Type type = q.GetType();
@@ -117,15 +147,15 @@ internal static class StarfallPlusLearningUpgradeChecks
                     p.Set("question", q); p.Set("questionAttempts", 0);
                     p.Call("RecordAttempt", 1, true, "answer", "keypad");
                 }
-                Require(!(bool)p.Call("get_HasAssignedWork") && Home() == usualHome,
+                Require(!(bool)p.Call("get_HasAssignedWork") && Home() == "Continue," + usualHome,
                     "The usual menu did not return after the teacher's questions.");
                 // A server copy fetched before the last answers uploaded cannot bring finished work back.
-                p.Call("ApplyAssignedQueue", (object)new[] { topicWork });
+                p.Call("ApplyAssignedQueue", new[] { topicWork }, Array.Empty<StarfallAttempt>());
                 Require(!(bool)p.Call("get_HasAssignedWork"), "Finished work came back from a stale queue.");
                 object free = p.Call("NextLearningQuestion");
                 Require(string.IsNullOrEmpty((string)free.GetType().GetField("QueueItem").GetValue(free)) &&
                     string.IsNullOrEmpty((string)free.GetType().GetField("Activity").GetValue(free)), "A question outside teacher work was tagged.");
-                p.Call("ApplyAssignedQueue", (object)new[] { new StarfallQueueItem { kind = "topic", id = "new-work", topic = 0, remaining = 1 } });
+                p.Call("ApplyAssignedQueue", new[] { new StarfallQueueItem { kind = "topic", id = "new-work", topic = 0, remaining = 1 } }, Array.Empty<StarfallAttempt>());
                 p.Call("ClearAssignedQueue");
                 Require(!(bool)p.Call("get_HasAssignedWork"), "Signing out kept the teacher's queue.");
 
@@ -136,7 +166,7 @@ internal static class StarfallPlusLearningUpgradeChecks
                 {
                     p.Call("ClearAssignedQueue"); p.Set("menuOpen", true); p.Call("NavigateHub", Enum.Parse(page, name));
                     Require(p.Get("hubPage").ToString() == name, "Practice pages must open when no work waits.");
-                    p.Call("ApplyAssignedQueue", (object)new[] { more });
+                    p.Call("ApplyAssignedQueue", new[] { more }, Array.Empty<StarfallAttempt>());
                     Require(p.Get("hubPage").ToString() == "Home", name + " stayed open while work waits.");
                     p.Call("NavigateHub", Enum.Parse(page, name));
                     Require(p.Get("hubPage").ToString() == "Home", name + " can be opened while work waits.");
@@ -154,6 +184,31 @@ internal static class StarfallPlusLearningUpgradeChecks
                 Require(p.Number("night") == 2 && !(bool)p.Get("menuOpen"), "Returning from the menu must continue the mission under way.");
                 p.Set("alloy", 9); p.Set("crystal", 5); p.StartUpgrade("IonTurret");
                 Require((string)askedType.GetField("QueueItem").GetValue(p.Get("question")) == "more-work", "An upgrade question did not come from the teacher's work.");
+            }
+            using (var p = new StarfallPlusEconomyChecks.Probe())
+            {
+                var profileData = (StarfallLearningProfile)p.Get("learningProfile"); profileData.Validate();
+                var journal = (StarfallPilotJournal)p.Get("pilotJournal");
+                p.Call("PlayExpedition", 14);
+                int prior = journal.NightsSurvived;
+                for (int i = 0; i < 2; i++)
+                {
+                    p.Enum("phase", "Night"); p.Call("BeginDawn"); p.Call("BeginDawn");
+                }
+                Require(journal.NightsSurvived == prior + 2, "Distinct nights with the same number must each count once.");
+                p.Call("StartStudySession", 23);
+                p.Call("RequestTeachingSupport", true); p.Call("TrySimilarQuestion");
+                for (int i = 0; i < 5; i++)
+                {
+                    var q = (StarfallQuestion)p.Get("learningQuestion");
+                    p.Call("SubmitLearningValue", q.Answer); p.Call("ContinueStudy");
+                }
+                Require(profileData.TopicStars[23] == 2 && p.Number("studyIndependent") == 4 && p.Number("studySupported") == 1,
+                    "Supported practice was counted as independent.");
+                p.Set("draftNickname", "  Nova  "); p.Call("ConfirmNameEdit");
+                Require(profileData.CadetName == "Nova" && !(bool)p.Get("menuNameEditing"), "Home nickname did not save.");
+                p.Set("online", new StarfallOnlineConfig { dashboard = "https://example.test/portal/?foo=x#/old" });
+                Require((string)p.Call("OverviewUrl") == "https://example.test/portal/#/home", "Stats did not open the portal overview.");
             }
             Debug.Log("STARFALL LEARNING UPGRADE CHECKS PASSED: 21,000 generated questions, target bonds, choices, save expansion, demonstrate-then-retry purchase guard, regular question difficulty and the teacher work queue.");
             if (Application.isBatchMode) EditorApplication.Exit(0);

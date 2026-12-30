@@ -14,8 +14,6 @@ public sealed partial class StarfallPlusGame
     private static readonly Rect NovaAction = new Rect(1148, 552, 108, 100);
     private float SafeCanvasScale => Mathf.Min(Screen.safeArea.width / DesignWidth, Screen.safeArea.height / DesignHeight);
     private float GameHudWidth => Screen.safeArea.width / SafeCanvasScale;
-    private float GameHudX(float x) => x * GameHudWidth / DesignWidth;
-    private Rect GameHudRect(Rect rect) => new Rect(GameHudX(rect.x), rect.y, rect.width, rect.height);
     private Matrix4x4 GameHudMatrix(Rect safe, float scale, float offsetY)
         => Matrix4x4.TRS(new Vector3(safe.x, offsetY, 0), Quaternion.identity, new Vector3(scale, scale, 1));
     private Vector2 GameHudPoint(Vector2 screen)
@@ -85,6 +83,6 @@ public sealed partial class StarfallPlusGame
 
     private string FriendlyUpgrade(Upgrade upgrade) => UpgradeName(upgrade);
     private string FriendlyBenefit(Upgrade upgrade) => upgrade == Upgrade.IonTurret ? "Stops groups of meteors. More towers cover more of your ship." :
-        upgrade == Upgrade.CoreShield ? "Absorbs damage before Health. Recharges for each wave." : upgrade == Upgrade.SalvageRig ? "Increases metal recovered from enemy drops." :
+        upgrade == Upgrade.CoreShield ? "Absorbs damage before Health. Recharges for each night." : upgrade == Upgrade.SalvageRig ? "Increases metal recovered from enemy drops." :
         upgrade == Upgrade.PlasmaRifle ? "Adds another bolt to each burst, up to five bolts." : upgrade == Upgrade.OrbitDrones ? "Little robots help you shoot nearby meteors." : "Slowly repairs your ship during each meteor shower.";
 }

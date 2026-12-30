@@ -358,18 +358,11 @@ function codeBox(code) {
 function classRecoView(c, o, names) {
   const recos = classRecommendations(o);
   if (!recos.length) {
-    const combined = new Map();
-    for (const skill of o.skills) {
-      if (skill.independent_correct == null) continue;
-      const {topic, difficulty} = skill, key = topic + ':' + difficulty;
-      const total = combined.get(key) || {topic, difficulty, first: 0, independent_correct: 0};
-      total.first += skill.first;
-      total.independent_correct += skill.independent_correct;
-      combined.set(key, total);
-    }
-    const ready = readyToLevelUp([...combined.values()]);
-    if (ready) return h('div', {class: 'reco'}, h('h4', null, icon('sparkle'), t('classReady')), h('p', {text: t('classReadyText', {skill: topicName(ready.topic), from: levelName(ready.difficulty), to: levelName(ready.difficulty + 1)})}),
-      h('div', {class: 'row'}, h('button', {type: 'button', class: 'btn primary sm', on: {click: () => openActivityModal({room: c.id, topic: ready.topic, difficulty: ready.difficulty + 1})}}, icon('book'), t('makeQuestionSet'))));
+    const ready = readyLearners(o.skills);
+    if (ready) return h('div', {class: 'reco'}, h('h4', null, icon('sparkle'), t('classReady')),
+      h('p', {text: t('classReadyText', {skill: topicName(ready.topic), from: levelName(0), to: levelName(1)})}),
+      h('div', {class: 'chips'}, ready.members.map(id => badge(names[id] || '?'))),
+      h('div', {class: 'row'}, topicSendButton({room: c.id, members: ready.members, topic: ready.topic, difficulty: 1})));
     return h('div', {class: 'empty small', text: o.skills.length ? t('noRecoGood') : t('noRecoYet')});
   }
   const suggestions = recos.map(r => h('div', {class: 'reco'},
@@ -394,7 +387,7 @@ function operationsView(rows, plain = false) {
   }));
 }
 function heatmap(o) {
-  const topics = [...new Set(o.skills.filter(s => s.first > 0).map(s => s.topic))].sort((a, b) => a - b);
+  const topics = practiceTopics(o.skills).map(row => row.topic);
   if (!topics.length) return h('div', {class: 'empty small', text: t('noAnswersYet')});
   const cellData = new Map();
   for (const s of o.skills) { const k = s.learner + ':' + s.topic; const e = cellData.get(k) || {first: 0, correct: 0}; e.first += s.first; e.correct += s.first_correct; cellData.set(k, e); }
@@ -513,11 +506,11 @@ function sentWork(c, o, {learner = null} = {}) {
     const done = set ? a.results.filter(r => r.answered >= a.total && x.targets.includes(r.learner)) : [];
     const avg = done.length ? Math.round(done.reduce((n, r) => n + r.correct, 0) / done.length * 10) / 10 : null;
     const detail = set
-      ? [h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('colStudent')}), h('th', {text: t('colBestScore')}), h('th', {class: 'num', text: t('colTries')}), h('th', {text: t('colLastPlayed')}), h('th', {text: ''}))),
+      ? [stackOnPhone(h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('colStudent')}), h('th', {text: t('colBestScore')}), h('th', {class: 'num', text: t('colTries')}), h('th', {text: t('colLastPlayed')}), h('th', {text: ''}))),
           h('tbody', null, x.targets.map(id => { const r = a.results.find(y => y.learner === id); return h('tr', null, h('td', {text: names[id] || '?'}),
             h('td', null, r ? badge(r.correct + ' / ' + a.total, tone(pct(r.correct, a.total))) : h('span', {class: 'faint', text: t('notStarted')})),
             h('td', {class: 'num', text: r ? r.runs : '—'}), h('td', {text: r ? relTime(r.last_seen) : '—'}),
-            h('td', {class: 'num'}, r ? h('button', {type: 'button', class: 'btn ghost sm', on: {click: () => openActivityAnswers(a, names, id)}}, t('seeAnswers')) : null)); }))),
+            h('td', {class: 'num'}, r ? h('button', {type: 'button', class: 'btn ghost sm', on: {click: () => openActivityAnswers(a, names, id)}}, t('seeAnswers')) : null)); })))),
         h('div', {class: 'chips', style: 'margin-top:10px'}, a.questions.map((q, i) => badge((i + 1) + '. ' + q.left + ' ' + OPS[q.op] + ' ' + q.right)))]
       : [h('div', {class: 'list'}, x.targets.map(id => { const p = a.progress.find(y => y.learner === id); return h('div', {class: 'list-row'},
           h('span', {class: 'grow', text: names[id] || '?'}), h('span', {class: 'small muted', text: (p?.done || 0) + ' / ' + a.target}), p?.done ? badge(fmtPct(pct(p.correct, p.done)), tone(pct(p.correct, p.done))) : null,
@@ -643,7 +636,7 @@ function mistakeContext(m) {
 function answerPair(fact, value) {
   const parsed = parseFact(fact);
   return [h('td', null, h('code', {text: parsed.text})),
-    h('td', {class: 'num'}, value == null ? h('span', {class: 'faint', text: '—'}) : withCause(h('span', {class: 'ans bad', text: String(value)}), mistakeCause(fact, value))),
+    h('td', {class: 'num'}, value == null ? h('span', {class: 'faint', text: '—'}) : withCause(h('span', {class: 'ans bad', text: answerLabel(Number(String(fact).split(':')[0]), value)}), mistakeCause(fact, value))),
     h('td', {class: 'num'}, parsed.answer == null ? h('span', {class: 'faint', text: '—'}) : h('span', {class: 'ans good', text: String(parsed.answer)}))];
 }
 // On phones these tables become cards; each cell carries its column name.
@@ -706,14 +699,14 @@ function openActivityAnswers(a, names, only) {
         const right = r.answers.filter(x => x.correct).length;
         return h('div', {class: 'run'}, h('div', {class: 'run-head'}, h('b', {text: t('tryN', {n: n + 1})}), h('span', {class: 'small muted', text: dateTimeText(r.finished)}),
           badge(right + ' / ' + a.total, tone(pct(right, a.total))), r.answers.length < a.total ? h('small', {class: 'muted', text: t('unfinished')}) : null),
-          h('table', {class: 'table-plain answers'}, h('thead', null, h('tr', null, h('th', {text: '#'}), h('th', {text: t('question')}), h('th', {class: 'num', text: t('givenAnswer')}), h('th', {class: 'num', text: t('rightAnswer')}), h('th', {text: ''}))),
+          stackOnPhone(h('table', {class: 'table-plain answers'}, h('thead', null, h('tr', null, h('th', {text: '#'}), h('th', {text: t('question')}), h('th', {class: 'num', text: t('givenAnswer')}), h('th', {class: 'num', text: t('rightAnswer')}), h('th', {text: t('answerHelp')}))),
             h('tbody', null, a.questions.map((_, i) => {
               const x = r.answers.find(y => y.stage === i), q = question(i);
               return h('tr', {class: x && !x.correct ? 'wrong' : ''}, h('td', {text: i + 1}), h('td', null, h('code', {text: q.text})),
                 h('td', {class: 'num'}, x ? (x.correct ? h('span', {class: 'ans good', text: String(x.value ?? '—')}) : withCause(h('span', {class: 'ans bad', text: String(x.value ?? '—')}), mistakeCause(questionFact(a.questions[i]), x.value)))
                   : h('span', {class: 'faint', text: t('notAnswered')})),
-                h('td', {class: 'num', text: q.answer ?? '—'}), h('td', null, x ? (x.correct ? icon('check') : icon('x')) : null));
-            }))));
+                h('td', {class: 'num', text: q.answer ?? '—'}), h('td', {text: x?.used_help === true ? t('answerWithHelp') : x?.used_help === false ? t('answerWithoutHelp') : '—'}));
+            })))));
       }));
   });
   const byQuestion = () => a.questions.map((_, i) => {
@@ -770,9 +763,10 @@ function studentProgress(l, r, room) {
     h('div', {class: 'row'},
       canAssign(l, room) || room ? topicSendButton({room: room?.id, members: [l.id], learner: l.id, canTopic: canAssign(l, room), topic: reco.topic, difficulty: reco.difficulty}) : null))
     : h('div', {class: 'empty small', text: hasPlay ? t('noRecoGood') : t('noRecoYet')});
-  const topics = r.topics.length ? disclosure(t('topicDetailsLabel'),
+  const regularTopics = practiceTopics(r.skills);
+  const topics = regularTopics.length ? disclosure(t('topicDetailsLabel'),
     h('div', {class: 'card'}, h('h3', {text: t('kpiFirstTry')}),
-      h('div', {class: 'list'}, r.topics.map(x => h('div', {class: 'list-row'},
+      h('div', {class: 'list'}, regularTopics.map(x => h('div', {class: 'list-row'},
         h('span', {class: 'grow', text: topicName(x.topic)}),
         h('span', {text: x.first_correct + ' / ' + x.questions}),
         h('strong', {text: fmtPct(pct(x.first_correct, x.questions))})))))) : null;
@@ -889,7 +883,7 @@ function childClasses(l) {
     joinClassCard(l));
 }
 function classForChild(l, c) {
-  const topic = topicSelect(0), level = levelSelect(0), board = h('div'), challengeBox = h('div');
+  const topic = topicSelect(0, practiceOrder.filter(id => id < 14)), level = levelSelect(0), board = h('div'), challengeBox = h('div');
   const show = h('button', {type: 'button', class: 'btn secondary sm', text: t('viewScores')});
   show.addEventListener('click', () => busy(show, async () => {
     const result = await rpc('class_board', {room: c.id, topic: 0, difficulty: 0});
@@ -1015,7 +1009,7 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
   due.el.addEventListener('change', () => { dueTouched = true; warn(); });
   const amountSlot = h('div');
   const dueSlot = h('div', {class: 'grid2 send-due'}, amountSlot, field(t('dueDateOptional'), due.el));
-  const freeSet = setDetails({skills, onChange: warn, start: questions?.length ? 'given' : members?.length || topic || difficulty ? 'fill' : 'blank', questions, title});
+  const freeSet = setDetails({skills, onChange: warn, start: questions?.length ? 'given' : (members?.length || topic || difficulty) && SET_TOPICS.includes(topic) ? 'fill' : 'blank', questions, title});
   const historySet = setDetails({skills, onChange: warn, start: 'none', readOnly: true});
   // Why a form cannot be used here, or null when it can.
   const setBlocked = () => !who.room || !owned.some(c => c.id === who.room) ? t(owned.length ? 'setNeedsOwnGroup' : 'setNeedsGroup') : null;
@@ -1047,7 +1041,7 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
   async function update() {
     const my = ++token, reason = kindBlocked(kind);
     [...kindSeg.children].forEach((b, i) => b.classList.toggle('off', Boolean(kindBlocked(['topic', 'set'][i]))));
-    lead.textContent = t('sendLead_' + source + '_' + kind);
+    lead.textContent = t('sendLead_' + source + '_' + kind) + (kind === 'set' ? ' ' + t('setScope') : '');
     options.hidden = !!setBlocked() && source === 'free' && kind === 'topic';
     options.querySelector('summary').textContent = source === 'free' && kind === 'topic' ? t('assignmentOptions') :
       t(source === 'free' ? 'sourceFree' : 'sourceHistory') + ' · ' + t(kind === 'topic' ? 'assignTopic' : 'questionSetShort');
@@ -1070,7 +1064,7 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
     put(detailsSlot, [details().el].flat());
     const ids = who.members();
     if (source === 'free') {
-      skills.all();
+      skills.all(kind === 'set' ? SET_TOPICS : practiceOrder);
       if (!needsHistory) { freeSet.setFacts([]); freeSet.refresh(); }
     }
     pairs = null;
@@ -1085,7 +1079,7 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
       const [data, list] = await Promise.all([yearSkills(who.room, learner), yearMistakes(ids)]);
       if (my !== token) return;
       if (summaryFor !== data) { summaryFor = data; summary = solvedSummary(data, () => update()); }
-      const found = summary.update(ids, list, source === 'free');
+      const found = summary.update(ids, list, source === 'free', kind === 'set');
       put(helperSlot, [summary.el]);
       facts = list.map(f => f.fact);
       if (source === 'free') {
@@ -1342,21 +1336,21 @@ function fixedTarget(ids) {
 // The shared topic and level lists. limit(pairs) keeps them to "topic:level" pairs; all() gives every
 // topic and level back. onChange runs after the adult picks either.
 function skillPair(topicSel, levelSel, onChange) {
-  let limited = false;
+  let previousTopics = practiceOrder;
   const changed = () => queueMicrotask(onChange);
   topicSel.addEventListener('change', changed); levelSel.addEventListener('change', changed);
   return {
     get value() { return topicSel.value + ':' + levelSel.value; },
-    limit(pairs) { limited = true; limitSkills(topicSel, levelSel, pairs); },
-    all() {
-      if (!limited) return;
-      limited = false;
+    limit(pairs) { previousTopics = null; limitSkills(topicSel, levelSel, pairs); },
+    all(topics) {
+      if (previousTopics === topics) return;
+      previousTopics = topics;
       const topic = topicSel.value, level = levelSel.value;
       topicSel.onchange = null;
-      topicSel.replaceChildren(...practiceOrder.map(i => h('option', {value: String(i), text: topicName(i)})));
+      topicSel.replaceChildren(...topics.map(i => h('option', {value: String(i), text: topicName(i)})));
       levelSel.replaceChildren(...practiceLevels.map(i => h('option', {value: String(i), text: levelName(i)})));
       topicSel.disabled = levelSel.disabled = false;
-      topicSel.value = topic || '0'; levelSel.value = level || '0';
+      topicSel.value = topics.includes(Number(topic)) && topic ? topic : String(topics[0]); levelSel.value = level || '0';
     }
   };
 }
@@ -1470,8 +1464,8 @@ function solvedSummary(data, onRule) {
     h('div', {class: 'row', style: 'justify-content:space-between'}, h('strong', {text: data.multi ? t('whereTheyStruggle') : t('whereTheyStruggleOne')}), ruleSeg), note, body));
   const row = (e, many) => h('div', {class: 'solved-row'}, h('span', {text: skillName(e.topic, e.difficulty)}), meter(pct(e.correct, e.first), e.correct + '/' + e.first),
     h('small', {class: 'muted', text: [t('solvedStats', {n: e.first, m: e.mistakes}), many ? t('solvedStudents', {n: e.learners, total: many}) : null].filter(Boolean).join(' · ')}));
-  return {el, update(ids, mistakes = [], free = false) {
-    const sets = ids.map(id => new Set((data.byLearner.get(id) || []).filter(s => practiceLevels.includes(s.difficulty)).map(s => s.topic + ':' + s.difficulty)));
+  return {el, update(ids, mistakes = [], free = false, arithmeticOnly = false) {
+    const sets = ids.map(id => new Set((data.byLearner.get(id) || []).filter(s => practiceLevels.includes(s.difficulty) && (!arithmeticOnly || SET_TOPICS.includes(s.topic))).map(s => s.topic + ':' + s.difficulty)));
     // A free choice limits nothing, so it lists what any of them answered and needs no rule.
     if (ruleSeg) ruleSeg.hidden = free;
     const pairs = !sets.length ? new Set() : free || rule === 'any' ? new Set(sets.flatMap(s => [...s])) : new Set([...sets[0]].filter(k => sets.every(s => s.has(k))));
@@ -1539,7 +1533,6 @@ async function yearMistakes(ids) {
 function topicSendButton(options) {
   return h('button', {type: 'button', class: 'btn primary sm', on: {click: () => openSendModal(options)}}, icon('send'), t('sendOnTopic'));
 }
-function openActivityModal(options) { openSendModal({...options, mode: 'set'}); }
 function sendButton(options, small = false) {
   return h('button', {type: 'button', class: 'btn ' + (small ? 'secondary sm' : 'primary'), on: {click: () => openSendModal(options)}}, icon('send'), t('sendAssignments'));
 }

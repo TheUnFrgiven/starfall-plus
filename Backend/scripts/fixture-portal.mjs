@@ -76,7 +76,7 @@ for (const [i, [name, klass, profile]] of profiles.entries()) {
   // Only verified portal questions earn weekly points. Keep them separate from game event fixtures.
   if (klass === room && i % 2 === 0 && !profile.inactive) {
     for (let n = 0; n < 7 - i / 2; n++) {
-      const q = await call(owner, 'new_challenge', {learner: id, topic: 2, difficulty: n % 3});
+      const q = await call(owner, 'new_challenge', {learner: id, topic: 2, difficulty: n % 2});
       const answer = 10 - Number(q.prompt.split(' ')[0]);
       await call(owner, 'answer_challenge', {challenge: q.id, value: answer, helped: false});
     }

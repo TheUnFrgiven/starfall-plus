@@ -76,6 +76,13 @@ public sealed class StarfallSaveAndAccountTests
         for (int seed = 0; seed < 60; seed++)
         {
             StarfallQuestion q = StarfallCurriculum.CreateSkill(topic, level, seed);
+            if (StarfallCurriculum.UsesButtons(topic))
+            {
+                Assert.AreEqual(topic == 23 ? 4 : 2, q.Choices.Distinct().Count(), q.Prompt);
+                Assert.AreEqual(1, q.Choices.Count(choice => choice == q.Answer), q.Prompt);
+                Assert.AreEqual(q.Choices.Length, q.Choices.Select(v => StarfallCurriculum.Label(topic, v)).Distinct().Count());
+                continue;
+            }
             int result = q.Operation == '+' ? q.First + q.Second : q.Operation == '-' ? q.First - q.Second : q.Operation == '*' ? q.First * q.Second : q.First / q.Second;
             Assert.AreEqual(result, q.Result, q.Prompt);
             Assert.AreEqual(q.MissingNumber ? q.Second : q.Result, q.Answer, q.Prompt);

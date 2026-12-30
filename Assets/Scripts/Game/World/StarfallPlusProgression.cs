@@ -36,8 +36,8 @@ public sealed partial class StarfallPlusGame
     private void PlayExpedition(int lesson)
     {
         FinishPlaySession();
-        bool restartingCompletedLesson = IsLessonExpedition && lesson == expeditionLesson && phase == Phase.Victory;
-        if (lesson != expeditionLesson || restartingCompletedLesson)
+        bool restartLesson = IsLessonExpedition && lesson == expeditionLesson;
+        if (lesson != expeditionLesson || restartLesson)
         {
             SaveExpedition();
             expeditionLesson = lesson;
@@ -89,7 +89,7 @@ public sealed partial class StarfallPlusGame
         public int ShieldRules, ShieldHp, WorldLayout;
         public int Level, Experience, Kills, Rifle, Drones, Regeneration, TurretMastery, ShieldMastery, SalvageMastery;
         public int Calibrations, CalibrationAlloy, Tutorial, LastMilestone, RewardAlloy, RewardCrystal, WaveKills, WaveTotal;
-        public int TowerUpgrades;
+        public int TowerUpgrades, LessonNumber;
         public bool Dawn, Clean, LessonComplete;
         public bool[] Collected;
         public float PilotX, PilotY;
@@ -101,7 +101,7 @@ public sealed partial class StarfallPlusGame
         Phase savedPhase = studySession ? studyReturnPhase : phase;
         bool battle = swarmCheckpointReady && (savedPhase == Phase.Night || savedPhase == Phase.Warning || savedPhase == Phase.Defeat);
         var save = new ExpeditionSave {
-            Night = night, Alloy = alloy, Crystal = crystal, CoreHp = battle ? checkpointCoreHp : coreHp, CoreMaxHp = coreMaxHp,
+            LessonNumber = expeditionLesson + 1, Night = night, Alloy = alloy, Crystal = crystal, CoreHp = battle ? checkpointCoreHp : coreHp, CoreMaxHp = coreMaxHp,
             WorldLayout = 2, ShieldRules = 1, ShieldHp = battle ? checkpointShieldHp : shieldHp,
             Score = battle ? checkpointScore : score, Turrets = turretCount, Shields = shieldLevels, Rigs = salvageLevels,
             Level = astronautLevel, Experience = experience,
@@ -114,6 +114,14 @@ public sealed partial class StarfallPlusGame
             PilotX = pilotPosition.x, PilotY = pilotPosition.y, Collected = nodes.ConvertAll(n => n.Collected).ToArray()
         };
         sessionExpeditions[expeditionLesson] = save;
+        if (IsLessonExpedition)
+        {
+            // The original per-topic files are shared by the device. Never infer ownership
+            // from the newest file on a classroom computer.
+            learningProfile.MissionCheckpoint = save.LessonComplete || savedPhase == Phase.Defeat
+                ? null : JsonUtility.ToJson(save);
+            SaveLearningProfile();
+        }
         if (!CanPersistProgress) return;
         try
         {
@@ -123,6 +131,26 @@ public sealed partial class StarfallPlusGame
             else File.Move(ExpeditionPath + ".tmp", ExpeditionPath);
         }
         catch (Exception e) { Debug.LogWarning("Expedition save unavailable: " + e.GetType().Name); }
+    }
+
+    private void RestoreProfileMission()
+    {
+        ExpeditionSave checkpoint = null;
+        if (!string.IsNullOrEmpty(learningProfile.MissionCheckpoint))
+        {
+            try { checkpoint = JsonUtility.FromJson<ExpeditionSave>(learningProfile.MissionCheckpoint); }
+            catch (ArgumentException) { Debug.LogWarning("Invalid mission checkpoint."); }
+        }
+        bool valid = checkpoint != null && checkpoint.Version == 1 && checkpoint.CoreMaxHp >= 100 &&
+            checkpoint.Night >= 1 && checkpoint.Night <= LessonNightCount && !checkpoint.LessonComplete &&
+            checkpoint.LessonNumber > 0 && checkpoint.LessonNumber <= StarfallCurriculum.Names.Length;
+        if (!valid && !IsLessonExpedition) return;
+        expeditionLesson = valid ? checkpoint.LessonNumber - 1 : InfiniteExpedition;
+        if (valid) sessionExpeditions[expeditionLesson] = checkpoint;
+        ResetExpeditionField();
+        CreateNodes();
+        LoadExpedition();
+        worldCamera = pilotPosition;
     }
 
     private void LoadExpedition()
@@ -158,7 +186,7 @@ public sealed partial class StarfallPlusGame
             else if (save.Dawn)
             {
                 phase = Phase.Dawn; dawnRewardsPending = true; dawnCleanDefense = save.Clean;
-                dawnAlloyReward = Mathf.Max(0, save.RewardAlloy); dawnCrystalReward = 0;
+                dawnAlloyReward = Mathf.Max(0, save.RewardAlloy); dawnCrystalReward = Mathf.Max(0, save.RewardCrystal);
                 waveMeteorsDestroyed = Mathf.Max(0, save.WaveKills); enemyCountToSpawn = Mathf.Max(0, save.WaveTotal);
             }
             notice = "Expedition resumed. Your astronaut, defenses and materials are kept."; noticeTimer = 6;
@@ -178,13 +206,13 @@ public sealed partial class StarfallPlusGame
 
     private void EarnCombatExperience(Meteor enemy)
     {
-        lifetimeKills++;
+        lifetimeKills++; pilotJournal.MeteorsStopped++;
         ActivityToday().Kills++;
         DropAlloy(enemy);
         experience += enemy.MaxHp >= 6 ? 3 : enemy.MaxHp >= 3 ? 2 : 1;
         while (experience >= ExperienceNeeded)
         {
-            experience -= ExperienceNeeded; astronautLevel++;
+            experience -= ExperienceNeeded; astronautLevel++; pilotJournal.LevelsGained++; pilotJournal.PowerGained++;
         }
     }
 

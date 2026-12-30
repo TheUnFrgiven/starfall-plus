@@ -128,15 +128,35 @@ const isoDay = date => new Date(date.getTime() - date.getTimezoneOffset() * 6000
 const addDays = (days, from = new Date()) => isoDay(new Date(from.getTime() + days * 86400000));
 // Fact keys come from the game ("lesson:a+b", "lesson:a+b=?result" for a missing number) or from
 // class question sets ("a + b"). Both give the question as the child saw it and its answer.
+function answerLabel(lesson, value) {
+  if (lesson === 17) return t(Number(value) ? 'oddAnswer' : 'evenAnswer');
+  if (lesson === 23) return ['+', '−', '×', '÷'][value] ?? '—';
+  if (lesson === 24) return t(Number(value) ? 'trueAnswer' : 'falseAnswer');
+  return String(value);
+}
 function parseFact(fact) {
   const raw = String(fact || ''), lesson = Number((raw.match(/^(\d+):/) || [])[1] ?? -1);
-  const expression = raw.replace(/^\d+:/, '').replaceAll(' ', '');
+  const expression = raw.replaceAll('−', '-').replaceAll('×', '*').replaceAll('÷', '/').replace(/^\d+:/, '').replaceAll(' ', '');
+  const prompt = raw.slice(raw.indexOf(':') + 1);
+  const numbers = (prompt.match(/\d+/g) || []).map(Number);
+  const [x, y, z] = numbers;
+  if (lesson === 15 && numbers.length === 2) {
+    const bigger = prompt.startsWith('Bigger');
+    return {text: t(bigger ? 'pickLarger' : 'pickSmaller', {a: x, b: y}) + ' = ?', answer: bigger ? Math.max(x, y) : Math.min(x, y)};
+  }
+  if (lesson === 17 && numbers.length === 1) return {text: t('oddEven', {n: x}), answer: answerLabel(17, x % 2)};
+  if (lesson === 23 && numbers.length === 3) return {text: prompt, answer: answerLabel(23, [x + y, x - y, x * y, x / y].indexOf(z))};
+  if (lesson === 24 && numbers.length === 3) return {text: prompt, answer: answerLabel(24, (prompt.includes('+') ? x + y : x - y) === z)};
   const missing = expression.match(/^(\d+)([+*/-])(\d+)=\?(\d+)$/);
   if (missing) return {text: missing[1] + ' ' + OPS[missing[2]] + ' ? = ' + missing[4], answer: Number(missing[3])};
   const plain = expression.match(/^(\d+)([+*/-])(\d+)$/);
   if (!plain) return {text: raw, answer: null};
   const a = Number(plain[1]), b = Number(plain[3]);
   const answer = {'+': a + b, '-': a - b, '*': a * b, '/': b ? a / b : null}[plain[2]];
+  if (lesson === 14) return {text: [a - 1, a, '?', a + 2].join(', '), answer};
+  if (lesson === 16) return {text: [a + 1, a, '?', a - 2].join(', '), answer};
+  if (lesson === 18 && a <= 4) return {text: Array(a).fill(b).join(' + ') + ' = ?', answer};
+  if (lesson === 19) return {text: t('halfOf', {n: a}) + ' = ?', answer};
   // Counting-on topics show a number pattern: (a-b), a, ?
   if (lesson >= 10 && lesson <= 12 && plain[2] === '+') return {text: (a - b) + ', ' + a + ', ?', answer};
   return {text: a + ' ' + OPS[plain[2]] + ' ' + b + ' = ?', answer};
@@ -310,8 +330,8 @@ function cached(map, cacheKey, load) {
   if (!map.has(cacheKey)) map.set(cacheKey, load().catch(error => { map.delete(cacheKey); throw error; }));
   return map.get(cacheKey);
 }
-const getOverview = room => cached(overviews, room + ':' + periodKey(), () => typeof period === 'number'
-  ? rpc('class_overview', {room, days: period}) : rpc('class_report', {room, ...rangeArgs(period)}));
+const getOverview = room => cached(overviews, room + ':' + periodKey(), () => (typeof period === 'number'
+  ? rpc('class_overview', {room, days: period}) : rpc('class_report', {room, ...rangeArgs(period)})).then(practiceOverview));
 const getReport = learner => cached(reports, learner + ':' + periodKey(), () => typeof period === 'number'
   ? rpc('learning_report', {learner, days: period}) : rpc('learner_report', {learner, ...rangeArgs(period)}));
 // The report and its wrong answers always use the same dates.
@@ -545,7 +565,16 @@ function openList(sel, btn, sync) {
   const list = h('ul', {class: 'dd-pop', role: 'listbox', id, tabindex: '-1', 'aria-label': btn.getAttribute('aria-label') || null});
   const rows = options.map((option, i) => option.disabled ? null : h('li', {role: 'option', id: id + '-' + i, class: 'dd-opt', 'aria-selected': String(i === sel.selectedIndex)},
     h('span', {text: option.textContent}), i === sel.selectedIndex ? icon('check') : null));
-  list.append(...rows.filter(Boolean));
+  let lastStage = -1;
+  rows.forEach((row, i) => {
+    if (!row) return;
+    if (sel.dataset.topics && options.length === practiceOrder.length) {
+      const stage = LESSON_STAGES.findIndex(ids => ids.includes(Number(options[i].value)));
+      if (stage !== lastStage) list.append(h('li', {class: 'dd-stage', role: 'presentation', text: (stage + 1) + '. ' + t('stage' + stage)}));
+      lastStage = stage;
+    }
+    list.append(row);
+  });
   const highlight = (i, scroll = true) => {
     if (!usable(i)) return;
     rows[active]?.classList.remove('active');
@@ -646,11 +675,14 @@ document.addEventListener('focusout', e => { if (e.target === tipFor) hideTip();
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && tipFor) hideTip(); }, true);
 addEventListener('scroll', () => { if (tipFor) hideTip(); }, true);
 addEventListener('hashchange', hideTip);
-// The original topic IDs stay stable in reports. This is the order of the
-// academy's first five stages, limited to topics supported by this game build.
-const practiceOrder = [0, 1, 7, 2, 8, 9, 6, 13, 10, 11, 12, 3, 4, 5];
+// Keep report IDs stable while showing the five stages in game order.
+const practiceOrder = LESSON_STAGES.flat();
 const practiceLevels = [0, 1];
-const topicSelect = value => select(practiceOrder.map(i => [i, topicName(i)]), value ?? 0);
+const topicSelect = (value, topics = practiceOrder) => {
+  const field = select(topics.map(i => [i, topicName(i)]), value ?? 0);
+  field.dataset.topics = 'true';
+  return field;
+};
 const levelSelect = value => select(practiceLevels.map(i => [i, levelName(i)]), value === 0 ? 0 : 1);
 function segmented(options, value, onChange, label) {
   const group = h('div', {class: 'seg', role: 'group', 'aria-label': label || null});

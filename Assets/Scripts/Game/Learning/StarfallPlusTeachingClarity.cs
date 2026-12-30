@@ -4,7 +4,11 @@ public sealed partial class StarfallPlusGame
 {
     private void TeachingBackdrop(string title, string subtitle)
     {
-        Fill(0, 0, 1280, 800, Hex("eaf0f4"));
+        // The puzzle covers the full screen even when the safe play area is letterboxed.
+        Matrix4x4 canvas = GUI.matrix;
+        GUI.matrix = Matrix4x4.identity;
+        Fill(0, 0, Screen.width, Screen.height, Hex("eaf0f4"));
+        GUI.matrix = canvas;
         if (MenuButton("Back", new Rect(24, 20, 126, 58), Ember)) LeaveTeaching();
         Fill(174, 24, 5, 48, Ember);
         UiText(title, new Rect(194, 13, 930, 40), 30, true);
@@ -18,12 +22,16 @@ public sealed partial class StarfallPlusGame
         else { phase = Phase.Day; questionResolved = false; buildPanelOpen = true; }
     }
 
+    private bool UseNumberPad => learningProfile.TypedAnswers && !StarfallCurriculum.UsesButtons(question.Lesson);
+    private string AnswerText => StarfallCurriculum.Label(question.Lesson, question.Answer);
+    private string SolvedPrompt => question.Text.Replace("?", AnswerText);
+
     private void DrawFriendlyQuestion()
     {
-        TeachingBackdrop(learningPractice ? "Let's practise " + SkillTitle(question.Operation) : resourceQuestion ? "Synthesize crystals" : "Power up your " + FriendlyUpgrade(selectedUpgrade).ToLowerInvariant(),
+        TeachingBackdrop(learningPractice ? "Let's practise " + StarfallCurriculum.Names[question.Lesson] : resourceQuestion ? "Solve for crystals" : "Power up your " + FriendlyUpgrade(selectedUpgrade).ToLowerInvariant(),
             learningPractice ? "Question " + (studyIndex + 1) + " of 5 · Take your time. The spaceship can wait." : resourceQuestion ? "Solve correctly for 2 crystals. Use a hint to earn 1 crystal." : "Solve this energy puzzle to build. Your materials are safe until you finish.");
-        string prompt = questionExplained ? question.Text.Replace("?", question.Answer.ToString()) : question.Text;
-        UiText(prompt, new Rect(32, 112, 660, 96), 64, true, UiBlue, TextAnchor.MiddleCenter);
+        string prompt = questionExplained ? SolvedPrompt : question.Text;
+        UiText(prompt, new Rect(32, 112, 660, 96), prompt.Length > 17 ? 43 : 58, true, UiBlue, TextAnchor.MiddleCenter);
         UiCard(new Rect(32, 224, 660, 388), Cyan);
         DrawFriendlyModel(new Rect(56, 242, 612, 290), !questionExplained);
         if (questionExplained)
@@ -41,25 +49,25 @@ public sealed partial class StarfallPlusGame
                 visualSteps += step;
             }
         }
-        else UiText("Count what you made. What do you notice?", new Rect(56, 541, 612, 56), 22, true, UiBlue);
+        else if (!StarfallCurriculum.UsesButtons(question.Lesson)) UiText("Count what you made. What do you notice?", new Rect(56, 541, 612, 56), 22, true, UiBlue);
         UiCard(new Rect(720, 112, 528, 540), Gold);
         if (questionExplained)
         {
             DrawClearIcon(1, new Vector2(913, 150), 10, UiBlue);
             UiText("Let's work it out together", new Rect(744, 261, 480, 58), 29, true, UiInk, TextAnchor.MiddleCenter);
-            UiText("The answer is " + question.Answer, new Rect(744, 335, 480, 70), 40, true, UiBlue, TextAnchor.MiddleCenter);
-            UiText("Watch the model. Then try a similar question.", new Rect(760, 431, 448, 66), 24, false, UiMuted, TextAnchor.MiddleCenter);
+            UiText("The answer is " + AnswerText, new Rect(744, 335, 480, 70), 40, true, UiBlue, TextAnchor.MiddleCenter);
+            UiText("Check the example. Then try a similar question.", new Rect(760, 431, 448, 66), 24, false, UiMuted, TextAnchor.MiddleCenter);
             if (MenuButton("Try a similar one", new Rect(752, 540, 464, 76), Cyan, visualSteps >= VisualStepTarget, true)) TrySimilarQuestion();
         }
-        else if (learningProfile.TypedAnswers) DrawNumberPad();
+        else if (UseNumberPad) DrawNumberPad();
         else
         {
             UiText("Choose your answer", new Rect(744, 143, 480, 46), 30, true);
-            for (int i = 0; i < 4; i++)
-                if (MenuButton(question.Choices[i].ToString(), new Rect(744 + i % 2 * 248, 223 + i / 2 * 154, 232, 132), Cyan, true, selectedAnswer == i)) { selectedAnswer = i; Answer(i); }
-            UiText("Tap one number to check it.", new Rect(744, 571, 480, 40), 22, false, UiMuted);
+            for (int i = 0; i < question.Choices.Length; i++)
+                if (MenuButton(StarfallCurriculum.Label(question.Lesson, question.Choices[i]), new Rect(744 + i % 2 * 248, question.Choices.Length == 2 ? 300 : 223 + i / 2 * 154, 232, 132), Cyan, true, selectedAnswer == i)) { selectedAnswer = i; Answer(i); }
+            UiText("Tap an answer to check it.", new Rect(744, 571, 480, 40), 22, false, UiMuted);
         }
-        string guidance = questionAttempts > 0 ? answerFeedback : questionHintVisible && !questionExplained ? question.Hint : answerFeedback;
+        string guidance = questionHintVisible && !questionExplained ? question.Hint : answerFeedback;
         UiText(guidance, new Rect(40, 620, 644, 60), 20, false, UiBlue);
         if (!questionExplained)
         {
@@ -69,11 +77,23 @@ public sealed partial class StarfallPlusGame
         UiText("No timer. Help is always welcome.", new Rect(744, 686, 480, 70), 23, false, UiMuted, TextAnchor.MiddleCenter);
     }
 
-    private static string SkillTitle(char operation) => operation == '+' ? "adding" : operation == '-' ? "taking away" : operation == '*' ? "equal groups" : "sharing";
-
     private void DrawFriendlyModel(Rect area, bool interactive)
     {
+        if (StarfallCurriculum.UsesButtons(question.Lesson))
+        {
+            UiText(StarfallCurriculum.Topics[question.Lesson], new Rect(area.x, area.y + 32, area.width, 56), 30, true, UiBlue, TextAnchor.MiddleCenter);
+            UiText(StarfallCurriculum.Teachings[question.Lesson], new Rect(area.x + 30, area.y + 97, area.width - 60, 106), 26, false, UiInk, TextAnchor.MiddleCenter);
+            if (question.Lesson == 17)
+                for (int i = 0; i < question.First; i++)
+                    DrawEnergyCell(new Vector2(area.center.x + (i % 10 - 4.5f) * 41, area.y + 227 + i / 10 * 40), 30, Cyan);
+            return;
+        }
         bool subtract = question.Operation == '-';
+        if (question.Lesson == 20 && !questionSupported && !questionResolved && !questionExplained)
+        {
+            UiText("How many in each of " + question.First + " equal groups?", area, 28, true, UiBlue, TextAnchor.MiddleCenter);
+            return;
+        }
         if (question.MissingNumber && !questionSupported && !questionResolved && !questionExplained)
         {
             UiText(subtract ? "What must you take away to leave " + question.Result + "?" : "What part is missing to make " + question.Result + "?", new Rect(area.x, area.y, area.width, 52), 24, true);
@@ -134,7 +154,12 @@ public sealed partial class StarfallPlusGame
 
     private void DrawFriendlyGroups(Rect area)
     {
-        bool share = question.Operation == '/'; int groups = Mathf.Max(1, share ? question.Second : question.First);
+        bool share = question.Operation == '/'; int groups = share ? question.Second : question.First;
+        if (groups == 0)
+        {
+            UiText("There are no groups to fill.", area, 26, true, UiBlue, TextAnchor.MiddleCenter);
+            return;
+        }
         int each = share ? question.Answer : question.Second;
         UiText(share ? "Share " + question.First + " cells between " + groups + " groups." : groups + " equal groups. Put " + each + " in each.", new Rect(area.x, area.y, area.width, 45), 24, true);
         int shown = Mathf.Min(12, groups);
@@ -143,10 +168,11 @@ public sealed partial class StarfallPlusGame
             float width = (area.width - 24) / 3, x = area.x + i % 3 * (width + 12), y = area.y + 59 + i / 3 * 53;
             UiRound(new Rect(x, y, width, 45), Hex("e5edf9"), 8);
             int filled = share ? visualSteps : i < visualSteps ? each : 0;
-            for (int dot = 0; dot < Mathf.Min(10, filled); dot++) DrawEnergyCell(new Vector2(x + 13 + dot % 5 * 19, y + 14 + dot / 5 * 17), 13, Cyan);
+            for (int dot = 0; dot < Mathf.Min(12, filled); dot++) DrawEnergyCell(new Vector2(x + 13 + dot % 6 * 19, y + 14 + dot / 6 * 17), 13, Cyan);
             UiText(filled.ToString(), new Rect(x + width - 52, y + 1, 43, 43), 23, true, UiInk, TextAnchor.MiddleCenter);
         }
-        if (groups > shown) UiText(shown + " of " + groups + " groups shown. Each group follows the same rule.", new Rect(area.x, area.y + 271, area.width, 32), 18, false, UiMuted);
+        if (each > 12) UiText("Each group shows up to 12 dots. Read the number for the full count.", new Rect(area.x, area.y + 271, area.width, 32), 18, false, UiMuted);
+        else if (groups > shown) UiText(shown + " of " + groups + " groups shown. Each group follows the same rule.", new Rect(area.x, area.y + 271, area.width, 32), 18, false, UiMuted);
     }
 
     private void DrawFriendlyNumberPad()

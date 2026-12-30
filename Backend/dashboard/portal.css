@@ -243,6 +243,7 @@ td code,.table-plain code{font-family:ui-monospace,Consolas,monospace;font-size:
 .dd-chev{display:inline-flex;color:var(--muted);transition:transform .15s}.dd-chev .i{width:16px;height:16px}.dd-btn[aria-expanded=true] .dd-chev{transform:rotate(180deg);color:var(--primary)}
 .dd-pop{position:fixed;inset:auto;margin:0;z-index:1000;list-style:none;padding:5px;border-radius:10px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-lg);overflow-y:auto;overscroll-behavior:contain;outline:none;animation:dd-in .12s ease-out}
 @keyframes dd-in{from{opacity:0;transform:translateY(-3px)}}
+.dd-stage{padding:10px 10px 4px;color:var(--muted);font-weight:800;font-size:.86rem}
 .dd-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:7px;cursor:pointer;line-height:1.3}
 .dd-opt.active{background:var(--primary-soft)}.dd-opt[aria-selected=true]{font-weight:800;color:var(--primary)}.dd-opt .i{width:16px;height:16px;flex:none}
 .dd.move-select{width:auto;max-width:112px}.dd.move-select .dd-btn{min-height:30px;padding:3px 7px 3px 9px;font-size:.78rem;border-radius:8px;gap:4px}
@@ -439,4 +440,14 @@ button.wait-chip:hover span{text-decoration:underline}button.wait-chip:focus-vis
   .student-list td:nth-child(3){grid-column:2}
   .student-list td[data-label]::before{content:attr(data-label);font-size:.82rem;display:block;color:var(--muted)}
   .student-list .who>.avatar{display:none}
+}
+
+/* Keep expanded work and long titles inside the available space on small screens. */
+.sent-list,.sent-row>.stack,.stack:has(>.sent-list){grid-template-columns:minmax(0,1fr)}
+.sent-row .fold,.sent-row .row>strong{min-width:0;overflow-wrap:anywhere}
+.sent-row .list-row{flex-wrap:wrap}
+@media(max-width:560px){
+  .sent-row>.dot{display:none}
+  .sent-row .stack-sm{min-width:0;width:100%}
+  .sent-row .stack-sm td{white-space:normal;overflow-wrap:anywhere}
 }

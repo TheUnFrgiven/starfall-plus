@@ -1,6 +1,6 @@
 # Starfall+ merge checklist
 
-Reviewed 29–30 December 2026. A check means the change or verification already exists on the named branch. Open boxes are proposed work. No game merge or release was performed in this review.
+Reviewed 29–30 December 2026. A check means the change or verification already exists on the named branch. Open boxes are proposed work. The owner’s subsequent game choices are integrated on `codex/starfall-combined`. No production release was performed.
 
 ## 1. Start with the website
 
@@ -10,35 +10,25 @@ Reviewed 29–30 December 2026. A check means the change or verification already
 - [x] Repair the two broken score tables and ambiguous SQL difficulty column. Keep the shared score renderer, student access rules, private nicknames and whole-dashboard syntax check. The public site was still blank at the last Chrome check.
 - [x] Keep the teacher’s group list, short follow-up list, student selection, targeted practice, assignment results and topic breakdown. Keep parent setup, each child’s next activity and progress separate from account controls.
 - [x] Keep the transaction for replacing waiting work, explicit recipient summaries and the individual withdrawal operation. A removal on one student’s page must leave classmates’ work intact.
-- [ ] **Release the website independently first.** Compare [the website branch with main](https://github.com/TheUnFrgiven/starfall-plus/compare/main...codex/teacher-portal-fixes). Verify the migration history in staging. Apply only missing migrations in timestamp order, then publish the matching dashboard. In particular check both upstream scoreboard migrations, replacement, independent counts and score qualification.
+- [ ] **For the older 14-topic portal only.** Compare [the website branch with main](https://github.com/TheUnFrgiven/starfall-plus/compare/main...codex/teacher-portal-fixes). Verify the migration history in staging. Apply only missing migrations in timestamp order, then publish the matching dashboard. In particular check both upstream scoreboard migrations, replacement, independent counts and score qualification.
 - [ ] Check the public sign-in form and authenticated teacher and parent accounts on staging. Assign a short topic to one test student. Play it on a device and check Sent work, the child’s report and the teacher’s results. Check that the other students received nothing. Repeat after reconnecting to rule out duplicate answers.
 - [ ] Confirm Google sign-in, invitation delivery, password recovery, a phone-sized browser and the classroom projector. Promote the tested site only after these checks. Recheck the public sign-in screen after release.
 
-## 2. Combine the game versions separately
+## 2. Owner’s choices on the combined branch
 
-Start from the repaired website branch. Integrate the academy changes at `62a8409` in small groups. The following choices are recommendations for the combined build.
+- [x] Keep the academy compact HUD, Night and Core labels, roaming Bot, Stats and online overview link. Leave the separate student ranking screen out of the game.
+- [x] Use the 1.5× field astronaut with the academy’s deck anchor and matching weapon pivot. Leave the home portrait unchanged.
+- [x] Combine the dark pause panel, Continue playing, Settings and Main menu. Opening Settings preserves the paused phase and Back returns to pause.
+- [x] Use the academy home with Continue and Play new. Ask before replacing a mission, including another run on the same topic. During assigned work show Play or Continue to keep the queue first.
+- [x] Combine daytime test firing, the 700-unit automatic search range, manual aim, touch controls and the existing night combat. Keep the existing economy.
+- [x] Keep the academy suit and tower colours, points shop, learning safeguards, 25 topics and teacher queue.
+- [x] Keep optional website comparisons separate from gameplay progress pending the [website review](WEBSITE_FEATURE_REVIEW.md).
 
-- [x] Keep the existing compact HUD (version 3) and Shield rendering. Both tips contain identical mission HUD and Shield scripts. The HUD asset GUID matches.
-- [x] Keep the shared five-night mission length, map and direct controls. Both versions use five nights.
-- [ ] **Home and login** — use the academy’s contextual Play or Continue, Learn maths, Unlockables, Stats and Settings. Keep the editable name under the astronaut and Log in in the corner. Keep the other version’s front-facing pose and weapon artwork.
-- [ ] **Pause and settings** — keep the darker panel, Continue playing and direct Settings access from main. Back from Settings should return to the same paused session. Check mouse, touch and keyboard.
-- [ ] **Student scores and adult reports** — keep the student scoreboard from main as a separate option from the adult Overview link. Preserve the private nickname and opt-in checks. Test an unlinked student and a student in multiple groups.
-- [ ] **Assigned practice** — main lets students open a chosen lesson while assigned questions take priority. The academy directs them to Play. Use the academy’s Play or Continue while work is waiting so a lesson name never promises a different topic. Finish an active question before switching. Test arrival, offline recovery, retries and expiration.
-- [ ] **Bot** — keep the academy’s roaming routes with main’s safe-area calculation, fallback drawing and guide-open behavior. Reserve the stationary location for reduced motion. Check the puzzle finish button, build signs, notices and both sticks.
-- [ ] **Astronaut** — use the academy’s 1.15× field size over main’s 1.5× scale. Preserve weapon alignment, aim and collisions. Never multiply both scales.
-- [ ] **Combat and HUD** — preserve main’s daytime test firing, manual aim, touch spacing, warning placement and Boost control. Test that tapping a UI button cannot also fire. Use Night and Core on every visible label, including recovery and the next-night prompt.
-- [ ] **Rewards and saves** — bring over the academy’s achievements, points, suit and tower recolors, including placed towers. Check ownership and equipped colors after restart. Preserve all six upgrades, existing prices, separate Health and Shield, Infinite saves and the Infinite-only Collector.
-- [ ] **Lessons** — bring over the five stages and 25 topics only with a compatible game and server. Keep IDs 0–13 stable and append 14–24. Offer Easy and Medium for new work. Preserve older Challenge records, scores and saved progress.
-- [ ] **Learning evidence** — keep supported work distinct from independent success. After an example require a fresh similar problem. Verify that neither the example nor a retry counts toward promotion or directly buys an upgrade.
-- [ ] **Scores** — preserve verified portal challenges as the source of weekly points, including older Hard scores. Regular game attempts belong in learning reports. Decide separately whether to introduce verified in-game scoring.
+## 3. Compatibility and release checklist
 
-## 3. Resolve the conflicts and test the combined build
-
-The initial trial found 15 conflicts. Repeating the trial after the simplification at `1a999f2` against `62a8409` found 16 conflicted files. Both branches now define lesson choices in the portal helpers. The list below groups them by responsibility. Run the trial again after either branch moves.
-
-- [ ] Game shell and menu — `StarfallPlusGame.cs`, `StarfallPlusAcademy.cs`, `StarfallPlusMenuArt.cs`, `StarfallPlusMenuWidgets.cs`.
-- [ ] Guide and accounts — `StarfallPlusFloatingBot.cs`, `StarfallPlusGuide.cs`, `StarfallPlusAccount.cs`. Keep the separate `StarfallPlusClassScores.cs` partial and its metadata.
-- [ ] Field and upgrades — `StarfallPlusExpedition.cs`, `StarfallPlusPilot.cs`, `StarfallPlusReadability.cs`, `StarfallPlusUpgrades.cs`.
-- [ ] Portal and status — `i18n.js`, `insights.js`, `portal.js`, `views.js`, `PROJECT_STATUS.md`. Replace the 14-topic display order with the full stage order when server support ships. Keep the date picker, the two-level controls and equivalent English and Turkish labels.
-- [ ] **SQL needs manual review even with no Git conflict.** The academy migration defines an older six-argument assignment function. Port validation for the new topics into the seven-argument version with queue priority. Keep optional dates, current report fields, ownership checks and the atomic replacement transaction. Reconcile activity-answer support and report functions. Test upgrading a populated copy and installing from scratch.
-- [ ] Run structure, dashboard build, backend and Unity EditMode checks again. Test an old save, a new learner, a parent, a teacher and a student on desktop and a physical phone. Record observed deployments and any remaining gaps before merging the game.
+- [x] Resolve the 16 conflicts against the academy tip. Preserve optional dates and the seven-argument assignment function with priority. Retain the current independent-answer reports. Add the help and topic migrations after the existing website migrations.
+- [x] Run structure, portal build, backend, Unity Edit Mode and play-through checks. Build Mac and Android locally. Inspect the game preview, teacher and parent views, and narrow-screen result tables with synthetic data.
+- [ ] Install the matching Windows Build Support module and build Windows. Play on a physical Android device.
+- [ ] Compare migration history against staging before applying changes. Check for any earlier experimental versions of the academy functions. Release the compatible game and website together. Do not send new topics to older clients.
+- [ ] Verify login, parent linking, recovery and email delivery with synthetic accounts on the real deployment. Send one assignment to one learner, reconnect after offline play and confirm the teacher and parent see the same results without duplicates.
+- [ ] Verify the game’s Stats destination, public landing link and playtest downloads all resolve to compatible releases. Recheck the projector and phone.

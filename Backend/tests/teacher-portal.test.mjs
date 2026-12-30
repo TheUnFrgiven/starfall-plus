@@ -28,10 +28,11 @@ test('a short question pool produces distinct questions, never filler duplicates
 });
 
 test('the portal has a readable sample for every supported topic and level', () => {
-  const parser = portal.slice(portal.indexOf('function parseFact'), portal.indexOf('const displayFact'));
-  const samples = runInNewContext([text, parser, insights, 'TOPICS_EN.flatMap((_, i) => [0,1,2].map(level => puzzleExample(i,level)))'].join('\n'),
-    {OPS: {'+':'+', '-':'−', '*':'×', '/':'÷'}});
-  assert.ok(samples.length > 0);
+  const parser = portal.slice(portal.indexOf('function answerLabel'), portal.indexOf('const displayFact'));
+  const translate = portal.slice(portal.indexOf('function t(key, vars)'), portal.indexOf('const locale ='));
+  const samples = runInNewContext([text, translate, parser, insights, 'TOPICS_EN.flatMap((_, i) => [0,1].map(level => puzzleExample(i,level)))'].join('\n'),
+    {lang: 'en'});
+  assert.ok(samples.length === 50);
   for (const q of samples) assert.match(q, /^(?!.*undefined)[^:]+\?[^:]*$/);
 });
 
@@ -53,8 +54,8 @@ test('new practice follows the lesson path without changing saved topic or diffi
   const choices = portal.split('\n').filter(line => /^const (practiceOrder|practiceLevels) =/.test(line));
   const order = runInNewContext([text, ...choices, '({topics: practiceOrder.map(i => TOPICS_EN[i]), levels: practiceLevels})'].join('\n'));
   assert.deepEqual([...order.levels], [0, 1]);
-  assert.equal(order.topics.length, 14);
-  assert.equal(new Set(order.topics).size, 14);
+  assert.equal(order.topics.length, 25);
+  assert.equal(new Set(order.topics).size, 25);
   assert.equal(order.topics.at(-1), 'Mixed maths');
   const strong = {first: 12, questions: 12, independent_correct: 12, difficulty: 1, topic: 4};
   assert.equal(api.readyToLevelUp([strong]), undefined);
@@ -89,4 +90,23 @@ test('demo questions match the topics, expected answers and mistake labels', asy
     const doubles = factFor(8, '+', level);
     assert.match(doubles, /^8:(\d+)\+\1$/);
   }
+});
+
+test('group cards, roster and topic rows use regular practice even when sets were replayed', () => {
+  const {practiceOverview, practiceTopics} = runInNewContext(insights + '\n;({practiceOverview, practiceTopics})', {practiceOrder: [14, 0, 1]});
+  const skills = [{learner: 'a', topic: 0, first: 3, first_correct: 2},
+    {learner: 'a', topic: 14, first: 4, first_correct: 4}, {learner: 'a', topic: 0, first: 1, first_correct: 0}];
+  const result = practiceOverview({students: [{id: 'a', first: 11, first_correct: 9}, {id: 'b', first: 2, first_correct: 1}], skills});
+  assert.deepEqual(result.students.map(s => [s.first, s.first_correct]), [[8, 6], [0, 0]]);
+  const rows = practiceTopics(skills.map(({first, ...s}) => ({...s, questions: first})));
+  assert.deepEqual(Array.from(rows, r => [r.topic, r.questions, r.first_correct]), [[14, 4, 4], [0, 4, 2]]);
+});
+
+test('one strong pupil cannot put classmates or helped answers into a higher level', () => {
+  const ready = runInNewContext(insights + '\nreadyLearners', {pct: (n,d) => 100*n/d});
+  const skill = {learner: 'a', topic: 24, difficulty: 0, first: 12, independent_correct: 11};
+  const result = ready([skill, {...skill, learner: 'b', independent_correct: 2},
+    {...skill, learner: 'c', first: 2, independent_correct: 2}]);
+  assert.equal(result.topic, 24);
+  assert.deepEqual([...result.members], ['a']);
 });

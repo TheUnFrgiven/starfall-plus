@@ -94,10 +94,15 @@ test('real Postgres: parent/teacher isolation, replay guard and private class sc
  await actor(1); const board=(await rpc('select public.class_board($1,2,0) data',[room])).data; assert.equal(board.rows[0].points,1);
  // The legacy topic and level parameters must not hide scores across subjects or levels.
  await actor(0);
- for (const [level,helped] of [[1,false],[2,false],[2,true]]) {
-   const q=(await rpc('select public.new_challenge($1,2,$2) data',[learner,level])).data;
-   await db.query('select public.answer_challenge($1,$2,$3)',[q.id,10-Number(q.prompt.split(' ')[0]),helped]);
- }
+ await assert.rejects(db.query('select public.new_challenge($1,2,2)',[learner]));
+ // Older clients could already have an outstanding level 2 question when the upgrade arrives.
+ await db.exec('reset role');
+ const legacy = (await db.query(`insert into private.challenges(learner_id,topic,difficulty,prompt,fact,answer)
+   values ($1,2,2,'3 + ? = 10','2:3+7',7), ($1,2,2,'5 + ? = 10','2:5+5',5) returning id,answer`,[learner])).rows;
+ await actor(0);
+ for (const q of legacy) await db.query('select public.answer_challenge($1,$2,$3)',[q.id,q.answer,q.answer===5]);
+ const medium=(await rpc('select public.new_challenge($1,2,1) data',[learner])).data;
+ await db.query('select public.answer_challenge($1,$2,false)',[medium.id,10-Number(medium.prompt.split(' ')[0])]);
  await actor(1);
  const score=(await rpc('select public.class_board($1,0,0) data',[room])).data.rows[0];
  assert.deepEqual([score.easy_questions,score.medium_questions,score.hard_questions,score.questions,score.points],[1,1,1,3,6]);
@@ -290,13 +295,13 @@ test('real Postgres: teacher dashboard roles, groups, targeted work, overview an
 
  // Assignments can target chosen students and be removed by the class owner.
  await actor(teacher);
- const today = (await db.query('select current_date::text d')).rows[0].d;
+ const deadline = (await db.query('select (current_date+1)::text d')).rows[0].d;
  await assert.rejects(call('assign_practice',room,1,1,10,'2000-01-01',null));
- const assignment = await call('assign_practice',room,1,1,10,today,[fox]);
+ const assignment = await call('assign_practice',room,1,1,10,deadline,[fox]);
  await actor(parent2); await assert.rejects(call('remove_assignment',assignment));
 
  // Quiet focus is gone: its calls no longer exist, and older game builds asking for a plan get none.
- await assert.rejects(call('assign_focus',[fox],1,1,2,10,today,false));
+ await assert.rejects(call('assign_focus',[fox],1,1,2,10,deadline,false));
  await actor(student);
  assert.deepEqual(await call('student_focus',fox),{id:''});
 
@@ -334,11 +339,11 @@ test('real Postgres: teacher dashboard roles, groups, targeted work, overview an
  // Parents set topic work for their own children without a group. It joins the child's queue after
  // older work, every adult who can see the child sees it, and only its creator or the parent removes it.
  await actor(parent);
- await assert.rejects(call('assign_practice',null,3,0,5,today,[]));
- await assert.rejects(call('assign_practice',null,3,0,5,today,[cat]));
- await assert.rejects(call('assign_practice',null,3,0,500,today,[fox]));
- const own = await call('assign_practice',null,3,0,5,today,[fox]);
- await actor(teacher); await assert.rejects(call('assign_practice',null,3,0,5,today,[fox]));
+ await assert.rejects(call('assign_practice',null,3,0,5,deadline,[]));
+ await assert.rejects(call('assign_practice',null,3,0,5,deadline,[cat]));
+ await assert.rejects(call('assign_practice',null,3,0,500,deadline,[fox]));
+ const own = await call('assign_practice',null,3,0,5,deadline,[fox]);
+ await actor(teacher); await assert.rejects(call('assign_practice',null,3,0,5,deadline,[fox]));
  await actor(student);
  assert.deepEqual((await call('student_queue',fox)).items.map(q=>[q.kind,q.topic,q.remaining]),[['set',0,2],['topic',1,5],['topic',3,5]]);
  await actor(teacher);
@@ -562,12 +567,13 @@ test('real Postgres: date-range reports, wrong-answer evidence and parent invita
  // The question set shows each answer by run; a wrong stage keeps the value typed.
  await actor(login);
  const second = 'b'.repeat(32);
- await call('record_device_attempt','8'.repeat(32),ada,JSON.stringify({Topic:3,Difficulty:0,Kind:'activity_answer',FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:4,Activity:activity,Session:second,Stage:0,Value:21}));
+ await call('record_device_attempt','8'.repeat(32),ada,JSON.stringify({Topic:3,Difficulty:0,Kind:'activity_answer',FirstTry:true,Correct:true,Hint:true,Model:false,Seconds:4,Activity:activity,Session:second,Stage:0,Value:21}));
  await actor(teacher);
  const runs = await call('activity_answers',activity);
  assert.equal(runs.length,2);
  const retry = runs.find(r => r.session===second);
- assert.deepEqual(retry.answers.map(a => [a.stage,a.fact,a.value,a.correct]),[[0,'3 * 4',21,false]]);
+ assert.deepEqual(retry.answers.map(a => [a.stage,a.fact,a.value,a.correct,a.used_help]),[[0,'3 * 4',21,false,true]]);
+ assert.equal(runs.find(r => r.session!==second).answers[0].used_help,false);
  const activityWrong = (await call('mistake_log',ada,null,null)).items.find(i => i.kind==='activity_answer');
  assert.deepEqual([activityWrong.activity,activityWrong.activity_title,activityWrong.value],[activity,'Times tables',21]);
  const homework = await call('assignment_mistakes',assignment);
@@ -743,6 +749,27 @@ test('real Postgres: one queue of teacher and parent work per learner, oldest fi
    [['topic','ayse_hoca',false],['set','ali_hoca',true],['topic','fox_parent',false]]);
  assert.deepEqual(view.items[1].ops.sort(),['+','-']);
  await actor(stranger); assert.deepEqual(await call('learner_queues',[fox]),[]);
+ await actor(teacherA);
+ await assert.rejects(call('assign_practice',roomA,25,0,5,today,[fox]));
+ await assert.rejects(call('assign_practice',roomA,0,2,5,today,[fox]));
+ const quick = await call('assign_practice',roomA,24,1,5,today,[fox]);
+ await actor(login);
+ const quickLeft = async () => (await call('student_queue',fox)).items.find(item => item.id === quick).remaining;
+ assert.equal(await quickLeft(),5);
+ const quickEvent = {Topic:24,Difficulty:1,Kind:'answer',Fact:'24:3 + 4 = 7   ?',Value:1,FirstTry:true,Correct:true,Hint:false,Model:false,Seconds:3};
+ await record(100,{...quickEvent,Independent:true});
+ await record(100,{...quickEvent,Independent:true});
+ assert.equal(await quickLeft(),4);
+ await record(103,{...quickEvent,Fact:'24:17 − 9 = 8   ?',Independent:false,Hint:true});
+ assert.equal(await quickLeft(),3);
+ await actor(teacherA);
+ const updated = await call('class_overview',roomA,30);
+ const skill = updated.skills.find(s=>s.learner===fox && s.topic===24);
+ assert.equal(skill.first_correct,2); assert.equal(skill.independent_correct,1);
+ assert.ok(updated.operations.some(op=>op.learner===fox && op.op==='-'));
+ await actor(login);
+ await assert.rejects(record(101,{...quickEvent,Topic:25}));
+ await record(102,{...quickEvent,Topic:0,Difficulty:2,Fact:'0:10+7',Value:17});
  await actor(login,'anon'); await assert.rejects(call('student_queue',fox));
  await assert.rejects(db.query('select * from private.learner_queue($1)',[fox]));
 });

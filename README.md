@@ -20,11 +20,11 @@ A child-friendly pixel-art maths game: explore a spaceship as an astronaut, coll
 
 Move the astronaut, collect supplies by day, and defend the ship from meteor swarms at night. Health carries across raids, with up to 10 restored at dawn. The active tools are Tower, Blaster and Repair, plus Collector in Infinite. Shield and Drones are stored in the source and legacy saves for future use.
 
-The floating Bot provides a staged tutorial and contextual help. The home menu offers Learn maths, Collection and Settings (Infinite is switched off for now). Collection contains progressive claimable Unlockables, colors, Statistics and Tools.
+The floating Bot provides a tutorial and help on each screen. Change the nickname under the astronaut or log in from the lower left. Continue returns to an active mission. Play new opens the maths topics and asks before replacing an active run. Unlockables has goals, astronaut colors and tower colors. Stats shows local results and opens the Learning Portal overview. Infinite remains switched off.
 
-Fourteen maths topics include Make ten, Make twenty, Make zero, doubles, near doubles, skip counting and missing numbers. Players choose Easy, Medium or Challenge. Worked examples animate the model, then ask a new similar question; a demonstration cannot purchase an upgrade. Learning evidence distinguishes independent answers, help, first-check accuracy, response time and spaced recall.
+The game has 25 untimed topics in five stages. Choose any lesson, select Easy or Medium, then practise five puzzles or play a five-night mission. Earn one topic star by finishing a practice round, two by solving at least four independently and three by repeating that result on another day. A worked example leads to a fresh question. Viewing the solution cannot buy an upgrade.
 
-The classroom portal supports adult accounts, private class rosters, parent-managed student sign-ins and teacher-authored activities with up to 20 ordered questions. Students open **Learn maths → Class activities** in Unity. Teachers can review activity results, correct answers, help requests, mistakes and active playing time. The frontend and Supabase source are in [Backend](Backend/README.md). The hosted classroom rollout is pending. [Live dashboard](https://starfall-plus-dashboard.vercel.app/)
+The classroom portal supports adult accounts, private class rosters, parent-managed student sign-ins and teacher-authored activities with up to 20 ordered questions. Teachers use **Assign practice** in the [learning portal](https://starfall-plus.vercel.app/). Students sign in and choose **Play** or **Continue** when work is waiting. The assigned questions appear when they solve for crystals or build upgrades. Teachers can review first tries, independent answers, mistakes and work still waiting. See [Backend](Backend/README.md) for setup and [project status](Docs/PROJECT_STATUS.md) for deployment and testing details.
 
 ## Run and build
 

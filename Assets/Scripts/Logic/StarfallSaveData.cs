@@ -30,6 +30,9 @@ public sealed class StarfallPilotJournal
     public string TrackingSince = "";
     public List<string> Achievements = new List<string>();
     public int UnlockRules;
+    public int NightsSurvived, MeteorsStopped, LevelsGained, PowerGained, TowerColor;
+    public bool TowerBuilt, HasCareer;
+    public List<int> TowerColors = new List<int>();
     public List<string> ClaimedStages = new List<string>(), NotifiedStages = new List<string>();
     public List<int> Liveries = new List<int> { 0 };
     public List<StarfallActivityDay> Days = new List<StarfallActivityDay>();

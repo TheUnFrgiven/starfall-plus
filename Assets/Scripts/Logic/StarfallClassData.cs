@@ -72,6 +72,7 @@ public sealed class StarfallQueueItem
             if (string.IsNullOrEmpty(id) || id.Length > 40 || remaining <= 0) return false;
             if (kind == "set")
                 return questions != null && questions.Length >= 1 && questions.Length <= 20 && stage >= 0 && stage < questions.Length &&
+                    remaining == questions.Length - stage &&
                     Array.TrueForAll(questions, q => q != null && q.IsValid) && (string.IsNullOrEmpty(run) || run.Length == 32);
             if (kind == "topic")
                 return topic >= 0 && topic < StarfallCurriculum.Names.Length && difficulty >= 0 && difficulty <= 2;

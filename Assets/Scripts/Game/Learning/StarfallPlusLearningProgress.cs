@@ -39,23 +39,40 @@ public sealed partial class StarfallPlusGame
         UiRound(new Rect(rail.x, rail.y + (rail.height - thumb) * scroll.y / max, rail.width, thumb), Hex("839eb6"), 3);
     }
 
+    private bool confirmNewMission;
+    private void RequestNewMission()
+    {
+        if (HasAssignedWork) { NavigateHub(HubPage.Home); return; }
+        if (CanContinueMission && !confirmNewMission) { confirmNewMission = true; return; }
+        confirmNewMission = false;
+        PlayExpedition(selectedLesson);
+    }
+
     private void DrawDifficultyChoice()
     {
-        HubHeading("Where should we start?", StarfallCurriculum.Names[selectedLesson] + " · You can change this any time.");
-        string[] names = { "Easy", "Medium", "Challenge" };
-        string[] descriptions = { "Small steps. Visual help is always here.", "A wider range. Build on what you know.", "Larger numbers. Take all the time you need." };
-        if (selectedLesson == 2 || selectedLesson == 6 || selectedLesson == 7) descriptions = new[] { "Small missing parts, with visual clues.", "Practise all the number partners.", "Recall the partners. Ask for a visual clue any time." };
-        for (int i = 0; i < 3; i++)
+        if (confirmNewMission)
         {
-            Rect card = new Rect(334 + i * 292, 252, 282, 360); UiCard(card, Cyan, learningProfile.PracticeDifficulty == i);
-            UiText(names[i], new Rect(card.x + 18, card.y + 20, 246, 46), 29, true);
-            UiText(descriptions[i], new Rect(card.x + 18, card.y + 87, 246, 90), 23, false, UiMuted);
-            UiText(StarfallCurriculum.Example(selectedLesson, i), new Rect(card.x + 18, card.y + 194, 246, 72), 30, true, UiBlue, TextAnchor.MiddleCenter);
-            if (MenuButton(learningProfile.PracticeDifficulty == i ? "Selected" : "Choose", new Rect(card.x + 18, card.y + 284, 246, 56), Cyan, true, learningProfile.PracticeDifficulty == i))
+            HubHeading("Start a new mission?", StarfallCurriculum.Names[selectedLesson]);
+            UiText("Your current mission will end. You keep your stars and colors.", new Rect(334, 300, 866, 130), 27, true, UiInk, TextAnchor.MiddleCenter);
+            if (MenuButton("Go back", new Rect(334, 480, 420, 76), Cyan)) confirmNewMission = false;
+            if (MenuButton("Start new mission", new Rect(780, 480, 420, 76), Gold, true, true)) RequestNewMission();
+            return;
+        }
+        HubHeading("Where should we start?", StarfallCurriculum.Names[selectedLesson] + " · You can change this any time.");
+        string[] names = { "Easy", "Medium" };
+        string[] descriptions = { "Small steps. Visual help is always here.", "A wider range. Build on what you know." };
+        if (selectedLesson == 2 || selectedLesson == 6 || selectedLesson == 7) descriptions = new[] { "Small missing parts, with visual clues.", "Practise all the number partners." };
+        for (int i = 0; i < names.Length; i++)
+        {
+            Rect card = new Rect(334 + i * 446, 252, 420, 360); UiCard(card, Cyan, learningProfile.PracticeDifficulty == i);
+            UiText(names[i], new Rect(card.x + 18, card.y + 20, 384, 46), 29, true);
+            UiText(descriptions[i], new Rect(card.x + 18, card.y + 87, 384, 90), 23, false, UiMuted);
+            UiText(StarfallCurriculum.Example(selectedLesson, i), new Rect(card.x + 18, card.y + 194, 384, 72), 30, true, UiBlue, TextAnchor.MiddleCenter);
+            if (MenuButton(learningProfile.PracticeDifficulty == i ? "Selected" : "Choose", new Rect(card.x + 18, card.y + 284, 384, 56), Cyan, true, learningProfile.PracticeDifficulty == i))
             { learningProfile.PracticeDifficulty = i; SaveLearningProfile(); }
         }
         if (MenuButton("Practise 5 questions", new Rect(334, 658, 420, 76), Cyan)) StartStudySession(selectedLesson);
-        if (MenuButton("Play maths mission", new Rect(780, 658, 420, 76), Gold, true, true)) PlayExpedition(selectedLesson);
+        if (MenuButton("Play maths mission", new Rect(780, 658, 420, 76), Gold, true, true)) RequestNewMission();
     }
 
     private void RecordAttempt(int value, bool correct, string kind = "answer", string inputMode = "")
@@ -86,9 +103,11 @@ public sealed partial class StarfallPlusGame
         // Demonstration is useful evidence of support, never a completed answer or a purchase.
         RecordAttempt(0, false, "demonstration");
         var fact = learningProfile.Fact(old); fact.Supported++; fact.LastAnsweredDay = LocalDay; fact.ReviewOn = DateTime.Now.AddDays(1).ToString("yyyy-MM-dd");
-        learningQuestion = StarfallCurriculum.NextPractice(learningProfile, lesson, level, UnityEngine.Random.Range(0, int.MaxValue), old);
+        learningQuestion = StarfallCurriculum.NextPractice(learningProfile, lesson, level, UnityEngine.Random.Range(0, int.MaxValue), old, studySession ? studyFacts : null);
+        if (studySession) studyFacts.Add(learningQuestion.Key);
         previousFactKey = learningQuestion.Key; AssignLearningQuestion(learningQuestion, level);
         bool practice = learningPractice; ResetLearningQuestion(practice);
+        if (studySession) { questionSupported = true; modelUsed = true; }
         answerFeedback = "Your turn! Try this similar question. Help is here if you need it."; SaveLearningProfile();
     }
 
@@ -109,10 +128,11 @@ public sealed partial class StarfallPlusGame
         UiText("Recorded answers on this device · " + MenuCount(first.Count, "question") + " · Times over 3 minutes excluded", new Rect(334, 437, 866, 36), 18, false, UiMuted);
         Rect view = new Rect(334, 482, 866, 263);
         learningStatsScroll = GUI.BeginScrollView(view, learningStatsScroll, new Rect(0, 0, 842, StarfallCurriculum.Names.Length * 96), false, false, GUIStyle.none, GUIStyle.none);
-        for (int i = 0; i < StarfallCurriculum.Names.Length; i++)
+        for (int position = 0; position < StarfallCurriculum.Path.Length; position++)
         {
+            int i = StarfallCurriculum.Path[position];
             var topic = first.Where(a => a.Topic == i).ToList(); int correct = topic.Count(a => a.Correct);
-            Rect row = new Rect(0, i * 96, 842, 84); UiCard(row, Cyan);
+            Rect row = new Rect(0, position * 96, 842, 84); UiCard(row, Cyan);
             UiText(StarfallCurriculum.Names[i], new Rect(16, row.y + 8, 240, 31), 22, true);
             UiText(topic.Count == 0 ? "No new checks yet" : correct + "/" + topic.Count + " first checks correct", new Rect(280, row.y + 8, 540, 31), 20, true, UiBlue);
             int strong = learningProfile.Facts.Count(f => f.Key.StartsWith(i + ":") && f.IndependentDays >= 3);

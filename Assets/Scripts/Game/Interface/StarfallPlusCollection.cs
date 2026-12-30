@@ -18,7 +18,7 @@ public sealed partial class StarfallPlusGame
 
     private void UpdateCollectionNavigation()
     {
-        if (Input.GetKeyDown(KeyCode.Tab)) SwitchCollectionTab(1 - collectionTab);
+        if (Input.GetKeyDown(KeyCode.Tab)) SwitchCollectionTab((collectionTab + 1) % 3);
         int down = Input.GetKeyDown(KeyCode.DownArrow) ? 1 : Input.GetKeyDown(KeyCode.UpArrow) ? -1 : 0;
         if (collectionTab == 0)
         {
@@ -82,8 +82,9 @@ public sealed partial class StarfallPlusGame
     {
         HubHeading("Unlockables", "Complete goals. Collect credits. Choose colors.");
         if (MenuTab("Goals", new Rect(334, 240, 282, 58), collectionTab == 0)) SwitchCollectionTab(0);
-        if (MenuTab("My colors", new Rect(634, 240, 282, 58), collectionTab == 1)) SwitchCollectionTab(1);
-        UiText(MenuCount(pilotJournal.Tokens, "color credit"), new Rect(934, 240, 266, 58), 23, true, UiBlue, TextAnchor.MiddleRight);
+        if (MenuTab("Astronaut", new Rect(626, 240, 282, 58), collectionTab == 1)) SwitchCollectionTab(1);
+        if (MenuTab("Towers", new Rect(918, 240, 282, 58), collectionTab == 2)) SwitchCollectionTab(2);
+        UiText(MenuCount(pilotJournal.Tokens, "color credit"), new Rect(934, 136, 266, 58), 23, true, UiBlue, TextAnchor.MiddleRight);
 
         collectionScroll = GUI.BeginScrollView(CollectionView, collectionScroll, new Rect(0, 0, 842, CollectionContentHeight), false, false, GUIStyle.none, GUIStyle.none);
         if (collectionTab == 0)
@@ -117,13 +118,16 @@ public sealed partial class StarfallPlusGame
     private void DrawColorChoice(int index)
     {
         Rect card = new Rect(index % 2 * 432, index / 2 * 208, 410, 190);
-        bool owned = pilotJournal.Liveries.Contains(index), equipped = learningProfile.Accent == index;
+        bool tower = collectionTab == 2;
+        bool owned = (tower ? pilotJournal.TowerColors : pilotJournal.Liveries).Contains(index);
+        bool equipped = (tower ? pilotJournal.TowerColor : learningProfile.Accent) == index;
         bool affordable = pilotJournal.Tokens >= LiveryPrices[index];
         UiCard(card, LiveryEnergy(index), equipped);
-        DrawLiveryPortrait(index, new Vector2(card.x + 61, card.y + 96), 125);
-        UiText(LiveryNames[index], new Rect(card.x + 126, card.y + 17, 266, 36), 26, true);
-        UiText("Astronaut, tools and lights", new Rect(card.x + 126, card.y + 63, 266, 49), 20, false, UiMuted);
-        string label = equipped ? "Wearing these!" : owned ? "Wear these colors" : affordable ? "Unlock · " + MenuCount(LiveryPrices[index], "credit") : "Need " + MenuCount(LiveryPrices[index] - pilotJournal.Tokens, "credit");
+        if (tower) DrawTowerSample(index, new Vector2(card.x + 64, card.y + 96));
+        else DrawLiveryPortrait(index, new Vector2(card.x + 61, card.y + 96), 125);
+        UiText(tower && index == 0 ? "Original" : LiveryNames[index], new Rect(card.x + 126, card.y + 17, 266, 36), 26, true);
+        UiText(tower ? "All installed towers" : "Suit, gear and lights", new Rect(card.x + 126, card.y + 63, 266, 49), 20, false, UiMuted);
+        string label = equipped ? "Equipped" : owned ? "Equip" : affordable ? "Unlock · " + MenuCount(LiveryPrices[index], "credit") : "Need " + MenuCount(LiveryPrices[index] - pilotJournal.Tokens, "credit");
         if (MenuButton(label, new Rect(card.x + 126, card.y + 126, 266, 50), LiveryEnergy(index), !equipped && (owned || affordable) && Time.unscaledTime >= suppressCollectionClickUntil, equipped)) EquipLivery(index);
     }
 

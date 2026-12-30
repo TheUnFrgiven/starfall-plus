@@ -2,7 +2,11 @@
 
 Unity stays C#. Supabase provides PostgreSQL, authentication and a small TypeScript account gateway. The adult dashboard is static HTML/JavaScript, hosted separately from the database.
 
-## Current group deployment (7 December 2026)
+## Combined branch review, 30 December 2026
+
+The current branch is a local integration. See the [verification record](../Docs/PROJECT_STATUS.md) and [release checklist](../Docs/PORTAL_MERGE_CHECKLIST.md) before publishing. The canonical public portal was blank during this review. Running `node scripts/fixture-portal.mjs` from this folder starts a local demo with synthetic records. Use Teacher or Parent with any test password. Never use real student information there.
+
+## Historical group deployment (7 December 2026)
 
 On 6 December 2026 hosting moved to new group accounts. The older personal Supabase project and the `starfall-plus-dashboard` Vercel site stay separate and are no longer the target; their records were not copied, and prior signup and SMTP results further down refer to that older setup.
 
@@ -15,21 +19,16 @@ On 6 December 2026 hosting moved to new group accounts. The older personal Supab
 
 On Windows, run the Supabase CLI from `Backend` with `npx supabase …`. If `node_modules/.bin/supabase.cmd` points to Deno, run `npm rebuild supabase --ignore-scripts`.
 
-## Account model
+## Classroom flow on this branch
 
-The classroom portal update adds separate student sign-ins and authored class activities. It is implemented in this checkout and deployed to the fresh group backend; a real signed-in flow is still pending.
+1. A teacher creates a group and adds students. A parent links an existing profile with the parent code or creates a child profile and joins a group with its group code.
+2. Choose **Assign practice**. Pick a group or students, a topic, Easy or Medium, a question count and an optional deadline. A custom set can contain 1–20 arithmetic questions.
+3. Students choose **Play** or **Continue**. The next assigned question appears when they solve for crystals or build an upgrade. Free choice returns after the queue is complete.
+4. **Work** shows assignment results. An individual report separates first tries and independent answers from question set runs. The game has five-night missions and five-question practice. Infinite is currently disabled.
 
-1. An adult creates and confirms their own account in the Learning Portal. An adult can both manage student profiles and run classes.
-2. The teacher creates a class and gives its code to parents. A parent uses **Student access** to add a nickname, make a student sign-in and reset its password as needed. Students sign in to Unity with that username and password. A student login uses an internal Auth address, so the parent does not provide a child email.
-3. In **Classes**, the parent chooses a student and enters the code. Joining grants the teacher access to that student's progress. Parents can leave a class or share progress directly with another verified adult. Teachers can remove members from their own roster.
-4. In **Activities**, the teacher publishes 1–20 ordered whole-number questions using addition, subtraction, multiplication or division. Answers fit the three-digit number pad. Division uses exact answers with a nonzero divisor. Students open **Learn maths → Class activities**, finish every stage, then see their score and can replay the same set. Archiving takes a set off the menu and preserves previous results. To change the questions, publish a new set.
-5. In **Progress**, select a class, student and date range. Review total correct answers, independent first checks, mistakes and repeated facts, requested help, multiple-choice and number-pad answers, and active playing time by session. Class activity reports show how many stages were answered and correct in each run. Scores use the teacher's authored arithmetic and submitted values. Reports reflect recorded gameplay and are intended for class activities and practice.
+### Historical setup notes for the previous project
 
-The game also offers **Infinite** and five-question topic sessions and three-night topic missions. The fixed class activity is a separate staged number-pad activity, with no mid-run worked solutions or upgrade rewards.
-
-### Update the hosted classroom backend
-
-These steps were written for the old project. The new project already has every migration and the current function. Keep them only as a reference for a database that was set up by hand.
+These steps apply only to the old project. Check actual deployment history before planning a new migration.
 
 1. Open **Starfall+** in the **Math Game** Supabase organization and verify the project is active. Match its API hostname against the existing hosted portal before running migrations.
 2. Compare the deployed schema and migration history. The versions `20261117145349` and `20261117152919` were originally run in the SQL Editor. If their SQL is already present and their history entries are missing, mark those two versions as applied. The corrected legacy `public.allow_auth(text)` function uses the `auth_windows_pkey` constraint for its upsert.
