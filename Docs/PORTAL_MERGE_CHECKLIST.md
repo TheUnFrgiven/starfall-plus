@@ -4,10 +4,10 @@ Reviewed 29–30 December 2026. A check means the change or verification already
 
 ## 1. Start with the website
 
-- [x] Compare the remote heads. `main` and `versiontest` are both `f57435c`. The latter adds no commits to main. GitHub credits these updates to `musashi1351`. The public profile does not confirm the contributor’s real name.
+- [x] At initial comparison both heads pointed to `f57435c`. Main then advanced to `147a629` with a portal syntax fix. `versiontest` adds no commits to main. GitHub credits these updates to `musashi1351`. The public profile does not confirm the contributor’s real name.
 - [x] Check the other branches. The map changes at `98b8408` and Eren’s queue and due-date work through `49f1706` are already ancestors of main. Keep them once.
 - [x] Include the three newer commits in `codex/teacher-portal-fixes`. They cover menus and class scores (`178b5b8`), the game HUD (`3713fce`) and the darker pause panel (`f57435c`).
-- [x] Repair the two broken score tables and ambiguous SQL difficulty column. Keep the shared score renderer, student access rules, private nicknames and whole-dashboard syntax check. The public site was still blank at the last Chrome check.
+- [x] Repair the two broken score tables and ambiguous SQL difficulty column. Keep the shared score renderer, student access rules, private nicknames and whole-dashboard syntax check. The public sign-in form now loads after main commit `147a629`. The branch incorporates this commit and retains its shared score renderer.
 - [x] Keep the teacher’s group list, short follow-up list, student selection, targeted practice, assignment results and topic breakdown. Keep parent setup, each child’s next activity and progress separate from account controls.
 - [x] Keep the transaction for replacing waiting work, explicit recipient summaries and the individual withdrawal operation. A removal on one student’s page must leave classmates’ work intact.
 - [ ] **For the older 14-topic portal only.** Compare [the website branch with main](https://github.com/TheUnFrgiven/starfall-plus/compare/main...codex/teacher-portal-fixes). Verify the migration history in staging. Apply only missing migrations in timestamp order, then publish the matching dashboard. In particular check both upstream scoreboard migrations, replacement, independent counts and score qualification.

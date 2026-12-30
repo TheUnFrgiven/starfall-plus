@@ -4,7 +4,7 @@ Unity stays C#. Supabase provides PostgreSQL, authentication and a small TypeScr
 
 ## Combined branch review, 30 December 2026
 
-The current branch is a local integration. See the [verification record](../Docs/PROJECT_STATUS.md) and [release checklist](../Docs/PORTAL_MERGE_CHECKLIST.md) before publishing. The canonical public portal was blank during this review. Running `node scripts/fixture-portal.mjs` from this folder starts a local demo with synthetic records. Use Teacher or Parent with any test password. Never use real student information there.
+The current branch is a local integration. See the [verification record](../Docs/PROJECT_STATUS.md) and [release checklist](../Docs/PORTAL_MERGE_CHECKLIST.md) before publishing. The canonical sign-in form loaded after the startup repair on main. The combined portal has only been tested locally. Running `node scripts/fixture-portal.mjs` from this folder starts a local demo with synthetic records. Use Teacher or Parent with any test password. Never use real student information there.
 
 ## Historical group deployment (7 December 2026)
 

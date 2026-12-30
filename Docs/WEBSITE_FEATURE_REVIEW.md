@@ -8,9 +8,9 @@ This is a decision list. No feature marked Remove has been deleted by this revie
 
 ## Issues in priority order
 
-- **Blocker • Public portal** — The canonical portal returned no sign-in fields and a script error in Chrome. The branch loads locally. The public download page sends families to a different, older portal. Do not direct a class to either for this build until deployment and a real sign-in check.
+- **High • Two different portals** — After the latest main update, the canonical portal sign-in form loads in Chrome again. The old download page points to a different portal. This branch aligns the landing link with Stats. Verify real account access and publish the corrected page. The combined branch is not deployed.
 
-- **Blocker • Old game downloads** — The landing page links to Mac 0.1.0 and Android 0.1.1. Verify the supported client version before publishing 25-topic assignments. Release a compatible configured client and change the download links together.
+- **Blocker • Old game downloads** — The landing page links to Mac 0.1.0 and Android 0.1.1. This branch labels them as early playtests. Verify the supported client version before publishing 25-topic assignments. Release a compatible configured client and change the download links together.
 
 - **High • Class-wide sends** — The group form defaults to everyone. Require an explicit audience or show a prominent class-wide confirmation, especially when 12 children would receive a single intended task.
 
@@ -78,7 +78,7 @@ These proposals affect the website only. They leave the game’s Stats, saved pr
 | W002 | Keep | Bot illustration and Starfall branding | Helps families recognise the game. |
 | W003 | Simplify | Download for Mac | Links to 0.1.0. Point to a classroom-tested build when released. |
 | W004 | Simplify | Android playtest | Links to the 0.1.1 release page. Offer one clearly labelled installer when tested. |
-| W005 | Simplify | Parents & teachers link | Switch to the canonical portal after its blank page is repaired in production. |
+| W005 | Simplify | Parents & teachers link | Now points to the same portal as the game on this branch. Verify the link after release. |
 | W006 | Hide | GitHub project and source link | Move to a developer footer. |
 | W007 | Remove | Current progress link | The internal status log is confusing for families. |
 | W008 | Remove | Checkpoint and earlier versions link | It invites installation of incompatible builds. Keep Git history. |
