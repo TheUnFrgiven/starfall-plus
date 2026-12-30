@@ -547,7 +547,7 @@ function classSettings(c, o) {
   show.addEventListener('click', () => busy(show, async () => {
     const result = await rpc('class_board', {room: c.id, topic: 0, difficulty: 0});
     board.replaceChildren(result.rows.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: '#'}), h('th', {text: t('colStudent')}), h('th', {class: 'num', text: t('easyCount')}), h('th', {class: 'num', text: t('mediumCount')}), h('th', {class: 'num', text: t('hardCount')}), h('th', {class: 'num', text: t('points')}))),
-      h('tbody', null, result.rows.map((r, i) => h('tr', null, h('td', {text: i + 1}), h('td', {text: r.nickname}), h('td', {class: 'num', text: r.easy_questions}), h('td', {class: 'num', text: r.medium_questions}), h('td', {class: 'num', text: r.hard_questions}), h('td', {class: 'num', text: r.points})))) : h('div', {class: 'empty small', text: t('noScoresYet')}));
+      h('tbody', null, result.rows.map((r, i) => h('tr', null, h('td', {text: i + 1}), h('td', {text: r.nickname}), h('td', {class: 'num', text: r.easy_questions}), h('td', {class: 'num', text: r.medium_questions}), h('td', {class: 'num', text: r.hard_questions}), h('td', {class: 'num', text: r.points}))))) : h('div', {class: 'empty small', text: t('noScoresYet')}));
   }));
   return h('div', {class: 'cols'},
     h('div', {class: 'stack'},
@@ -921,7 +921,7 @@ function classForChild(l, c) {
   show.addEventListener('click', () => busy(show, async () => {
     const result = await rpc('class_board', {room: c.id, topic: 0, difficulty: 0});
     board.replaceChildren(result.rows.length ? h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: '#'}), h('th', {text: t('colStudent')}), h('th', {class: 'num', text: t('easyCount')}), h('th', {class: 'num', text: t('mediumCount')}), h('th', {class: 'num', text: t('hardCount')}), h('th', {class: 'num', text: t('points')}))),
-      h('tbody', null, result.rows.map((r, i) => h('tr', null, h('td', {text: i + 1}), h('td', {text: r.nickname}), h('td', {class: 'num', text: r.easy_questions}), h('td', {class: 'num', text: r.medium_questions}), h('td', {class: 'num', text: r.hard_questions}), h('td', {class: 'num', text: r.points})))) : h('div', {class: 'empty small', text: t('noScoresYet')}));
+      h('tbody', null, result.rows.map((r, i) => h('tr', null, h('td', {text: i + 1}), h('td', {text: r.nickname}), h('td', {class: 'num', text: r.easy_questions}), h('td', {class: 'num', text: r.medium_questions}), h('td', {class: 'num', text: r.hard_questions}), h('td', {class: 'num', text: r.points}))))) : h('div', {class: 'empty small', text: t('noScoresYet')}));
   }));
   const tryChallenge = h('button', {type: 'button', class: 'btn secondary sm', text: t('tryChallenge')});
   tryChallenge.addEventListener('click', () => busy(tryChallenge, async () => {
