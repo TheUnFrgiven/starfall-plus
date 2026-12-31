@@ -162,76 +162,6 @@ function parseFact(fact) {
   return {text: a + ' ' + OPS[plain[2]] + ' ' + b + ' = ?', answer};
 }
 const displayFact = fact => parseFact(fact).text;
-// A likely reason for a wrong answer, guessed only from the number the child typed: a hint for the adult,
-// never a diagnosis. Returns null when no simple pattern fits, so nothing is shown.
-function mistakeCause(fact, value) {
-  const v = Number(value);
-  if (value == null || value === '' || !Number.isFinite(v)) return null;
-  const raw = String(fact || ''), lesson = Number((raw.match(/^(\d+):/) || [])[1] ?? -1);
-  const parts = raw.replace(/^\d+:/, '').replaceAll(' ', '').match(/^(\d+)([+*/-])(\d+)(?:=\?(\d+))?$/);
-  if (!parts) return null;
-  const a = Number(parts[1]), op = parts[2], b = Number(parts[3]), missing = parts[4] != null, r = missing ? Number(parts[4]) : null;
-  const c = missing ? b : {'+': a + b, '-': a - b, '*': a * b, '/': b ? a / b : NaN}[op];
-  if (!Number.isFinite(c) || v === c) return null;
-  const found = (key, group, extra) => ({key, group, text: t('cause_' + key, {a, b, v, c, r, ...extra})});
-  if (missing) {
-    if (v === r) return found('wroteResult', 'missing');
-    if (v === a) return found('wroteGiven', 'missing');
-    if ([a + r, a * r, Math.abs(a - r)].includes(v)) return found('missingOp', 'missing');
-  } else if (lesson >= 10 && lesson <= 12 && op === '+') {
-    if (v === a + 1 && b > 1) return found('patternOne', 'pattern');
-    if (v === a) return found('patternRepeat', 'pattern');
-  } else {
-    if (op === '-' && v === a + b) return found('opAdd', 'op');
-    if (op === '+' && v === Math.abs(a - b)) return found('opSub', 'op', {x: Math.max(a, b), y: Math.min(a, b)});
-    if (op === '*' && v === a + b) return found('opAddMul', 'op');
-    if (op === '/' && v === a * b) return found('opMulDiv', 'op');
-    if (op === '/' && v === a - b) return found('opSubDiv', 'op');
-    const small = a < 100 && b < 100;
-    if (op === '+' && a % 10 + b % 10 >= 10) {
-      if (v === c - 10) return found('noCarry', 'carry');
-      const tens = Math.floor(a / 10) + Math.floor(b / 10), units = a % 10 + b % 10;
-      if (small && tens && v === Number(String(tens) + units)) return found('carryWrote', 'carry', {u: units});
-    }
-    if (op === '-' && a >= b && a % 10 < b % 10) {
-      if (small && v === (Math.floor(a / 10) - Math.floor(b / 10)) * 10 + (b % 10 - a % 10)) return found('borrowSwap', 'borrow');
-      if (v === c + 10) return found('noBorrow', 'borrow');
-    }
-    if (op === '*' && a <= 12 && b <= 12) {
-      for (const [x, y] of [[a, b + 1], [a, b - 1], [a + 1, b], [a - 1, b]])
-        if (x > 0 && y > 0 && v === x * y) return found('tableNeighbor', 'table', {x: x + ' × ' + y});
-    }
-  }
-  if (c >= 10 && v >= 10 && String(v) === [...String(c)].reverse().join('')) return found('reversed', 'place');
-  if (v === c + 1) return found('oneMore', 'count');
-  if (v === c - 1) return found('oneLess', 'count');
-  if (Math.abs(v - c) === 10) return found('tens', 'place');
-  if (c >= 5 && Math.abs(v - c) <= 2) return found('close', 'count');
-  return null;
-}
-// Mark a wrong answer with its likely reason, shown only on hover, focus or tap.
-function withCause(el, cause) {
-  if (!cause) return el;
-  el.classList.add('has-tip');
-  el.tabIndex = 0;
-  Object.assign(el.dataset, {tip: cause.text, tipTitle: t('causeTitle'), tipNote: t('causeNote')});
-  return el;
-}
-// A count of likely reasons for a group of wrong answers ({fact, value}), on the badge that counts them.
-function withCauses(el, list) {
-  const counts = new Map();
-  let other = 0;
-  for (const m of list) {
-    const cause = mistakeCause(m.fact, m.value);
-    if (cause) counts.set(cause.group, (counts.get(cause.group) || 0) + 1); else other++;
-  }
-  if (!counts.size) return el;
-  const lines = [...counts].sort((x, y) => y[1] - x[1]).map(([group, n]) => t('causeGroup_' + group) + ' · ' + n);
-  if (other) lines.push(t('causeOther') + ' · ' + other);
-  el.classList.add('has-tip');
-  Object.assign(el.dataset, {tip: lines.join('\n'), tipTitle: t('causesTitle'), tipNote: t('causeNote')});
-  return el;
-}
 function avatar(name, size = '') {
   let hash = 0;
   for (const ch of String(name)) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
@@ -642,39 +572,6 @@ new MutationObserver(records => {
     else for (const sel of node.querySelectorAll('select')) enhanceSelect(sel);
   }
 }).observe(document.documentElement, {childList: true, subtree: true});
-// ---------- Hover tips ----------
-// One small popover for any element with data-tip, opened by hover, keyboard focus or a tap.
-let tipBox = null, tipFor = null;
-function hideTip() {
-  tipFor?.removeAttribute('aria-describedby');
-  tipBox?.remove();
-  tipBox = tipFor = null;
-}
-function showTip(el) {
-  if (tipFor === el && tipBox?.isConnected) return;
-  hideTip();
-  const {tip, tipTitle, tipNote} = el.dataset;
-  tipBox = h('div', {class: 'tip', role: 'tooltip', id: 'tip'}, tipTitle ? h('b', {text: tipTitle}) : null,
-    ...tip.split('\n').map(line => h('span', {text: line})), tipNote ? h('small', {text: tipNote}) : null);
-  (el.closest('dialog') || document.body).append(tipBox);
-  if (tipBox.showPopover) { tipBox.popover = 'manual'; tipBox.showPopover(); }
-  tipFor = el;
-  el.setAttribute('aria-describedby', 'tip');
-  const r = el.getBoundingClientRect(), up = r.top > tipBox.offsetHeight + 14;
-  tipBox.classList.toggle('below', !up);
-  tipBox.style.left = Math.max(8, Math.min(r.left + r.width / 2 - tipBox.offsetWidth / 2, innerWidth - tipBox.offsetWidth - 8)) + 'px';
-  tipBox.style.top = (up ? r.top - tipBox.offsetHeight - 8 : r.bottom + 8) + 'px';
-}
-document.addEventListener('pointerover', e => {
-  const el = e.target.closest?.('[data-tip]');
-  if (el) showTip(el); else if (tipFor) hideTip();
-});
-document.addEventListener('pointerout', e => { if (!e.relatedTarget && tipFor) hideTip(); });
-document.addEventListener('focusin', e => { const el = e.target.closest?.('[data-tip]'); if (el) showTip(el); else if (tipFor) hideTip(); });
-document.addEventListener('focusout', e => { if (e.target === tipFor) hideTip(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && tipFor) hideTip(); }, true);
-addEventListener('scroll', () => { if (tipFor) hideTip(); }, true);
-addEventListener('hashchange', hideTip);
 // Keep report IDs stable while showing the five stages in game order.
 const practiceOrder = LESSON_STAGES.flat();
 const practiceLevels = [0, 1];

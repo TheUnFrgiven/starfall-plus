@@ -13,5 +13,7 @@ test('parent invitation email links the parent code and escapes names', () => {
   const english = inviteEmail({nickname: 'Ada', teacher: 'ms_kaya', room: null, code: 'ABCDEFGHJK', portal: 'https://portal.example', lang: 'en'});
   assert.equal(english.link, 'https://portal.example/#/claim/ABCDEFGHJK');
   assert.match(english.text, /^Hello,/);
+  assert.match(english.text, /Check your username, then choose Link my child/);
+  assert.match(mail.text, /Çocuğumu bağla/);
   assert.ok(!english.text.includes('class'));
 });

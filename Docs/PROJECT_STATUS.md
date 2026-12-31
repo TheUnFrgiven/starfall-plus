@@ -1,6 +1,16 @@
 # Starfall+ project status
 
-Updated 30 December 2026. Historical deployment notes below describe their own dates.
+Updated 31 December 2026. Historical deployment notes below describe their own dates.
+
+## Portal review, 31 December 2026
+
+The combined branch has the reviewed interface. No production deployment or hosted data changes were made in this pass.
+
+- **Teacher and family screens** — Chrome on Mac, local PostgreSQL fixture with synthetic accounts. Checked creating a group, importing two students with one email, replacing a lost card, a one-student card in print media, cancelling and accepting a parent invitation, and checking the linked profile and queue. Email delivery was simulated. Print sizing was checked without a physical printer.
+- **Assignments** — Published a subtraction set and added a division topic behind it. Checked the same order in the parent view, an unavailable custom set for True or false, operation restrictions, rejection of a mismatched Doubles question, results, recent mistakes and topic counts.
+- **Mobile layout** — Chrome phone viewports including 360, 375 and 390 pixels. Checked the teacher and parent views, class list, cards, warnings, topic map, assignments, Turkish settings, dark theme and sign-out. No physical phone run in this pass.
+- **Automated checks** — 39 backend and portal tests, local and production-format dashboard builds with test configuration, and the 43-script structure check. No Unity source changed. The previous game checks below apply to the existing game build.
+- **Before live use** — Verify hosted migration history, apply the assignment evidence and classroom replay migrations in order, and publish the matching account function, portal and landing page. Retest real email, Google, and the game-to-portal round trip with a confirmed school test account. Public Mac and Android downloads are early free-play versions.
 
 ## Combined branch, 30 December 2026
 

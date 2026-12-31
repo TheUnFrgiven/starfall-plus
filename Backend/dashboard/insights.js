@@ -8,22 +8,24 @@
 function practiceBy(skills, key) {
   const totals = new Map();
   for (const skill of skills) {
-    const id = skill[key], row = totals.get(id) || {first: 0, first_correct: 0};
+    const id = skill[key], row = totals.get(id) || {first: 0, first_correct: 0, independent_correct: 0, supported: 0};
     row.first += skill.first ?? skill.questions;
     row.first_correct += skill.first_correct;
+    row.supported += skill.supported ?? 0;
+    row.independent_correct = row.independent_correct == null || skill.independent_correct == null ? null : row.independent_correct + skill.independent_correct;
     totals.set(id, row);
   }
   return totals;
 }
 function practiceOverview(report) {
   const totals = practiceBy(report.skills, 'learner');
-  return {...report, students: report.students.map(s => ({...s, first: 0, first_correct: 0, ...totals.get(s.id)}))};
+  return {...report, students: report.students.map(s => ({...s, first: 0, first_correct: 0, supported: 0, ...totals.get(s.id)}))};
 }
 function practiceTopics(skills) {
   const totals = practiceBy(skills, 'topic');
   return practiceOrder.filter(topic => totals.get(topic)?.first).map(topic => {
-    const {first, first_correct} = totals.get(topic);
-    return {topic, questions: first, first_correct};
+    const {first, first_correct, independent_correct} = totals.get(topic);
+    return {topic, questions: first, first_correct, independent_correct};
   });
 }
 
@@ -32,10 +34,10 @@ function attentionReasons(s) {
   if (!s.last_seen) reasons.push({kind: 'warn', text: t('reasonNever')});
   else if (daysSince(s.last_seen) >= 7) reasons.push({kind: 'warn', text: t('reasonInactive', {n: daysSince(s.last_seen)})});
   const accuracy = pct(s.first_correct, s.first);
-  if (s.first >= 5 && accuracy < 50) reasons.push({kind: 'bad', text: t('reasonLowAccuracy', {p: accuracy})});
+  if (s.first >= 5 && accuracy < 50) reasons.push({kind: 'bad', text: t('reasonLowAccuracy', {n: s.first_correct, total: s.first})});
   const recent = pct(s.recent_correct, s.recent_first), previous = pct(s.previous_correct, s.previous_first);
-  if (s.recent_first >= 5 && s.previous_first >= 5 && previous - recent >= 15) reasons.push({kind: 'bad', text: t('reasonDropping', {n: previous - recent})});
-  if (s.answers >= 5 && s.help / s.answers >= 0.3) reasons.push({kind: 'warn', text: t('reasonHelp')});
+  if (s.recent_first >= 5 && s.previous_first >= 5 && previous - recent >= 15) reasons.push({kind: 'bad', text: t('reasonDropping', {before: previous, now: recent})});
+  if (s.first >= 5 && s.supported / s.first >= 0.3) reasons.push({kind: 'warn', text: t('reasonHelp', {n: s.supported, total: s.first})});
   return reasons;
 }
 // Skills where several students struggle, most widespread first.
@@ -67,7 +69,7 @@ function readyLearners(skills) {
 }
 // One learner's weakest skill from their report.
 function learnerRecommendation(report) {
-  const weak = (report.skills || []).filter(s => s.difficulty <= 1 && s.questions >= 4 && s.independent_correct != null && s.independent_correct / s.questions < 0.75)
+  const weak = (report.skills || []).filter(s => s.difficulty <= 1 && s.questions >= 4 && s.independent_correct != null && s.independent_correct / s.questions < 0.7)
     .sort((a, b) => a.independent_correct / a.questions - b.independent_correct / b.questions || b.questions - a.questions)[0];
   if (weak) return {kind: 'weak', topic: weak.topic, difficulty: weak.difficulty, accuracy: pct(weak.independent_correct, weak.questions), questions: weak.questions};
   if (report.repeated?.length) {
@@ -94,6 +96,39 @@ function puzzleExample(id, level) {
 }
 
 // ---------- Question sets ----------
+// Exact sets use two operands. For missing-addend exercises the inverse
+// subtraction is the equivalent two-operand question.
+function setOperations(topic) {
+  switch (topic) {
+    case 0: case 8: case 9: case 10: case 11: case 12: return ['+'];
+    case 1: case 2: case 6: case 7: case 13: return ['-'];
+    case 3: return ['*'];
+    case 4: case 19: return ['/'];
+    case 21: return ['+', '-'];
+    case 22: return ['*', '/'];
+    case 5: return ['+', '-', '*', '/'];
+    default: return [];
+  }
+}
+function fitsSetTopic(q, topic) {
+  if (!validQuestion(q) || !setOperations(topic).includes(q.op)) return false;
+  switch (topic) {
+    case 2: return q.left === 10;
+    case 6: return q.left === 20;
+    case 7: case 8: return q.left === q.right;
+    case 9: return Math.abs(q.left - q.right) === 1;
+    case 10: case 11: case 12: {
+      const step = [2, 5, 10][topic - 10];
+      return q.right === step && q.left % step === 0;
+    }
+    case 19: return q.right === 2;
+    default: return true;
+  }
+}
+function inferSetTopic(questions) {
+  // Historical question sets have no topic field. Preserve every row on resend.
+  return [0, 1, 3, 4, 21, 22].find(id => questions.every(q => fitsSetTopic(q, id))) ?? 5;
+}
 const between = (low, high) => low + Math.floor(Math.random() * (high - low + 1));
 function makeQuestion(topic, level) {
   const limit = [10, 20, 100][level], small = [5, 10, 20][level];
@@ -131,10 +166,20 @@ function validQuestion(q) {
   if (!q || ![q.left, q.right].every(n => Number.isInteger(n) && n >= 0 && n <= 999)) return false;
   return q.op === '+' ? q.left + q.right <= 999 : q.op === '-' ? q.left >= q.right : q.op === '*' ? q.left * q.right <= 999 : q.op === '/' ? q.right > 0 && q.left % q.right === 0 : false;
 }
+function topicQuestion(fact, topic) {
+  const match = /^(\d+):/.exec(fact);
+  if (match && topic !== 5 && Number(match[1]) !== topic) return null;
+  const question = questionFromFact(fact);
+  return fitsSetTopic(question, topic) ? question : null;
+}
 function generateQuestions(topic, level, count = 10, facts = []) {
+  if (!SET_TOPICS.includes(topic)) return [];
   const out = [], seen = new Set();
-  const push = q => { const k = q && q.left + q.op + q.right; if (validQuestion(q) && !seen.has(k)) { seen.add(k); out.push(q); } };
-  for (const fact of facts) { if (out.length >= Math.ceil(count / 2)) break; push(questionFromFact(fact)); }
+  const push = q => { const k = q && q.left + q.op + q.right; if (fitsSetTopic(q, topic) && !seen.has(k)) { seen.add(k); out.push(q); } };
+  for (const fact of facts) {
+    if (out.length >= Math.ceil(count / 2)) break;
+    push(topicQuestion(fact, topic));
+  }
   for (let tries = 0; out.length < count && tries < 400; tries++) push(makeQuestion(topic, level));
   return out.sort(() => Math.random() - 0.5);
 }

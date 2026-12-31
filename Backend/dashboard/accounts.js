@@ -1,14 +1,12 @@
 // Student accounts that teachers create, parent codes, printable sign-in cards and the group board.
 
 // ---------- Sign-in details ----------
-const PASSWORD_WORDS = ['star', 'moon', 'comet', 'rocket', 'robot', 'orbit', 'planet', 'nova', 'pixel', 'laser', 'meteor', 'galaxy',
-  'saturn', 'mars', 'venus', 'luna', 'astro', 'cosmo', 'solar', 'nebula', 'photon', 'zenith', 'aurora', 'quasar', 'jupiter', 'pluto',
-  'alien', 'beacon', 'crater', 'eclipse', 'falcon', 'glow', 'halo', 'ion', 'jet', 'kite', 'lunar', 'magnet', 'neon', 'ocean', 'polar',
-  'quartz', 'radar', 'shuttle', 'titan', 'vector', 'wave', 'zoom'];
+// Keep student cards readable while meeting the same 12-character minimum as adult logins.
+const CARD_WORDS = 'blue pink gold mint rose snow lime grey navy ruby plum aqua teal jade lilac green lemon sunny tiny fast cool soft warm calm happy smart brave kind wild lucky quiet shiny'.split(' ');
+const CARD_ANIMALS = 'cat cow dog pig hen fox owl bat ant bee elk yak ram rat cub pup duck frog bear fish goat seal wolf pony lion deer crab bird lamb swan mole hare panda tiger zebra otter robin snail whale eagle mouse shark sheep koala gecko llama goose bunny horse camel parrot turtle monkey donkey kitten puppy rabbit dolphin penguin finch badger lizard beetle worm'.split(' ');
 const randomInt = max => crypto.getRandomValues(new Uint32Array(1))[0] % max;
 const fourDigits = () => String(randomInt(10000)).padStart(4, '0');
-// Easy to read aloud and type: two space words and four digits, e.g. comet-pixel-4821.
-const makePassword = () => PASSWORD_WORDS[randomInt(PASSWORD_WORDS.length)] + '-' + PASSWORD_WORDS[randomInt(PASSWORD_WORDS.length)] + '-' + fourDigits();
+const makePassword = () => CARD_WORDS[randomInt(CARD_WORDS.length)] + '-' + CARD_ANIMALS[randomInt(CARD_ANIMALS.length)] + '-' + String(randomInt(1000)).padStart(3, '0');
 const TURKISH_LETTERS = {ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u'};
 function makeUsername(nickname) {
   const base = nickname.toLocaleLowerCase('tr').replace(/[çğıöşü]/g, ch => TURKISH_LETTERS[ch]).normalize('NFKD').replace(/[̀-ͯ]/g, '')
@@ -84,9 +82,9 @@ function openInviteParents(room) {
   const inputs = new Map(learners.map(l => [l.id, h('input', {type: 'email', maxlength: 254, placeholder: t('parentEmailPlaceholder'), autocomplete: 'off', 'aria-label': t('parentEmailFor', {name: l.nickname})})]));
   const progress = h('p', {class: 'small', role: 'status', 'aria-live': 'polite'});
   modal({title: t('emailParents'), subtitle: t('emailParentsLead', {room: c?.name || ''}), wide: true,
-    body: [h('div', {class: 'table-scroll'}, h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('colStudent')}), h('th', {text: t('parentEmail')}), h('th', {text: t('lastInviteShort')}))),
-      h('tbody', null, learners.map(l => h('tr', null, h('td', null, h('strong', {text: l.nickname})), h('td', {style: 'min-width:240px'}, inputs.get(l.id)),
-        h('td', null, l.invite ? h('div', {class: 'stack', style: 'gap:2px'}, inviteBadge(l.invite.status), h('small', {class: 'muted', text: l.invite.email + ' · ' + dateText(l.invite.at)})) : h('span', {class: 'faint', text: '—'}))))))),
+    body: [h('div', {class: 'table-scroll invite-table'}, stackOnPhone(h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('colStudent')}), h('th', {text: t('parentEmail')}), h('th', {text: t('lastInviteShort')}))),
+      h('tbody', null, learners.map(l => h('tr', null, h('td', null, h('strong', {text: l.nickname})), h('td', null, inputs.get(l.id)),
+        h('td', null, l.invite ? h('div', {class: 'stack', style: 'gap:2px'}, inviteBadge(l.invite.status), h('small', {class: 'muted', text: l.invite.email + ' · ' + dateText(l.invite.at)})) : h('span', {class: 'faint', text: '—'})))))))),
       h('div', {class: 'note'}, icon('info'), h('span', {text: t('inviteNote')})), progress],
     actions: [{label: t('cancel')}, {label: t('sendInvites'), kind: 'primary', icon: 'send', run: async () => {
       const items = learners.map(l => ({learner: l.id, email: inputs.get(l.id).value.trim()})).filter(i => i.email);
@@ -106,24 +104,30 @@ function openInviteParents(room) {
 function openCreateStudents(room) {
   const c = findClass(room);
   let mode = 'list';
-  const list = h('textarea', {rows: 9, placeholder: t('namesPlaceholder'), spellcheck: 'false'});
-  const count = h('span', {class: 'hint'});
+  const list = h('textarea', {rows: 6, placeholder: t('namesPlaceholder'), spellcheck: 'false'});
+  const count = h('span', {class: 'hint', role: 'status'});
+  const preview = h('div', {class: 'small invite-preview'});
   const entries = () => list.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean).map(splitNameEmail);
   const updateCount = () => {
     const rows = entries(), n = rows.length, mails = rows.filter(r => r.email).length;
     count.textContent = n > 60 ? t('tooManyNames') : t('nNamesFound', {n}) + (mails ? ' · ' + t('nParentEmails', {n: mails}) : '');
+    preview.replaceChildren(...rows.filter(r => r.email).slice(0, 60).map(r => h('div', {text: r.name + ' → ' + r.email})));
     count.classList.toggle('bad-text', n > 60);
   };
   list.addEventListener('input', updateCount); updateCount();
   const one = h('input', {maxlength: 20, placeholder: t('nicknamePlaceholder')});
   const user = usernameInput(), pass = passwordInput();
   const parentMail = h('input', {type: 'email', maxlength: 254, placeholder: t('parentEmailPlaceholder'), autocomplete: 'off'});
-  const listPane = h('label', {class: 'field'}, h('span', {text: t('studentNames')}), list, count, h('span', {class: 'hint', text: t('namesEmailHint')}));
+  const listPane = h('label', {class: 'field'}, h('span', {text: t('studentNames')}), h('span', {class: 'hint', text: t('namesEmailHint')}), list, count);
   const onePane = h('div', {class: 'stack'}, field(t('nickname'), one, t('nicknameHint')),
-    h('div', {class: 'grid2'}, field(t('studentUsername'), user, t('usernameAutoHint')), passwordField(pass, t('password'))),
-    field(t('parentEmailOptional'), parentMail, t('parentEmailHint')));
+    field(t('parentEmailOptional'), parentMail, t('parentEmailHint')),
+    disclosure(t('customLogin'), h('div', {class: 'grid2'}, field(t('studentUsername'), user, t('usernameAutoHint')), passwordField(pass, t('password')))));
   const pane = h('div');
-  const show = () => { pane.replaceChildren(mode === 'list' ? listPane : onePane); (mode === 'list' ? list : one).focus(); };
+  const show = () => {
+    if (mode === 'list') pane.replaceChildren(listPane, preview);
+    else pane.replaceChildren(onePane);
+    (mode === 'list' ? list : one).focus();
+  };
   const progress = h('p', {class: 'small', role: 'status', 'aria-live': 'polite'});
   modal({title: t('createAccounts'), subtitle: t('createAccountsLead', {room: c?.name || ''}), wide: true,
     body: [segmented([['list', t('pasteList')], ['one', t('oneStudent')]], mode, value => { mode = value; show(); }, t('createAccounts')), pane,
@@ -132,6 +136,7 @@ function openCreateStudents(room) {
       const rows0 = mode === 'list' ? entries() : [{name: one.value.trim(), email: parentMail.value.trim().toLowerCase()}].filter(r => r.name);
       const chosen = rows0.map(r => r.name);
       if (!chosen.length) throw Error(t('nameRequired'));
+      if (chosen.some(n => !n || n.includes('@'))) throw Error(t('nameAndEmail'));
       const badMail = rows0.find(r => r.email && !looksLikeEmail(r.email));
       if (badMail) throw Error(t('checkEmailOf', {name: badMail.name}));
       if (chosen.length > 60) throw Error(t('tooManyNames'));
@@ -154,8 +159,8 @@ function openCreateStudents(room) {
         const results = await sendInvites(invites, () => { progress.textContent = t('waitingRateLimit'); });
         for (const r of rows) if (results[r.id]) r.invite = results[r.id];
       }
-      await refreshAll();
       showLoginCards(rows, c?.name);
+      await refreshAll().catch(error => toast(error.message, true));
     }}]});
   show();
 }
@@ -181,7 +186,7 @@ function showLoginCards(rows, roomName, {passwords = true} = {}) {
       failed.length ? h('div', {class: 'note'}, icon('info'), h('span', {text: t('someLoginsFailed', {n: failed.length})})) : null,
       rows.some(r => r.invite === 'off') ? h('div', {class: 'note'}, icon('info'), h('span', {text: t('inviteOffLong')})) : null,
       rows.some(r => r.invite === 'sent') ? h('div', {class: 'note'}, icon('mail'), h('span', {text: t('invitesSentNote', {n: rows.filter(r => r.invite === 'sent').length})})) : null,
-      h('div', {class: 'table-wrap', style: 'box-shadow:none'}, table)],
+      h('div', {class: 'table-wrap', style: 'box-shadow:none'}, stackOnPhone(table))],
     actions: [
       {label: t('copyList'), icon: 'copy', run: async () => {
         if (await confirmDialog(t('copyPrivateList'), {confirmLabel: t('copyList'), danger: false}) &&
@@ -200,7 +205,7 @@ function printCards(rows, roomName, passwords = true) {
     h('h3', {text: r.nickname}),
     passwords && r.username ? h('dl', null, h('dt', {text: t('studentUsername')}), h('dd', {text: r.username}), h('dt', {text: t('password')}), h('dd', {text: r.password})) : null,
     passwords && r.username ? h('p', {class: 'pc-hint', text: t('cardGameHint')}) : null,
-    r.claim_code ? h('div', {class: 'pc-parent'}, h('strong', {text: t('forParents')}), h('p', {text: t('cardParentHint')}), h('code', {text: formatCode(r.claim_code)})) : null)));
+    r.claim_code ? h('div', {class: 'pc-parent'}, h('strong', {text: t('forParents')}), h('p', {text: location.origin + location.pathname}), h('p', {text: t('cardParentHint')}), h('code', {text: formatCode(r.claim_code)})) : null)));
   document.body.append(sheet);
   const cleanup = () => { sheet.remove(); window.removeEventListener('afterprint', cleanup); };
   window.addEventListener('afterprint', cleanup);
@@ -211,16 +216,17 @@ function printCards(rows, roomName, passwords = true) {
 function managedAccount(l) {
   const room = teacherClassOf(l.id);
   const user = l.login ? null : usernameInput(), pass = passwordInput();
-  const save = h('button', {type: 'submit', class: 'btn primary', text: l.login ? t('resetStudentPassword') : t('createStudentLogin')});
+  const save = h('button', {type: 'submit', class: 'btn primary', text: l.login ? t('replaceCard') : t('createStudentLogin')});
   const loginForm = h('form', {class: 'form'}, h('p', {text: l.login ? t('studentLoginExists', {u: l.login}) : t('managedNoLogin')}),
     user ? field(t('studentUsername'), user, t('usernameAutoHint')) : null, passwordField(pass, l.login ? t('newPassword') : t('password')), h('div', null, save));
   loginForm.addEventListener('submit', e => { e.preventDefault(); busy(save, async () => {
     const typed = {username: user ? user.value.trim().toLowerCase() : '', password: pass.value};
     checkTyped(typed.username, typed.password);
+    if (l.login && !await confirmDialog(t('confirmCard', {name: l.nickname}), {confirmLabel: t('replaceCard')})) return;
     const login = l.login ? {username: (await gateway({action: 'student_login', learner: l.id, password: typed.password}, true)).username, password: typed.password}
       : await createLogin(l.id, l.nickname, typed);
-    await refreshAll();
     showLoginCards([{id: l.id, nickname: l.nickname, claim_code: l.claim_code, ...login}], room?.name);
+    await refreshAll().catch(error => toast(error.message, true));
   }); });
 
   const name = h('input', {maxlength: 20, required: true, value: l.nickname});
@@ -260,9 +266,9 @@ function managedAccount(l) {
     h('div', {class: 'stack'}, card(t('studentSignIn'), t('managedSignInLead'), loginForm), codeCard),
     h('div', {class: 'stack'},
       card(t('studentName'), t('studentNameLead'), nameForm),
-      card(t('privacyTitle'), t('managedPrivacyLead'), h('div', {class: 'stack'},
+      l.comparisons ? card(t('privacyTitle'), t('managedPrivacyLead'), h('div', {class: 'stack'},
         h('div', {class: 'toggle-row'}, h('div', null, h('strong', {text: t('comparisons')}), h('p', {text: t('comparisonsLead')})),
-          toggle(l.comparisons, async value => { await rpc('set_comparisons', {learner: l.id, enabled: value}); await refreshAll(t('saved')); }, t('comparisons'))))),
+          toggle(l.comparisons, async value => { await rpc('set_comparisons', {learner: l.id, enabled: value}); await refreshAll(t('saved')); }, t('comparisons'))))) : null,
       card(t('deleteAccount'), t('deleteAccountLead'), h('div', null, remove))));
 }
 

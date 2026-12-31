@@ -2,9 +2,9 @@
 
 Unity stays C#. Supabase provides PostgreSQL, authentication and a small TypeScript account gateway. The adult dashboard is static HTML/JavaScript, hosted separately from the database.
 
-## Combined branch review, 30 December 2026
+## Combined branch review, 31 December 2026
 
-The current branch is a local integration. See the [verification record](../Docs/PROJECT_STATUS.md) and [release checklist](../Docs/PORTAL_MERGE_CHECKLIST.md) before publishing. The canonical sign-in form loaded after the startup repair on main. The combined portal has only been tested locally. Running `node scripts/fixture-portal.mjs` from this folder starts a local demo with synthetic records. Use Teacher or Parent with any test password. Never use real student information there.
+The combined branch is under review. See the [verification record](../Docs/PROJECT_STATUS.md) and [release checklist](../Docs/PORTAL_MERGE_CHECKLIST.md) before publishing. The canonical sign-in form loaded after the startup repair on main. The combined portal has only been tested locally. Running `node scripts/fixture-portal.mjs` from this folder starts a local demo with synthetic records. Use Teacher or Parent with any test password. Never use real student information there.
 
 ## Historical group deployment (7 December 2026)
 
@@ -21,12 +21,12 @@ On Windows, run the Supabase CLI from `Backend` with `npx supabase …`. If `nod
 
 ## Classroom flow on this branch
 
-1. A teacher creates a group and adds students. A parent links an existing profile with the parent code or creates a child profile and joins a group with its group code.
-2. Choose **Assign practice**. Pick a group or students, a topic, Easy or Medium, a question count and an optional deadline. A custom set can contain 1–20 arithmetic questions.
+1. A teacher creates a group and adds students, one name per line. Include an optional parent email after the student name to send a link. The parent confirms the account before the transfer. Replace a lost card from the student’s Account tab. A parent links an existing profile with the parent code or creates a child profile and joins a group with its group code.
+2. Choose **Assign practice**. Pick a group or students, a topic, Easy or Medium, a question count and an optional deadline. A custom set can contain 1–20 arithmetic questions. Only matching operations and mistakes can be used. Completed sets stay complete after shorter replays.
 3. Students choose **Play** or **Continue**. The next assigned question appears when they solve for crystals or build an upgrade. Free choice returns after the queue is complete.
-4. Open **Work** and expand **Results and options**. Topic results show how many questions were answered, how many were correct on the first try (including help) and how many were solved without help. An individual report separates first tries and independent answers from question set runs. The game has five-night missions and five-question practice. Infinite is currently disabled.
+4. Open **Work** and expand **View student results**. Topic results show how many questions were answered, how many were correct on the first try (including help) and how many were solved without help. An individual report separates first tries and independent answers from question set runs. The game has five-night missions and five-question practice. Infinite is currently disabled.
 
-Apply the assignment evidence migration after checking migration history and before rolling out the matching client. New answers identify the assignment that supplied the question. Free practice, replayed events and retries cannot advance another assignment. Older untagged answers still match by topic, level and date, so avoid overlapping same-topic work with older game versions.
+Check migration history and apply `20261230113500_assignment_evidence.sql` and `20261230141000_classroom_replays.sql` in order before rolling out the matching portal and account function. New answers identify the assignment that supplied the question. Free practice, replayed events and retries cannot advance another assignment. Older untagged answers still match by topic, level and date, so avoid overlapping same-topic work with older game versions.
 
 ### Historical setup notes for the previous project
 

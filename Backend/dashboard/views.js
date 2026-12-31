@@ -5,7 +5,7 @@
 const route = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 window.addEventListener('hashchange', () => {
-  if (CLAIM_LINK.test(location.hash)) { rememberClaimLink(); if (state) void claimPending(); else renderAuth('signup'); return; }
+  if (CLAIM_LINK.test(location.hash)) { rememberClaimLink(); if (state) void claimPending().then(linked => { if (!linked) render(); }); else renderAuth('signup'); return; }
   if (state) render();
 });
 
@@ -68,12 +68,10 @@ function sidebar(closeDrawer) {
     nav.append(item('#/home', 'home', t('navOverview'), home));
     nav.append(h('div', {class: 'nav-label', text: t('navClasses')}));
     for (const c of ownedClasses()) nav.append(item('#/class/' + c.id, 'users', c.name, page === 'class' && id === c.id, h('span', {class: 'nav-count', text: c.size})));
-    nav.append(h('button', {type: 'button', class: 'nav-item nav-add', on: {click: () => { closeDrawer(); openCreateClass(); }}}, icon('plus'), h('span', {text: t('newClass')})));
   } else {
     nav.append(item('#/home', 'home', t('navMyChildren'), home));
     nav.append(h('div', {class: 'nav-label', text: t('navChildren')}));
     for (const l of myLearners()) nav.append(item('#/student/' + l.id, 'user', l.nickname, page === 'student' && id === l.id));
-    nav.append(h('button', {type: 'button', class: 'nav-item nav-add', on: {click: () => { closeDrawer(); openAddChild(); }}}, icon('plus'), h('span', {text: t('addChild')})));
   }
   const shared = sharedLearners().filter(l => view === 'teacher' || !l.owner);
   if (shared.length) {
@@ -89,12 +87,10 @@ function sidebar(closeDrawer) {
   }
   side.append(nav, h('div', {class: 'side-bottom'},
     item('#/settings', 'sliders', t('navSettings'), page === 'settings'),
-    h('div', {class: 'side-tools'},
-      h('button', {type: 'button', title: t('language'), on: {click: () => { setLang(lang === 'tr' ? 'en' : 'tr'); render(); }}}, icon('globe'), lang === 'tr' ? 'EN' : 'TR'),
-      h('button', {type: 'button', title: t('theme'), on: {click: () => { setTheme(isDark() ? 'light' : 'dark'); render(); }}}, icon(isDark() ? 'sun' : 'moon'), isDark() ? t('themeLight') : t('themeDark')),
-      h('button', {type: 'button', title: t('refresh'), 'aria-label': t('refresh'), on: {click: e => busy(e.currentTarget, () => refreshAll(t('refreshed')))}}, icon('refresh'))),
+    h('button', {type: 'button', class: 'nav-item', on: {click: () => { setTheme(isDark() ? 'light' : 'dark'); render(); }}}, icon(isDark() ? 'sun' : 'moon'), isDark() ? t('themeLight') : t('themeDark')),
+    h('button', {type: 'button', class: 'nav-item desktop-refresh', on: {click: e => busy(e.currentTarget, () => refreshAll(t('refreshed')))}}, icon('refresh'), h('span', {text: t('refresh')})),
     h('div', {class: 'side-user'}, avatar(state.username || '?'), h('div', null, h('strong', {text: state.username}), h('small', {text: roleLabel(state.role)})),
-      h('button', {type: 'button', title: t('signOut'), 'aria-label': t('signOut'), on: {click: e => busy(e.currentTarget, signOut)}}, icon('logout')))));
+      h('button', {type: 'button', title: t('signOut'), 'aria-label': t('signOut'), on: {click: e => busy(e.currentTarget, signOut)}}, icon('logout'), t('signOut')))));
   return side;
 }
 const roleLabel = role => role === 'teacher' ? t('roleTeacher') : role === 'parent' ? t('roleParent') : role === 'both' ? t('roleBoth') : t('roleUnset');
@@ -145,16 +141,13 @@ function renderAuth(mode = authMode) {
     .map(([value, iconName, label, hint]) => h('button', {type: 'button', class: 'choice', 'aria-pressed': String(signupRole === value), on: {click: () => { signupRole = value; drawRoles(); }}}, icon(iconName), h('strong', {text: label}), h('small', {text: hint}))));
   drawRoles();
   const submit = h('button', {type: 'submit', class: 'btn primary', text: signup ? t('createAccount') : recover ? t('sendResetLink') : reset ? t('savePassword') : t('signIn')});
-  // An invited parent may already have an account, so the banner offers the other way in right away.
-  const switchMode = signup || mode === 'login' ? h('button', {type: 'button', class: 'linklike', text: signup ? t('haveAccountSignIn') : t('noAccountCreate'),
-    on: {click: () => renderAuth(signup ? 'login' : 'signup')}}) : null;
-  const invited = pendingClaim() && !reset ? h('div', {class: 'note gold'}, icon('mail'), h('span', null, signup ? t('inviteBannerSignup') : t('inviteBannerLogin'), switchMode ? ' ' : null, switchMode)) : null;
+  const invited = pendingClaim() && !reset ? h('div', {class: 'note gold'}, icon('mail'), h('span', null, signup ? t('inviteBannerSignup') : t('inviteBannerLogin'))) : null;
   const form = h('form', {class: 'form', novalidate: false},
     reset ? null : field(signup ? t('username') : t('usernameOrEmail'), login, signup ? t('usernameRule') : null),
     signup ? field(t('adultEmail'), email) : null,
     recover ? null : h('div', {class: 'auth-password'},
       field(reset ? t('newPassword') : t('password'), password, signup || reset ? t('passwordRule') : null), reveal),
-    signup ? h('div', {class: 'field'}, h('span', {text: t('iAmA')}), roles) : null,
+    signup && !pendingClaim() ? h('div', {class: 'field'}, h('span', {text: t('iAmA')}), roles) : null,
     signup ? h('label', {class: 'check'}, attest, h('span', {text: t('attest')})) : null,
     submit);
   form.addEventListener('submit', e => { e.preventDefault(); busy(submit, () => authSubmit(mode, login.value.trim(), email.value.trim(), password)); });
@@ -184,7 +177,7 @@ async function authSubmit(mode, login, email, passwordInput) {
   passwordInput.value = '';
   const identity = login.includes('@') ? {email: login} : {username: login};
   if (mode === 'signup') {
-    const result = await gateway({action: 'signup', username: login, email, password, parentAccepted: 'yes', portal: true, role: signupRole});
+    const result = await gateway({action: 'signup', username: login, email, password, parentAccepted: 'yes', portal: true, role: pendingClaim() ? 'parent' : signupRole});
     renderAuth('login'); toast(result.message || t('checkEmail'));
   } else if (mode === 'recover') {
     const result = await gateway({action: 'recover', ...identity});
@@ -209,7 +202,7 @@ async function enterPortal() {
 }
 // ---------- Parent invitation links ----------
 // The email link is #/claim/CODE. The code waits in this browser until the parent signs in or
-// creates an account (also across the confirmation email), then the child is linked once.
+// creates an account. Always check the signed-in identity before transferring ownership.
 const CLAIM_LINK = /^#\/claim\/([A-Za-z0-9-]{10,12})$/;
 function rememberClaimLink() {
   const m = CLAIM_LINK.exec(location.hash);
@@ -223,9 +216,17 @@ async function claimPending() {
   const code = pendingClaim();
   if (!code) return false;
   store.set('starfall.claim', '');
+  const account = state;
+  if (!await confirmDialog(t('confirmLink', {user: state.username}), {confirmLabel: t('linkChild'), danger: false})) return false;
+  if (state !== account) return false;
   try {
     const learner = await rpc('claim_learner', {code});
+    // A teacher can also be a parent. Keep their groups available after accepting.
+    if (!state.role || state.role === 'teacher') {
+      await rpc('set_portal_role', {choice: state.role ? 'both' : 'parent'}).catch(error => toast(error.message, true));
+    }
     invalidate(); await loadState();
+    view = 'parent'; store.set('starfall.view', view);
     history.replaceState(null, '', '#/student/' + learner);
     render();
     toast(t('inviteClaimed', {name: findLearner(learner)?.nickname || ''}));
@@ -275,14 +276,7 @@ function pageTeacherHome() {
       try { return {c, o: await getOverview(c.id)}; }
       catch { return {c, o: null}; }
     }));
-    const flagged = new Map();
-    for (const {c, o} of data) for (const student of o?.students || []) {
-      const reasons = attentionReasons(student);
-      if (reasons.length && !flagged.has(student.id)) flagged.set(student.id, {s: {...student, room: c}, reasons});
-    }
-    const items = [...flagged.values()];
-    return [h('div', {class: 'group-list'}, data.map(({c, o}) => classCard(c, o))),
-      items.length ? card(t('followUp'), null, attentionList(items, true)) : null];
+    return h('div', {class: 'group-list'}, data.map(({c, o}) => classCard(c, o)));
   })];
 }
 function classCard(c, o) {
@@ -294,7 +288,7 @@ function classCard(c, o) {
     h('a', {class: 'group-title', href: link}, h('span', {class: 'dot aqua'}, icon('users')),
       h('div', null, h('h3', {text: c.name}), h('span', {class: 'small muted', text: participation}))),
     h('div', {class: 'group-result'}, !o ? t('loadGroupFailed') : !students.length ? t('noStudentsTitle') :
-      first ? [h('span', {class: 'small muted', text: t('kpiFirstTry')}), meter(pct(correct, first))] : t('noAnswersPeriod')),
+      first ? [h('span', {class: 'small muted', text: t('kpiFirstTry') + ' · ' + correct + ' / ' + first}), meter(pct(correct, first))] : t('noAnswersPeriod')),
     h('div', {class: 'row'}, h('a', {class: 'btn secondary', href: link, text: t('openGroup')}),
       students.length ? sendButton({room: c.id}) : null));
 }
@@ -338,11 +332,12 @@ function classOverview(c, o) {
     h('div', {class: 'report-strip'},
       summaryValue(t('practised'), students.filter(s => s.first > 0).length + ' / ' + students.length),
       summaryValue(t('kpiFirstTry'), fmtPct(pct(correct, first))),
-      summaryValue(t('firstAnswers'), num(first))),
+      summaryValue(t('kpiIndependent'), fmtPct(pct(students.reduce((n, s) => n + s.independent, 0), first)))),
+    first ? h('p', {class: 'small result-note', text: t('groupFirstAnswers', {n: num(first)})}) : null,
     h('div', {class: 'cols'},
       card(t('followUp'), null, attentionList(flagged)),
       card(t('nextStep'), t('nextStepLead'), classRecoView(c, o, names))),
-    first ? disclosure(t('topicDetailsLabel'), card(t('topicMap'), t('topicMapLead'), heatmap(o)),
+    first ? disclosure(t('classBreakdown'), card(t('topicMap'), t('topicMapLead'), heatmap(o)),
       card(t('byOperation'), t('byOperationLead'), operationsView(o.operations))) : null];
 }
 function summaryValue(label, value) {
@@ -360,22 +355,25 @@ function classRecoView(c, o, names) {
   const recos = classRecommendations(o);
   if (!recos.length) {
     const ready = readyLearners(o.skills);
-    if (ready) return h('div', {class: 'reco'}, h('h4', null, icon('sparkle'), t('classReady')),
+    if (ready) return h('div', {class: 'reco'}, h('h4', null, t('classReady')),
       h('p', {text: t('classReadyText', {skill: topicName(ready.topic), from: levelName(0), to: levelName(1)})}),
       h('div', {class: 'chips'}, ready.members.map(id => badge(names[id] || '?'))),
       h('div', {class: 'row'}, topicSendButton({room: c.id, members: ready.members, topic: ready.topic, difficulty: 1})));
     return h('div', {class: 'empty small', text: o.skills.length ? t('noRecoGood') : t('noRecoYet')});
   }
   const suggestions = recos.map(r => h('div', {class: 'reco'},
-    h('h4', null, icon('sparkle'), skillName(r.topic, r.difficulty)),
-    h('p', {text: t('recoClassText', {n: r.struggling.length, p: r.accuracy})}),
-    h('div', {class: 'chips'}, r.struggling.map(id => badge(names[id] || '?'))),
+    h('h4', null, skillName(r.topic, r.difficulty)),
+    h('p', {text: t('recoClassText', {n: r.struggling.length})}),
+    h('div', {class: 'chips'}, r.struggling.map(id => {
+      const row = o.skills.find(x => x.learner === id && x.topic === r.topic && x.difficulty === r.difficulty);
+      return badge((names[id] || '?') + ' · ' + row.independent_correct + ' / ' + row.first);
+    })),
     h('div', {class: 'row'},
       topicSendButton({room: c.id, members: r.struggling, topic: r.topic, difficulty: r.difficulty}),
       GROUPS_ENABLED && h('button', {type: 'button', class: 'btn ghost sm', on: {click: () => openGroupModal({room: c.id, members: r.struggling, name: t('groupNameSuggestion', {skill: topicName(r.topic)})})}}, icon('layers'), t('saveAsGroup')))));
   return [suggestions[0], suggestions.length > 1 ? disclosure(t('moreSuggestions'), suggestions.slice(1)) : null];
 }
-function operationsView(rows, plain = false) {
+function operationsView(rows) {
   const totals = {};
   for (const r of rows) { const e = totals[r.op] ||= {first: 0, correct: 0}; e.first += Number(r.first ?? r.questions); e.correct += Number(r.first_correct); }
   const list = ['+', '-', '*', '/'].filter(op => totals[op]?.first);
@@ -392,24 +390,30 @@ function heatmap(o) {
   if (!topics.length) return h('div', {class: 'empty small', text: t('noAnswersYet')});
   const cellData = new Map();
   for (const s of o.skills) { const k = s.learner + ':' + s.topic; const e = cellData.get(k) || {first: 0, correct: 0}; e.first += s.first; e.correct += s.first_correct; cellData.set(k, e); }
-  const grid = h('div', {class: 'heat', style: `grid-template-columns:minmax(110px,170px) repeat(${topics.length},minmax(58px,1fr))`});
-  grid.append(h('span'), ...topics.map(topic => h('span', {class: 'h-col', text: topicName(topic), title: topicName(topic)})));
+  const grid = h('div', {class: 'heat', role: 'region', tabindex: '0', 'aria-label': t('topicMap'),
+    style: `grid-template-columns:minmax(90px,130px) repeat(${topics.length},minmax(100px,1fr))`});
+  grid.append(h('span', {class: 'h-name', text: t('colStudent')}), ...topics.map(topic => h('span', {class: 'h-col', text: topicName(topic), title: topicName(topic)})));
   for (const s of o.students) {
     grid.append(h('a', {class: 'h-name', href: '#/student/' + s.id, text: s.nickname}));
     for (const topic of topics) {
       const e = cellData.get(s.id + ':' + topic), value = e?.first ? pct(e.correct, e.first) : null;
-      grid.append(h('span', {class: 'cell ' + tone(value), title: s.nickname + ' · ' + topicName(topic) + (e?.first ? ': ' + e.correct + '/' + e.first : ''), text: value == null ? '' : value}));
+      grid.append(h('span', {class: 'cell ' + tone(value), title: s.nickname + ' · ' + topicName(topic)},
+        value == null ? '—' : [h('strong', {text: fmtPct(value)}), h('small', {text: e.correct + ' / ' + e.first})]));
     }
   }
   return [grid, h('div', {class: 'legend'}, [['bad', '< 50%'], ['warn', '50–69%'], ['ok', '70–84%'], ['good', '85%+'], ['none', t('noData')]].map(([k, label]) => h('span', null, h('i', {class: 'cell ' + k, style: 'height:12px;min-width:12px;width:12px'}), label)))];
+}
+function scoreText(n, total) {
+  return total && n != null ? n + ' / ' + total + ' · ' + fmtPct(pct(n, total)) : '—';
 }
 function classStudents(c, o) {
   if (!o.students.length) return inviteCard(c);
   let sortKey = store.get('starfall.sort') || 'nickname', sortDir = sortKey === 'nickname' ? 1 : -1, query = '';
   const selected = new Set();
-  const columns = [['nickname', t('colStudent')], ['last_seen', t('colLastPlayed')], ['accuracy', t('kpiFirstTry')], ['status', t('colStatus')]];
+  const columns = [['nickname', t('colStudent')], ['last_seen', t('colLastPlayed')], ['accuracy', t('kpiFirstTry')], ['independent', t('kpiIndependent')], ['status', t('colStatus')]];
   if (!columns.some(([key]) => key === sortKey)) { sortKey = 'nickname'; sortDir = 1; }
   const value = (s, k) => k === 'accuracy' ? (pct(s.first_correct, s.first) ?? -1) :
+    k === 'independent' ? (pct(s.independent, s.first) ?? -1) :
     k === 'last_seen' ? (s.last_seen ? new Date(s.last_seen).getTime() : 0) :
     k === 'status' ? attentionReasons(s).length : s.nickname.toLocaleLowerCase(locale());
   const tableBox = h('div', {class: 'table-wrap student-list'}), bar = h('div', {class: 'selection-bar', hidden: true});
@@ -445,9 +449,10 @@ function classStudents(c, o) {
           h('a', {class: 'report-link', href: '#/student/' + s.id, on: {click: e => e.stopPropagation()}, text: s.nickname}),
           accountBadge(findLearner(s.id))))),
         h('td', {'data-label': t('colLastPlayed'), text: relTime(s.last_seen)}),
-        h('td', {'data-label': t('kpiFirstTry'), text: fmtPct(pct(s.first_correct, s.first))}),
+        h('td', {'data-label': t('kpiFirstTry'), text: scoreText(s.first_correct, s.first)}),
+        h('td', {'data-label': t('kpiIndependent'), text: scoreText(s.independent, s.first)}),
         h('td', {class: 'status-cell'}, reasons.length ? badge(reasons[0].text, reasons[0].kind) :
-          s.first ? badge(t('onTrack'), 'good', 'check') : t('noAnswersPeriod')));
+          s.first ? badge(t('onTrack')) : t('noAnswersPeriod')));
     }));
     tableBox.replaceChildren(h('table', null, h('caption', {class: 'sr-only', text: t('tabStudents')}), h('thead', null, head), body),
       !rows.length ? h('p', {class: 'empty small', text: t('noSearchResults')}) : '');
@@ -485,22 +490,26 @@ function sentWork(c, o, {learner = null} = {}) {
       const targets = learner ? [learner] : x.a.learners?.length ? x.a.learners : o.students.map(s => s.id);
       const finished = x.kind === 'set' ? targets.filter(id => x.a.results.some(r => r.learner === id && r.answered >= x.a.total)).length
         : targets.filter(id => (x.a.progress.find(p => p.learner === id)?.done || 0) >= x.a.target).length;
-      // A topic assignment ends when everyone reaches its number of questions or its due date passes;
-      // a question set when everyone finishes it or it is archived.
-      // Without a due date, work stays live until it is finished, archived or removed.
-      const status = finished === targets.length && targets.length ? 'done' : x.kind === 'set' && x.a.archived ? 'archived' : x.a.due_on && x.a.due_on < today ? 'ended' : 'live';
-      return {...x, targets, finished, status};
+      const status = x.kind === 'set' && x.a.archived ? 'archived' :
+        targets.length && finished === targets.length ? 'done' :
+        x.a.due_on && x.a.due_on < today ? 'ended' : 'live';
+      const started = x.kind === 'set' ? x.a.results.some(r => targets.includes(r.learner) && r.answered > 0)
+        : x.a.progress.some(p => targets.includes(p.learner) && p.done > 0);
+      return {...x, targets, finished, started, status};
     })
     .sort((x, y) => String(y.a.created_at).localeCompare(String(x.a.created_at)));
-  const counts = {live: items.filter(x => x.status === 'live').length};
-  counts.over = items.length - counts.live;
+  const filters = [['all', t('filterAll', {n: items.length})]];
+  for (const [status, key] of [['live', 'statusOpen'], ['done', 'done'], ['ended', 'dueDone'], ['archived', 'archived']]) {
+    const n = items.filter(x => x.status === status).length;
+    if (n) filters.push([status, t(key) + ' (' + n + ')']);
+  }
   let filter = 'all', shown = 10;
   const listBox = h('div', {class: 'list sent-list'}), more = h('div', {class: 'row', style: 'justify-content:center'});
   const again = x => openSendModal(x.kind === 'set'
-    ? {room: c.id, members: learner ? [learner] : x.a.learners, learner, mode: 'set', questions: x.a.questions, title: x.a.title}
+    ? {room: c.id, members: learner ? [learner] : x.a.learners, learner, mode: 'set', topic: inferSetTopic(x.a.questions), questions: x.a.questions, title: x.a.title}
     : {room: c.id, members: learner ? [learner] : x.a.learners, learner, mode: 'topic', amount: x.a.target, topic: x.a.topic, difficulty: x.a.difficulty});
   const statusBadge = x => x.status === 'done' ? badge(t('done'), 'good', 'check') : x.status === 'archived' ? badge(t('archived'))
-    : x.status === 'ended' ? badge(t('dueDone')) : badge(t('statusLive'), 'info');
+    : x.status === 'ended' ? badge(t('dueDone')) : badge(t(x.started ? 'statusStarted' : 'statusLive'), 'info');
   const row = x => {
     const a = x.a, set = x.kind === 'set';
     const progress = h('div', {class: 'meter', style: 'flex:1;min-width:140px;max-width:320px'}, h('div', {class: 'bar good'}, h('i', {style: `width:${pct(x.finished, x.targets.length) || 0}%`})), h('b', {text: t('finishedCount', {n: x.finished, total: x.targets.length})}));
@@ -509,7 +518,7 @@ function sentWork(c, o, {learner = null} = {}) {
     const detail = set
       ? [stackOnPhone(h('table', {class: 'table-plain'}, h('thead', null, h('tr', null, h('th', {text: t('colStudent')}), h('th', {text: t('colBestScore')}), h('th', {class: 'num', text: t('colTries')}), h('th', {text: t('colLastPlayed')}), h('th', {text: ''}))),
           h('tbody', null, x.targets.map(id => { const r = a.results.find(y => y.learner === id); return h('tr', null, h('td', {text: names[id] || '?'}),
-            h('td', null, r ? badge(r.correct + ' / ' + a.total, tone(pct(r.correct, a.total))) : h('span', {class: 'faint', text: t('notStarted')})),
+            h('td', null, r ? r.answered < a.total ? t('setIncomplete', {n: r.answered, total: a.total}) : badge(r.correct + ' / ' + a.total, tone(pct(r.correct, a.total))) : h('span', {class: 'faint', text: t('notStarted')})),
             h('td', {class: 'num', text: r ? r.runs : '—'}), h('td', {text: r ? relTime(r.last_seen) : '—'}),
             h('td', {class: 'num'}, r ? h('button', {type: 'button', class: 'btn ghost sm', on: {click: () => openActivityAnswers(a, names, id)}}, t('seeAnswers')) : null)); })))),
         h('div', {class: 'chips', style: 'margin-top:10px'}, a.questions.map((q, i) => badge((i + 1) + '. ' + q.left + ' ' + OPS[q.op] + ' ' + q.right)))]
@@ -536,10 +545,6 @@ function sentWork(c, o, {learner = null} = {}) {
           await rpc('remove_assignment', {assignment: a.id}); await refreshAll(t('assignmentRemoved'));
         })}}, t('remove')));
     const results = h('details', {class: 'fold'}, h('summary', {text: t('workDetails')}), detail, actions);
-    // Only load the four-week comparison when the teacher asks for this result.
-    if (!set && x.status !== 'live') results.addEventListener('toggle', () => {
-      if (results.open) results.lastElementChild.before(workResult(c, x));
-    }, {once: true});
     return h('div', {class: 'list-row sent-row'},
       h('span', {class: 'dot aqua'}, icon(set ? 'book' : 'layers')),
       h('div', {class: 'grow stack', style: 'gap:6px;min-width:0'},
@@ -547,61 +552,21 @@ function sentWork(c, o, {learner = null} = {}) {
         h('div', {class: 'small muted', text: [set ? t('questionSetShort') : t('assignTopic'), set ? t('activityMeta', {n: a.total, who: whoText(a.learners), date: dateText(a.created_at)})
           : t(a.due_on ? 'assignmentMeta' : 'assignmentMetaOpen', {n: a.target, who: whoText(a.learners), date: a.due_on && dateText(a.due_on)}),
           set ? (a.due_on ? t('dueOn', {date: dateText(a.due_on)}) : t('noDueDate')) : null].filter(Boolean).join(' · ')}),
-        h('div', {class: 'row', style: 'gap:14px'}, progress, set ? h('small', {class: 'muted', text: avg == null ? t('noFinishersYet') : t('avgScore', {score: avg, total: a.total})}) : null),
+        h('div', {class: 'row', style: 'gap:14px'}, progress, avg != null && done.length > 1 ? h('small', {class: 'muted', text: t('avgScore', {score: avg, total: a.total})}) : null),
         results));
   };
-  const seg = segmented([['all', t('filterAll', {n: items.length})], ['live', t('filterLive', {n: counts.live})], ['over', t('filterOver', {n: counts.over})]], filter,
-    value => { filter = value; shown = 10; draw(); }, t('filterBy'));
+  const seg = filters.length > 2 ? segmented(filters, filter,
+    value => { filter = value; shown = 10; draw(); }, t('filterBy')) : null;
   function draw() {
-    const list = items.filter(x => filter === 'all' || (filter === 'live' ? x.status === 'live' : x.status !== 'live'));
+    const list = items.filter(x => filter === 'all' || filter === x.status);
     listBox.replaceChildren(...(list.length ? list.slice(0, shown).map(row) : [h('div', {class: 'empty small', text: items.length ? t('noWorkHere') : t('noSentWork')})]));
     more.replaceChildren(list.length > shown ? h('button', {type: 'button', class: 'btn secondary sm', text: t('showMoreWork', {n: Math.min(10, list.length - shown)}), on: {click: () => { shown += 10; draw(); }}}) : '');
   }
   draw();
   return card(t('sentWork'), learner ? t('sentWorkLeadOne') : t('sentWorkLead'), h('div', {class: 'stack'}, seg, listBox, more), null, 'aqua');
 }
-// The result of a topic assignment that is over: first-try accuracy on its topic and level in the four
-// weeks before it, against the answers on the assignment.
-function workResult(c, x) {
-  const a = x.a, box = h('div', {class: 'work-result small'}, h('span', {class: 'muted', text: t('loading')}));
-  const start = isoDay(new Date(a.created_at));
-  const during = a.progress.filter(p => x.targets.includes(p.learner)).reduce((e, p) => ({first: e.first + p.done, correct: e.correct + p.correct}), {first: 0, correct: 0});
-  cached(overviews, 'before:' + c.id + ':' + start, () => rpc('class_report', {room: c.id, ...rangeArgs({from: isoDay(dayDate(start, -28)), to: isoDay(dayDate(start, -1))})}))
-    .catch(() => ({skills: []}))
-    .then(o => {
-      const before = (o.skills || []).filter(s => x.targets.includes(s.learner) && s.topic === a.topic && s.difficulty === a.difficulty)
-        .reduce((e, s) => ({first: e.first + s.first, correct: e.correct + s.first_correct}), {first: 0, correct: 0});
-      const now = pct(during.correct, during.first), was = pct(before.correct, before.first);
-      if (now == null) { box.replaceChildren(h('span', {class: 'muted', text: t('resultNone')})); return; }
-      box.replaceChildren(h('span', {text: was == null ? t('resultOnly', {after: fmtPct(now)}) :
-        t('resultLine', {before: fmtPct(was), after: fmtPct(now)})}));
-    });
-  return box;
-}
-// The parent and teacher boards use the same verified weekly scores.
-function classScoreTable(rows) {
-  if (!rows.length) return h('div', {class: 'empty small', text: t('noScoresYet')});
-  const columns = [['easy_questions', 'easyCount'], ['medium_questions', 'mediumCount']];
-  if (rows.some(row => row.hard_questions > 0)) columns.push(['hard_questions', 'hardCount']);
-  const heading = h('tr', null, h('th', {text: '#'}), h('th', {text: t('colStudent')}),
-    ...columns.map(([, label]) => h('th', {class: 'num', text: t(label)})), h('th', {class: 'num', text: t('points')}));
-  const scores = rows.map((row, i) => h('tr', null, h('td', {text: i + 1}),
-    h('td', null, h('strong', {text: row.nickname}),
-      h('small', {class: 'score-breakdown', text: columns.map(([field, label]) => t(label) + ' ' + row[field]).join(' · ')})),
-    ...columns.map(([field]) => h('td', {class: 'num', text: row[field]})),
-    h('td', {class: 'num', text: row.points})));
-  return h('table', {class: 'table-plain score-table', 'aria-label': t('classBoard')},
-    h('thead', null, heading), h('tbody', null, scores));
-}
 function classSettings(c, o) {
-  const board = h('div');
-  const show = h('button', {type: 'button', class: 'btn secondary', text: t('viewScores')});
-  show.addEventListener('click', () => busy(show, async () => {
-    const result = await rpc('class_board', {room: c.id, topic: 0, difficulty: 0});
-    board.replaceChildren(classScoreTable(result.rows));
-  }));
-  return h('div', {class: 'cols'},
-    h('div', {class: 'stack'},
+  return h('div', {class: 'stack group-settings'},
       card(t('classCode'), t('classCodeLead'), codeBox(c.id)),
       disclosure(t('manageStudents'), card(t('roster'), t('rosterLead'), o.students.length ? h('div', {class: 'list'}, o.students.map(s => h('div', {class: 'list-row'}, avatar(s.nickname), h('div', {class: 'grow'}, h('strong', {text: s.nickname}), h('div', {class: 'small muted', text: t('joined', {date: dateText(s.joined_at)})})),
         accountBadge(findLearner(s.id)),
@@ -609,8 +574,7 @@ function classSettings(c, o) {
           : h('button', {type: 'button', class: 'btn danger sm', on: {click: e => busy(e.currentTarget, async () => {
           if (!await confirmDialog(t('removeStudentConfirm', {name: s.nickname, room: c.name}), {confirmLabel: t('remove')})) return;
           await rpc('remove_class_member', {room: c.id, learner: s.id}); await refreshAll(t('membershipRemoved'));
-        })}}, t('remove'))))) : h('div', {class: 'empty small', text: t('noStudentsText')})))),
-    card(t('classBoard'), t('classBoardLead'), h('div', {class: 'stack'}, h('div', null, show), board), null, 'sky'));
+        })}}, t('remove'))))) : h('div', {class: 'empty small', text: t('noStudentsText')}))));
 }
 
 // ---------- Student page ----------
@@ -645,7 +609,7 @@ function mistakeContext(m) {
 function answerPair(fact, value) {
   const parsed = parseFact(fact);
   return [h('td', null, h('code', {text: parsed.text})),
-    h('td', {class: 'num'}, value == null ? h('span', {class: 'faint', text: '—'}) : withCause(h('span', {class: 'ans bad', text: answerLabel(Number(String(fact).split(':')[0]), value)}), mistakeCause(fact, value))),
+    h('td', {class: 'num'}, value == null ? h('span', {class: 'faint', text: '—'}) : h('span', {class: 'ans bad', text: answerLabel(Number(String(fact).split(':')[0]), value)})),
     h('td', {class: 'num'}, parsed.answer == null ? h('span', {class: 'faint', text: '—'}) : h('span', {class: 'ans good', text: String(parsed.answer)}))];
 }
 // On phones these tables become cards; each cell carries its column name.
@@ -707,12 +671,12 @@ function openActivityAnswers(a, names, only) {
       mine.map((r, n) => {
         const right = r.answers.filter(x => x.correct).length;
         return h('div', {class: 'run'}, h('div', {class: 'run-head'}, h('b', {text: t('tryN', {n: n + 1})}), h('span', {class: 'small muted', text: dateTimeText(r.finished)}),
-          badge(right + ' / ' + a.total, tone(pct(right, a.total))), r.answers.length < a.total ? h('small', {class: 'muted', text: t('unfinished')}) : null),
+          badge(right + ' / ' + r.answers.length, tone(pct(right, r.answers.length))), r.answers.length < a.total ? h('small', {class: 'muted', text: t('unfinished')}) : null),
           stackOnPhone(h('table', {class: 'table-plain answers'}, h('thead', null, h('tr', null, h('th', {text: '#'}), h('th', {text: t('question')}), h('th', {class: 'num', text: t('givenAnswer')}), h('th', {class: 'num', text: t('rightAnswer')}), h('th', {text: t('answerHelp')}))),
             h('tbody', null, a.questions.map((_, i) => {
               const x = r.answers.find(y => y.stage === i), q = question(i);
               return h('tr', {class: x && !x.correct ? 'wrong' : ''}, h('td', {text: i + 1}), h('td', null, h('code', {text: q.text})),
-                h('td', {class: 'num'}, x ? (x.correct ? h('span', {class: 'ans good', text: String(x.value ?? '—')}) : withCause(h('span', {class: 'ans bad', text: String(x.value ?? '—')}), mistakeCause(questionFact(a.questions[i]), x.value)))
+                h('td', {class: 'num'}, x ? (x.correct ? h('span', {class: 'ans good', text: String(x.value ?? '—')}) : h('span', {class: 'ans bad', text: String(x.value ?? '—')}))
                   : h('span', {class: 'faint', text: t('notAnswered')})),
                 h('td', {class: 'num', text: q.answer ?? '—'}), h('td', {text: x?.used_help === true ? t('answerWithHelp') : x?.used_help === false ? t('answerWithoutHelp') : '—'}));
             })))));
@@ -724,14 +688,13 @@ function openActivityAnswers(a, names, only) {
     const missed = new Set(wrong.map(w => w.learner));
     return h('div', {class: 'sheet'}, h('div', {class: 'sheet-head'}, h('b', {text: (i + 1) + '.'}), h('code', {text: q.text}), h('span', {class: 'small muted', text: t('answerIs', {n: q.answer})}),
       tried.size ? badge(t('missedBy', {n: missed.size, total: tried.size}), missed.size ? 'bad' : 'good') : h('span', {class: 'faint', text: t('notStarted')})),
-      wrong.length ? h('div', {class: 'chips'}, wrong.map(w => withCause(h('span', {class: 'badge bad'}, (names[w.learner] || '?') + ': ', h('b', {text: String(w.value ?? '—')})), mistakeCause(questionFact(a.questions[i]), w.value)))) : null);
+      wrong.length ? h('div', {class: 'chips'}, wrong.map(w => h('span', {class: 'badge bad'}, (names[w.learner] || '?') + ': ', h('b', {text: String(w.value ?? '—')})))) : null);
   });
   const draw = () => holder.replaceChildren(...(mode === 'students' ? byStudent() : byQuestion()));
   modal({title: a.title, subtitle: only ? names[only] : t('answerSheetLead'), wide: true, body: h('div', {class: 'stack'},
     only ? null : segmented([['questions', t('byQuestion')], ['students', t('byStudent')]], mode, value => { mode = value; draw(); }, t('show')), holder)});
   getActivityAnswers(a.id).then(data => { runs = data; draw(); }).catch(error => holder.replaceChildren(h('div', {class: 'empty small', text: error.message})));
 }
-const questionFact = q => q ? q.left + q.op + q.right : '';
 const questionAnswer = q => ({'+': q.left + q.right, '-': q.left - q.right, '*': q.left * q.right, '/': q.right ? q.left / q.right : null}[q.op]);
 
 // Wrong answers on a topic assignment while it was open, grouped by student.
@@ -743,7 +706,7 @@ function openAssignmentMistakes(a, names, only = null) {
     for (const m of rows) if (!only || m.learner === only) groups.set(m.learner, [...(groups.get(m.learner) || []), m]);
     if (!groups.size) { holder.replaceChildren(h('div', {class: 'empty small', text: t('noAssignmentMistakes')})); return; }
     holder.replaceChildren(...[...groups].sort((x, y) => y[1].length - x[1].length).map(([id, list]) => h('div', {class: 'sheet'},
-      h('div', {class: 'sheet-head'}, avatar(names[id] || '?'), h('strong', {text: names[id] || '?'}), withCauses(badge(t('nMistakes', {n: list.length}), 'bad'), list),
+      h('div', {class: 'sheet-head'}, avatar(names[id] || '?'), h('strong', {text: names[id] || '?'}), badge(t('nMistakes', {n: list.length}), 'bad'),
         h('a', {class: 'small', href: '#/student/' + id + '/mistakes', text: t('allMistakesLink')})),
       h('div', {class: 'table-scroll'}, stackOnPhone(h('table', {class: 'table-plain answers'}, h('thead', null, h('tr', null, h('th', {text: t('when')}), h('th', {text: t('question')}), h('th', {class: 'num', text: t('givenAnswer')}), h('th', {class: 'num', text: t('rightAnswer')}), h('th', {text: t('notes')}))),
         h('tbody', null, list.map(m => h('tr', null, h('td', {class: 'nowrap', text: dateTimeText(m.seen)}), ...answerPair(m.fact, m.value),
@@ -767,22 +730,23 @@ function studentProgress(l, r, room) {
   const queue = queueCard(l);
   const sent = room ? disclosure(t('workHistory'), later(async () => sentWork(room, await getOverview(room.id), {learner: l.id}))) : null;
   const reco = learnerRecommendation(r);
-  const recoView = reco ? h('div', {class: 'reco'}, h('h4', null, icon('sparkle'), skillName(reco.topic, reco.difficulty)),
+  const recoView = reco ? h('div', {class: 'reco'}, h('h4', null, skillName(reco.topic, reco.difficulty)),
     h('p', {text: reco.kind === 'weak' ? t('recoLearnerWeak', {p: reco.accuracy, n: reco.questions}) : reco.kind === 'repeat' ? t('recoLearnerRepeat') : t('recoLearnerReady', {from: levelName(reco.from)})}),
     h('div', {class: 'row'},
       canAssign(l, room) || room ? topicSendButton({room: room?.id, members: [l.id], learner: l.id, canTopic: canAssign(l, room), topic: reco.topic, difficulty: reco.difficulty}) : null))
     : h('div', {class: 'empty small', text: hasPlay ? t('noRecoGood') : t('noRecoYet')});
   const regularTopics = practiceTopics(r.skills);
   const topics = regularTopics.length ? disclosure(t('topicDetailsLabel'),
-    h('div', {class: 'card'}, h('h3', {text: t('kpiFirstTry')}),
-      h('div', {class: 'list'}, regularTopics.map(x => h('div', {class: 'list-row'},
-        h('span', {class: 'grow', text: topicName(x.topic)}),
-        h('span', {text: x.first_correct + ' / ' + x.questions}),
-        h('strong', {text: fmtPct(pct(x.first_correct, x.questions))})))))) : null;
+    h('div', {class: 'table-wrap'}, stackOnPhone(h('table', null,
+      h('thead', null, h('tr', null, [t('topic'), t('kpiFirstTry'), t('kpiIndependent')].map(text => h('th', {text})))),
+      h('tbody', null, regularTopics.map(x => h('tr', null,
+        h('td', {text: topicName(x.topic)}),
+        h('td', {text: scoreText(x.first_correct, x.questions)}),
+        h('td', {text: scoreText(x.independent_correct, x.questions)})))))))) : null;
   const runs = r.runs.length ? disclosure(t('activityRuns'),
     h('div', {class: 'card list'}, r.runs.map(x => h('div', {class: 'list-row'},
       h('span', {class: 'grow'}, h('strong', {text: x.title}), h('div', {class: 'small muted', text: dateTimeText(x.last_seen)})),
-      x.answered < x.total ? badge(t('inProgress'), 'warn') : null, h('span', {text: x.correct + ' / ' + x.total}))))) : null;
+      x.answered < x.total ? badge(t('inProgress'), 'warn') : null, h('span', {text: x.correct + ' / ' + x.answered}))))) : null;
   return [top, hasPlay ? h('p', {class: 'small result-note', text: t('resultNote')}) : null,
     h('div', {class: 'cols'}, hasPlay ? card(t('nextStep'), null, recoView) : null, queue),
     topics, sent, runs];
@@ -821,11 +785,11 @@ function queueCard(learner) {
 // ---------- Parent pages ----------
 function pageParentHome() {
   const learners = myLearners();
-  const add = h('button', {type: 'button', class: 'btn secondary', on: {click: () => openAddChild()}}, icon('plus'), t('addChild'));
+  const add = h('button', {type: 'button', class: learners.length ? 'btn secondary' : 'btn primary', on: {click: () => openAddChild()}}, icon('plus'), t('addChild'));
   const head = pageHead({title: t('navMyChildren'), actions: learners.length ? [reportPeriod(), add] : null});
-  if (!learners.length) return [head, emptyState(t('noChildrenTitle'), t('noChildrenText'),
-    h('div', {class: 'row', style: 'justify-content:center'}, add,
-      h('button', {type: 'button', class: 'btn primary', on: {click: () => openAddChild('code')}}, icon('key'), t('haveParentCode'))))];
+  if (!learners.length) return [head, emptyState(t('noChildrenTitle'), t('noChildrenText'), add)];
+  const waiting = rpc('learner_queues', {members: learners.map(l => l.id)})
+    .then(rows => new Map(rows.map(row => [row.learner, row]))).catch(() => null);
   return [head, h('div', {class: 'child-list'}, learners.map(l => {
     const href = '#/student/' + l.id;
     return h('section', {class: 'card child-card'},
@@ -833,25 +797,29 @@ function pageParentHome() {
         h('span', {class: 'small muted', text: classesOf(l.id).map(c => c.name).join(', ') || t('noClassYet')}))),
       later(async () => {
         const r = await getReport(l.id);
-        const reco = learnerRecommendation(r), practice = practiceSummary(r);
-        return [practice.total ? h('div', {class: 'child-result'}, summaryValue(t('kpiIndependent'), practice.independent),
-          summaryValue(t('kpiLastPlayed'), relTime(r.last_seen))) : h('p', {text: t('noPracticePeriod')}),
-          reco ? h('p', {class: 'practice-line'}, icon('sparkle'), t('tryNext', {skill: skillName(reco.topic, reco.difficulty)})) : null];
+        const practice = practiceSummary(r);
+        return practice.total ? h('div', {class: 'child-result'}, summaryValue(t('kpiIndependent'), practice.independent),
+          summaryValue(t('kpiLastPlayed'), relTime(r.last_seen))) : h('p', {text: t('noPracticePeriod')});
+      }),
+      later(async () => {
+        const queue = (await waiting)?.get(l.id);
+        if (!queue) return h('p', {class: 'small', text: t('workLoadError')});
+        const item = queue.items.find(queueLeft);
+        return item ? h('p', {class: 'practice-line'}, h('strong', {text: t('upNext')}), h('span', {text: [queueName(item), t('queueLeft', {n: queueLeft(item)}), item.ends_on && t('queueDue', {date: dateText(item.ends_on)})].filter(Boolean).join(' · ')})) : h('p', {class: 'small', text: t('nothingWaiting')});
       }),
       h('div', {class: 'row'}, h('a', {class: 'btn primary', href, text: t('seeProgress')}),
-        h('a', {class: 'btn secondary', href: href + '/access', text: t(l.login ? 'gameLogin' : 'setUpLogin')})));
-  })), disclosure(t('joinClassTitle'), joinClassCard())];
+        h('a', {class: 'btn secondary', href: href + '/access', text: t(l.login ? 'gameLogin' : 'setUpLogin')}),
+        h('a', {class: 'btn ghost', href: href + '/classes', text: t(classesOf(l.id).length ? 'tabChildClasses' : 'joinClassTitle')})));
+  }))];
 }
 function joinClassCard(learner) {
-  const learners = myLearners();
-  const who = select(learners.map(l => [l.id, l.nickname]), learner?.id);
   const code = h('input', {maxlength: 36, placeholder: t('pasteCode'), required: true, autocomplete: 'off'});
-  const submit = h('button', {type: 'submit', class: 'btn primary', disabled: !learners.length, text: t('joinClass')});
-  const form = h('form', {class: 'form'}, learner ? null : field(t('child'), who), field(t('classCode'), code), h('div', null, submit));
+  const submit = h('button', {type: 'submit', class: 'btn primary', text: t('joinClass')});
+  const form = h('form', {class: 'form'}, field(t('classCode'), code), h('div', null, submit));
   form.addEventListener('submit', e => { e.preventDefault(); busy(submit, async () => {
     const value = code.value.trim();
     if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value)) throw Error(t('fullCodeNeeded'));
-    await rpc('join_class', {learner: learner?.id || who.value, code: value});
+    await rpc('join_class', {learner: learner.id, code: value});
     code.value = ''; await refreshAll(t('joinedClass'));
   }); });
   return card(t('joinClassTitle'), t('joinClassLead'), form, null, 'sky');
@@ -872,7 +840,7 @@ function childAccess(l) {
   const shareForm = h('form', {class: 'form'}, h('div', {class: 'grid2'}, field(t('theirEmail'), email), field(t('theyAre'), kind)), h('div', null, share));
   shareForm.addEventListener('submit', e => { e.preventDefault(); busy(share, async () => { await rpc('link_adult', {learner: l.id, email: email.value.trim(), kind: kind.value}); await refreshAll(t('progressShared')); }); });
   const accesses = state.accesses.filter(a => a.learner === l.id);
-  return h('div', {class: 'cols'},
+  return h('div', {class: 'stack group-settings'},
     h('div', {class: 'stack'},
       card(t('studentSignIn'), t('studentSignInLead'), loginForm),
       card(t('shareTitle'), t('shareLead'), h('div', {class: 'stack'}, shareForm, accesses.length ? h('div', {class: 'list'}, accesses.map(a => h('div', {class: 'list-row'}, avatar(a.username), h('div', {class: 'grow'}, h('strong', {text: a.username}), h('div', {class: 'small muted', text: a.kind === 'teacher' ? t('roleTeacher') : t('roleParent')})),
@@ -880,39 +848,18 @@ function childAccess(l) {
           if (!await confirmDialog(t('removeAccessConfirm', {name: a.username}), {confirmLabel: t('remove')})) return;
           await rpc('revoke_adult', {learner: l.id, adult: a.adult}); await refreshAll(t('accessRemoved'));
         })}}, t('removeAccess'))))) : h('p', {class: 'small', text: t('noSharesYet')})))),
-    h('div', {class: 'stack'},
-      card(t('privacyTitle'), null, h('div', {class: 'stack'},
+    l.comparisons ? card(t('privacyTitle'), null, h('div', {class: 'stack'},
         h('div', {class: 'toggle-row'}, h('div', null, h('strong', {text: t('comparisons')}), h('p', {text: t('comparisonsLead')})),
-          toggle(l.comparisons, async value => { await rpc('set_comparisons', {learner: l.id, enabled: value}); await refreshAll(t('saved')); }, t('comparisons')))))));
+          toggle(l.comparisons, async value => { await rpc('set_comparisons', {learner: l.id, enabled: value}); await refreshAll(t('saved')); }, t('comparisons'))))) : null);
 }
 function childClasses(l) {
   const classes = classesOf(l.id);
   return h('div', {class: 'cols'},
-    h('div', {class: 'stack'}, classes.length ? classes.map(c => classForChild(l, c)) : emptyState(t('noClassYet'), t('joinClassLead'))),
-    joinClassCard(l));
+    joinClassCard(l),
+    classes.length ? h('div', {class: 'stack'}, classes.map(c => classForChild(l, c))) : null);
 }
 function classForChild(l, c) {
-  const topic = topicSelect(0, practiceOrder.filter(id => id < 14)), level = levelSelect(0), board = h('div'), challengeBox = h('div');
-  const show = h('button', {type: 'button', class: 'btn secondary sm', text: t('viewScores')});
-  show.addEventListener('click', () => busy(show, async () => {
-    const result = await rpc('class_board', {room: c.id, topic: 0, difficulty: 0});
-    board.replaceChildren(classScoreTable(result.rows));
-  }));
-  const tryChallenge = h('button', {type: 'button', class: 'btn secondary sm', text: t('tryChallenge')});
-  tryChallenge.addEventListener('click', () => busy(tryChallenge, async () => {
-    const challenge = await rpc('new_challenge', {learner: l.id, topic: Number(topic.value), difficulty: Number(level.value)});
-    const answer = h('input', {type: 'number', min: 0, max: 9999, step: 1, inputmode: 'numeric', required: true, style: 'max-width:140px'});
-    const check = h('button', {type: 'submit', class: 'btn primary sm', text: t('checkAnswer')});
-    const form = h('form', {class: 'row'}, h('strong', {text: challenge.prompt}), answer, check);
-    form.addEventListener('submit', e => { e.preventDefault(); busy(check, async () => {
-      const result = await rpc('answer_challenge', {challenge: challenge.id, value: Number(answer.value), helped: false});
-      challengeBox.replaceChildren(badge(result.correct ? t('correctAnswer') : t('answerWas', {n: result.answer}), result.correct ? 'good' : 'warn'));
-    }); });
-    challengeBox.replaceChildren(form); answer.focus();
-  }));
-  return card(c.name, t('teacherIs', {name: c.teacher}), h('div', {class: 'stack'},
-    h('details', {class: 'fold'}, h('summary', {text: t('classBoard')}), h('p', {class: 'small', text: t('classBoardLead')}),
-      h('div', {class: 'grid2', style: 'margin:10px 0'}, field(t('topic'), topic), field(t('difficulty'), level)), h('div', {class: 'row'}, show, tryChallenge), board, challengeBox)),
+  return card(c.name, t('teacherIs', {name: c.teacher}),
     h('button', {type: 'button', class: 'btn danger sm', on: {click: e => busy(e.currentTarget, async () => {
       if (!await confirmDialog(t('leaveClassConfirm', {name: l.nickname, room: c.name}), {confirmLabel: t('leaveClass')})) return;
       await rpc('leave_class', {room: c.id, learner: l.id}); await refreshAll(t('membershipRemoved'));
@@ -921,16 +868,19 @@ function classForChild(l, c) {
 
 // ---------- Settings ----------
 function pageSettings() {
+  const setting = (key, options, current, onChange) => h('div', {class: 'field'},
+    h('span', {text: t(key)}), segmented(options, current, onChange, t(key)));
   return [...pageHead({title: t('navSettings'), subtitle: t('settingsLead')}),
     h('div', {class: 'cols'}, h('div', {class: 'stack'},
       card(t('yourRole'), t('yourRoleLead'), h('div', {class: 'stack'}, h('p', {style: 'color:var(--ink)'}, t('currentRole') + ': ', h('strong', {text: roleLabel(state.role)})),
         h('div', null, h('button', {type: 'button', class: 'btn secondary', on: {click: () => chooseRole(false)}}, icon('edit'), t('changeRole'))))),
       card(t('appearance'), null, h('div', {class: 'stack'},
-        field(t('language'), segmented([['tr', 'Türkçe'], ['en', 'English']], lang, value => { setLang(value); render(); })),
-        field(t('theme'), segmented([['light', t('themeLight')], ['dark', t('themeDark')], ['system', t('themeSystem')]], themeChoice, value => { setTheme(value); render(); }))))),
+        setting('language', [['tr', 'Türkçe'], ['en', 'English']], lang, value => { setLang(value); render(); }),
+        setting('theme', [['light', t('themeLight')], ['dark', t('themeDark')], ['system', t('themeSystem')]], themeChoice, value => { setTheme(value); render(); })))),
     card(t('account'), null, h('div', {class: 'stack'}, h('div', {class: 'who'}, avatar(state.username, 'lg'), h('div', null, h('strong', {text: state.username}), h('small', {text: roleLabel(state.role)}))),
       h('p', {class: 'small', text: t('accountLead')}),
-      h('div', {class: 'row'}, h('button', {type: 'button', class: 'btn secondary', on: {click: e => busy(e.currentTarget, () => refreshAll(t('refreshed')))}}, icon('refresh'), t('refresh')),
+      h('div', {class: 'row'},
+        h('button', {type: 'button', class: 'btn secondary', on: {click: e => busy(e.currentTarget, () => refreshAll(t('refreshed')))}}, icon('refresh'), t('refresh')),
         h('button', {type: 'button', class: 'btn danger', on: {click: e => busy(e.currentTarget, signOut)}}, icon('logout'), t('signOut'))))))];
 }
 function notFound() { return emptyState(t('notFoundTitle'), t('notFoundText'), h('a', {class: 'btn primary', href: '#/home', text: t('backHome')})); }
@@ -938,22 +888,25 @@ function notFound() { return emptyState(t('notFoundTitle'), t('notFoundText'), h
 // ---------- Dialogs: classes and learners ----------
 function openCreateClass() {
   const name = h('input', {maxlength: 60, placeholder: t('classNamePlaceholder'), required: true});
-  modal({title: t('newClass'), subtitle: t('newClassLead'), body: field(t('className'), name), actions: [{label: t('cancel')}, {label: t('createClass'), kind: 'primary', run: async () => {
+  const addStudents = h('input', {type: 'checkbox'});
+  modal({title: t('newClass'), subtitle: t('newClassLead'), body: [field(t('className'), name),
+    h('label', {class: 'check'}, addStudents, t('addAfterCreate'))], actions: [{label: t('cancel')}, {label: t('createClass'), kind: 'primary', run: async () => {
     if (!name.value.trim()) throw Error(t('nameRequired'));
     const room = await rpc('create_class', {name: name.value.trim()});
     if (state.role === 'parent') { await rpc('set_portal_role', {choice: 'both'}); }
     invalidate(); await loadState(); view = 'teacher'; store.set('starfall.view', 'teacher');
     go('#/class/' + room + '/students'); toast(t('classCreated'));
+    if (addStudents.checked) openCreateStudents(room);
   }}]});
   name.focus();
 }
-function openAddChild(start = 'new') {
+function openAddChild(start = 'code') {
   let mode = start === 'code' ? 'code' : 'new';
   const name = h('input', {maxlength: 20, required: true});
   const code = h('input', {maxlength: 16, placeholder: 'ABCDE-FGHJK', autocomplete: 'off', spellcheck: 'false', class: 'mono code-input'});
   const pane = h('div');
   const show = () => { pane.replaceChildren(mode === 'new' ? field(t('nickname'), name, t('addChildLead')) : field(t('parentCode'), code, t('parentCodeHint'))); (mode === 'new' ? name : code).focus(); };
-  modal({title: t('addChild'), body: [segmented([['new', t('newChildProfile')], ['code', t('haveParentCode')]], mode, value => { mode = value; show(); }, t('addChild')), pane],
+  modal({title: t('addChild'), body: [segmented([['code', t('haveParentCode')], ['new', t('newChildProfile')]], mode, value => { mode = value; show(); }, t('addChild')), pane],
     actions: [{label: t('cancel')}, {label: t('addChild'), kind: 'primary', run: async () => {
       let learner;
       if (mode === 'new') {
@@ -1003,7 +956,13 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
   const owned = ownedClasses();
   const who = whoPicker({room, members, learner, onChange: () => update()});
   const topicSel = topicSelect(topic), levelSel = levelSelect(difficulty);
-  const skills = skillPair(topicSel, levelSel, () => { if (source === 'history' && kind === 'set' && pairs?.size) historySet.ensure(); warn(); });
+  const skills = skillPair(topicSel, levelSel, () => {
+    if (kind === 'set') {
+      if (source === 'history' && pairs?.size) historySet.ensure();
+      else if (source === 'free') freeSet.align();
+    }
+    warn();
+  });
   const topicWork = topicDetails(amount, () => warn());
   const preview = h('div', {class: 'send-preview small', 'aria-live': 'polite'});
   const example = h('p', {class: 'small send-example'});
@@ -1050,7 +1009,6 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
   async function update() {
     const my = ++token, reason = kindBlocked(kind);
     [...kindSeg.children].forEach((b, i) => b.classList.toggle('off', Boolean(kindBlocked(['topic', 'set'][i]))));
-    lead.textContent = t('sendLead_' + source + '_' + kind) + (kind === 'set' ? ' ' + t('setScope') : '');
     options.hidden = !!setBlocked() && source === 'free' && kind === 'topic';
     options.querySelector('summary').textContent = source === 'free' && kind === 'topic' ? t('assignmentOptions') :
       t(source === 'free' ? 'sourceFree' : 'sourceHistory') + ' · ' + t(kind === 'topic' ? 'assignTopic' : 'questionSetShort');
@@ -1074,7 +1032,8 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
     const ids = who.members();
     if (source === 'free') {
       skills.all(kind === 'set' ? SET_TOPICS : practiceOrder);
-      if (!needsHistory) { freeSet.setFacts([]); freeSet.refresh(); }
+      if (kind === 'set') freeSet.align();
+      if (kind === 'set' && !needsHistory) { freeSet.setFacts([]); freeSet.refresh(); }
     }
     pairs = null;
     send.disabled = !ids.length || needsHistory;
@@ -1088,8 +1047,10 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
       const [data, list] = await Promise.all([yearSkills(who.room, learner), yearMistakes(ids)]);
       if (my !== token) return;
       if (summaryFor !== data) { summaryFor = data; summary = solvedSummary(data, () => update()); }
-      const found = summary.update(ids, list, source === 'free', kind === 'set');
-      put(helperSlot, [summary.el]);
+      const found = summary.update(ids, kind === 'set' ? [] : list, source === 'free', kind === 'set');
+      // A free set needs only its questions. Keep the full history optional.
+      put(helperSlot, source === 'free' && useMistakes.free && kind === 'set'
+        ? [h('p', {class: 'small', text: t('matchesOnly')})] : [summary.el]);
       facts = list.map(f => f.fact);
       if (source === 'free') {
         if (needsHistory) { freeSet.setFacts(facts); freeSet.refresh(); }
@@ -1120,14 +1081,25 @@ function openSendModal({amount = 10, room = null, members = null, topic = 0, dif
     } catch { /* Missing queue data must never be treated as an empty queue. */ }
     throw Error(t('queueUnavailable'));
   }
+  const examples = new Map();
+  function setExample(skill, level) {
+    const key = skill + ':' + level;
+    if (!examples.has(key)) examples.set(key, makeQuestion(skill, level));
+    return examples.get(key);
+  }
   async function warn() {
     const ids = !kindBlocked(kind) ? who.members() : [];
     const skill = Number(topicSel.value), level = Number(levelSel.value);
+    const topicOnly = kind === 'topic' && !SET_TOPICS.includes(skill);
+    kindSeg.children[1].disabled = topicOnly;
+    lead.textContent = topicOnly ? t('topicOnly') : t('sendLead_' + source + '_' + kind) + (kind === 'set' ? ' ' + t('setScope') : '');
     const amount = kind === 'topic' ? topicWork.amount() : details().size();
     const available = source !== 'history' || pairs?.size;
-    const label = kind === 'topic' ? topicName(skill) + ' · ' + levelName(level) : t('questionSetShort');
-    example.hidden = kind !== 'topic' || !available || !!kindBlocked(kind);
-    example.textContent = example.hidden ? '' : t('sampleQuestion', {q: puzzleExample(skill, level)});
+    const label = kind === 'topic' ? skillName(skill, level) : t('questionSetShort') + ' · ' + topicName(skill);
+    example.hidden = !available || !!kindBlocked(kind);
+    const sample = kind === 'set' ? setExample(skill, level) : null;
+    example.textContent = example.hidden ? '' : t('sampleQuestion', {q: sample ?
+      sample.left + ' ' + OPS[sample.op] + ' ' + sample.right + ' = ?' : puzzleExample(skill, level)});
     preview.textContent = !ids.length ? t('chooseStudents') : !available ? '' :
       kind === 'topic' && !topicWork.valid() ? t('checkAmount') :
       [who.value() === null ? findClass(who.room)?.name + ' · ' + t('targetClass') : nameList(ids.map(id => findLearner(id)?.nickname || '?')), label,
@@ -1394,7 +1366,8 @@ function setDetails({skills, onChange, start = 'blank', readOnly = false, questi
     if (rows.children.length >= 20) return;
     const left = h('input', {type: 'number', min: 0, max: 999, step: 1, inputmode: 'numeric', required: true, readOnly, value: String(q.left), 'aria-label': t('firstNumber')});
     const right = h('input', {type: 'number', min: 0, max: 999, step: 1, inputmode: 'numeric', required: true, readOnly, value: String(q.right), 'aria-label': t('secondNumber')});
-    const op = select(Object.entries(OPS).map(([v, s]) => [v, s]), q.op, {'aria-label': t('operation'), disabled: readOnly});
+    const allowed = setOperations(Number(skills.value.split(':')[0]));
+    const op = select(allowed.map(v => [v, OPS[v]]), q.op, {'aria-label': t('operation'), disabled: readOnly || allowed.length === 1});
     const clear = () => { right.removeAttribute('aria-invalid'); right.title = ''; };
     left.addEventListener('input', clear); right.addEventListener('input', clear); op.addEventListener('change', clear);
     const row = h('div', {class: 'q-row'}, h('span'), left, op, right, h('button', {type: 'button', class: 'btn ghost sm icon', 'aria-label': t('removeQuestion'), on: {click: () => { edited = true; notice.textContent = ''; row.remove(); number(); }}}, icon('x')));
@@ -1413,6 +1386,21 @@ function setDetails({skills, onChange, start = 'blank', readOnly = false, questi
     notice.textContent = rows.children.length < Number(count.value) ? t('fewerQuestions', {n: rows.children.length}) : '';
     if (!title.value.trim() || title.value === autoTitle) title.value = autoTitle = t('practiceTitle', {skill: topicName(topic)});
   };
+  let aligned = skills.value;
+  const align = () => {
+    if (aligned === skills.value) return;
+    aligned = skills.value;
+    if (!edited && filledFrom) { fill(); return; }
+    const topic = Number(aligned.split(':')[0]), allowed = setOperations(topic);
+    for (const {fields: {op}} of rows.children) {
+      const old = op.value;
+      op.replaceChildren(...allowed.map(v => h('option', {value: v, text: OPS[v]})));
+      op.value = allowed.includes(old) ? old : allowed[0];
+      op.disabled = readOnly || allowed.length === 1;
+    }
+    if (title.value === autoTitle) title.value = autoTitle = t('practiceTitle', {skill: topicName(topic)});
+    if (edited) notice.textContent = t('checkSetTopic');
+  };
   if (start === 'fill') fill(); else if (start === 'given') questions.forEach(q => addRow(q)); else if (start === 'blank') addRow();
   return {
     el: [field(t('activityName'), title),
@@ -1420,7 +1408,7 @@ function setDetails({skills, onChange, start = 'blank', readOnly = false, questi
         h('button', {type: 'button', class: 'btn secondary sm', on: {click: fill}}, icon('refresh'), t('fillQuestions'))),
       notice, h('div', {class: 'field'}, h('span', {text: t('questionsUpTo20')}), rows), readOnly ? h('p', {class: 'small', text: t('solvedSetHint')}) : h('div', null, addButton),
       h('p', {class: 'small', text: t('activityFootnote')})],
-    fill,
+    fill, align,
     // New mistakes make the next ensure() fill again.
     setFacts(list) { if (list.join('|') !== mistakes.join('|')) { mistakes = list; stale = true; } },
     clear() { rows.replaceChildren(); filledFrom = null; },
@@ -1440,7 +1428,9 @@ function setDetails({skills, onChange, start = 'blank', readOnly = false, questi
       for (const row of rows.children) {
         const {left, op, right} = row.fields;
         const q = {left: Number(left.value), op: op.value, right: Number(right.value)};
-        const problem = left.value === '' || right.value === '' ? t('qWholeNumbers') : questionProblem(q);
+        const topic = Number(skills.value.split(':')[0]);
+        const problem = left.value === '' || right.value === '' ? t('qWholeNumbers') :
+          questionProblem(q) || (!fitsSetTopic(q, topic) ? t('wrongSetTopic', {topic: topicName(topic)}) : '');
         if (problem) { right.setAttribute('aria-invalid', 'true'); right.title = problem; right.focus(); throw Error(t('questionN', {n: list.length + 1}) + ': ' + problem); }
         list.push(q);
       }
@@ -1493,7 +1483,7 @@ function solvedSummary(data, onRule) {
     const list = [...agg.values()].sort((a, b) => (pct(a.correct, a.first) ?? 101) - (pct(b.correct, b.first) ?? 101) || b.mistakes - a.mistakes);
     note.textContent = !ids.length ? t('chooseStudents') : !pairs.size ? (free ? t('noAnswersFree') : rule === 'all' && ids.length > 1 ? t('noSharedSolved') : t('noSolvedYet')) : t(free ? 'struggleLeadFree' : 'solvedLead');
     const many = ids.length > 1 ? ids.length : 0;
-    const facts = mistakes.slice(0, 12);
+    const facts = mistakes.slice(0, 5);
     body.replaceChildren(...list.slice(0, 5).map(e => row(e, many)),
       list.length > 5 ? h('details', {class: 'fold'}, h('summary', {text: t('solvedShowAll', {n: list.length})}), ...list.slice(5).map(e => row(e, many))) : '',
       facts.length ? h('div', {class: 'row', style: 'gap:6px'}, h('small', {class: 'muted', text: t('frequentMistakes')}),

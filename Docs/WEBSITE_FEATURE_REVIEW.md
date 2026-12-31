@@ -1,10 +1,20 @@
 # Starfall+ website review
 
-30 December 2026 · 160 decisions · 90 keep · 20 simplify · 33 hide · 17 remove
+Original inventory, 30 December 2026 · 160 decisions · 90 keep · 20 simplify · 33 hide · 17 remove
 
 **Start here.** Keep the teacher journey to Groups → Students → Assign practice → Results. Keep the parent journey to My children → Next in the game → Progress. Give account setup its own place.
 
-This records the original recommendations. W083 is complete on the combined branch. The other removal decisions remain open. Hide means keep available on demand. The final section identifies features already hidden. IDs are stable for this review.
+## Review applied on 31 December
+
+The numbered entries below describe the earlier interface at the time of review. The owner supplied decisions through W090. The same simplicity and evidence criteria were applied to W091–W160. See [current verification and release limits](PROJECT_STATUS.md).
+
+- **W001–W044** — Bot, one portal entry, free-play downloads, shared adult sign-in, role-specific home pages, group and child shortcuts. Keep language, appearance, refresh, calendar and sign-out available.
+- **W045–W082** — Group check-ins, named suggestions, first tries and independent work with counts. Keep individual cards and private copying. Show the parent address beside its student. Use a replacement card for lost passwords and a confirmed transfer for parent invitations.
+- **W083–W114** — Choose recipients, topic, level, quantity and deadline first. Keep history and custom sets under the optional controls. Restrict signs, examples and past mistakes to compatible work. Preserve pending assignments unless the adult explicitly chooses to replace them.
+- **W115–W138** — Show status, answers, retries, recorded help and topic breakdowns. Remove guessed causes and the before/during comparison. Keep set runs separate and preserve completion on replay.
+- **W139–W160** — Show each child’s actual next work. Keep joining, sharing, permissions and privacy available. Retire the separate portal challenge and rankings from navigation. Keep legacy consent withdrawal, stored groups and earlier results. Hide group boards, feeds and session charts.
+
+## Original inventory and recommendations
 
 ## Issues in priority order
 

@@ -138,7 +138,7 @@ test('a blocked clipboard does not mark one-time cards as saved', async () => {
   const prompts = [];
   const show = runInNewContext([copy, cards, 'showLoginCards'].join('\n'), {
     navigator: {clipboard: {async writeText() { if (!copied) throw Error('denied'); }}},
-    t: key => key, h() {}, toast() {}, icon() {}, formatCode: () => '', modal: config => { actions = config.actions; },
+    t: key => key, h() {}, stackOnPhone: x => x, toast() {}, icon() {}, formatCode: () => '', modal: config => { actions = config.actions; },
     confirmDialog: async message => { prompts.push(message); return message === 'copyPrivateList'; }
   });
   show([{nickname: 'Sample'}], 'Group');
@@ -150,4 +150,80 @@ test('a blocked clipboard does not mark one-time cards as saved', async () => {
   await run('copyList');
   assert.equal(await run('done'), undefined);
   assert.equal(prompts.length, 3);
+});
+
+test('all custom set topics constrain generated questions and previous mistakes', () => {
+  const {SET_TOPICS, generateQuestions, fitsSetTopic, topicQuestion, inferSetTopic} =
+    runInNewContext(insights + '\n;({SET_TOPICS, generateQuestions, fitsSetTopic, topicQuestion, inferSetTopic})');
+  const signs = ['+', '-', '-', '*', '/', '+-*/', '-', '-', '+', '+', '+', '+', '+', '-',
+    '', '', '', '', '', '/', '', '+-', '*/', '', ''];
+  const mixed = ['0:4+2', '1:8-4', '3:2*4', '4:16/2', '9+0', '8-1', '6/0', '8:3+3', '2:7+3=?10'];
+  for (const [topic, allowed] of signs.entries()) {
+    assert.equal(SET_TOPICS.includes(topic), !!allowed);
+    for (const level of [0, 1]) {
+      const qs = generateQuestions(topic, level, 20, mixed);
+      assert.equal(qs.length > 0, Boolean(allowed));
+      assert.ok(qs.every(q => allowed.includes(q.op) && fitsSetTopic(q, topic)));
+      assert.equal(new Set(qs.map(q => q.left + q.op + q.right)).size, qs.length);
+    }
+  }
+  assert.equal(topicQuestion('0:4+2', 1), null);
+  assert.equal(topicQuestion('1:9-2', 0), null);
+  assert.equal(topicQuestion('8:3+3', 0), null);
+  assert.equal(topicQuestion('9-1', 1).op, '-');
+  assert.equal(fitsSetTopic({left: 3, op: '+', right: 4}, 8), false);
+  assert.equal(fitsSetTopic({left: 10, op: '/', right: 5}, 19), false);
+  assert.equal(inferSetTopic([{left: 7, op: '-', right: 4}, {left: 5, op: '*', right: 4}]), 5);
+});
+
+test('generated cards meet sign-in requirements and each invitation stays with one student', async () => {
+  const accounts = await script('accounts.js');
+  const make = runInNewContext(accounts.slice(accounts.indexOf('const CARD_WORDS'), accounts.indexOf('const TURKISH_LETTERS')) + '\nmakePassword', {crypto: globalThis.crypto});
+  for (let i = 0; i < 1000; i++) {
+    const password = make();
+    assert.match(password, /^[a-z]{4,}-[a-z]{3,}-[0-9]{3}$/);
+    assert.ok(password.length >= 12);
+  }
+  const parse = runInNewContext(accounts.slice(accounts.indexOf('const EMAIL_AT_END'), accounts.indexOf('async function sendInvites')) + '\nsplitNameEmail');
+  const input = ['Ada', 'Bora Doe parent@example.test', 'Can', 'Sena, second@example.test'];
+  assert.deepEqual(input.map(parse).map(r => [r.name, r.email]), [
+    ['Ada', ''], ['Bora Doe', 'parent@example.test'], ['Can', ''], ['Sena', 'second@example.test']
+  ]);
+});
+
+test('topic rows keep helped answers separate and preserve missing evidence', () => {
+  const topics = runInNewContext(insights + '\npracticeTopics', {practiceOrder: [0, 1]});
+  const rows = topics([{topic: 0, questions: 4, first_correct: 4, independent_correct: 2},
+    {topic: 0, questions: 3, first_correct: 2, independent_correct: 1}, {topic: 1, questions: 1, first_correct: 1}]);
+  assert.deepEqual(Array.from(rows, r => [r.questions, r.first_correct, r.independent_correct]), [[7,6,3],[1,1,null]]);
+});
+
+test('check-ins use regular first answers with help, not all taps or question set replays', () => {
+  const {practiceOverview, attentionReasons} = runInNewContext(insights + '\n;({practiceOverview, attentionReasons})',
+    {pct: (n,d) => d ? Math.round(100*n/d) : null, t: (key, fields) => ({key, ...fields}), daysSince: () => 1});
+  const base = {id: 'a', last_seen: 'today', answers: 100, help: 90, supported: 60};
+  const overview = n => practiceOverview({students: [base], skills: [
+    {learner: 'a', first: 6, first_correct: 6, supported: 1}, {learner: 'a', first: 4, first_correct: 4, supported: n}
+  ]}).students[0];
+  assert.equal(attentionReasons(overview(1)).length, 0);
+  assert.deepEqual(attentionReasons(overview(2))[0].text, {key: 'reasonHelp', n: 3, total: 10});
+});
+
+test('a shared computer cannot transfer a child before the adult confirms the account', async () => {
+  const views = await script('views.js');
+  const code = views.slice(views.indexOf('async function claimPending()'), views.indexOf('const base64 ='));
+  const calls = [];
+  let approved = false;
+  const claim = runInNewContext(code + '\nclaimPending', {
+    state: {username: 'Sample', role: 'parent'}, pendingClaim: () => 'example', store: {set() {}},
+    t: (key, params) => key === 'confirmLink' ? params.user : key,
+    confirmDialog: async message => { assert.equal(message, 'Sample'); return approved; },
+    rpc: async action => { calls.push(action); return 'sample-child'; },
+    invalidate() {}, loadState() {}, history: {replaceState() {}}, render() {}, findLearner() {}, toast() {}
+  });
+  assert.equal(await claim(), false);
+  assert.deepEqual(calls, []);
+  approved = true;
+  assert.equal(await claim(), true);
+  assert.deepEqual(calls, ['claim_learner']);
 });

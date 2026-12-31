@@ -321,7 +321,9 @@ test('real Postgres: teacher dashboard roles, groups, targeted work, overview an
  assert.deepEqual(overview.students.map(s=>s.nickname),['Comet cat','Moon fox','Star owl']);
  const foxRow = overview.students.find(s=>s.id===fox);
  assert.equal(foxRow.first,8); assert.equal(foxRow.first_correct,7); assert.equal(foxRow.sessions,1); assert.equal('focus_allowed' in foxRow,false);
- assert.equal(overview.operations.find(o=>o.learner===fox && o.op==='-').first,6);
+ // The exact set has its own results. Only the six regular tries belong to the trend.
+ assert.equal(foxRow.recent_first,6);
+ assert.equal(overview.operations.find(o=>o.learner===fox && o.op==='-').first,5);
  assert.equal(overview.skills.find(s=>s.learner===fox && s.topic===1 && s.difficulty===1).first_correct,4);
  assert.equal(overview.skills.find(s=>s.learner===fox && s.topic===1 && s.difficulty===1).independent_correct,2);
  const foxActivity = overview.activities.find(a=>a.id===forFox);
@@ -1008,7 +1010,7 @@ test('real Postgres: queue order and set questions stay with their owners', asyn
  assert.equal((await call('learner_queues',[fox]))[0].items.find(q => q.id === foxWork).questions.length,2);
 });
 
-test('a topic answer only advances its assigned work and a retry is not another first try', async t => {
+test('topic answers advance only assigned work and shorter replays preserve completed sets', async t => {
  const db = await setup();
  t.after(() => db.close());
  const [parent,teacher,login] = [1,2,3].map(n => '00000000-0000-0000-0000-00000000050'+n);
@@ -1057,4 +1059,28 @@ test('a topic answer only advances its assigned work and a retry is not another 
  assert.deepEqual(mistakes.map(x=>x.assignment).sort(),[first,null].sort());
  await actor(parent);
  assert.equal((await call('assignment_mistakes',home)).length,0);
+
+ // Completing a set stays complete when the next run is shorter but scores higher.
+ await actor(teacher);
+ const setId = await call('publish_activity',room,'Check replays',JSON.stringify([
+   {left:4,op:'+',right:1},{left:7,op:'+',right:1}
+ ]));
+ await actor(login);
+ const play = (id,session,stage,value) => call('record_device_attempt',String(id).padStart(32,'d'),fox,JSON.stringify({
+   Kind:'activity_answer',Activity:setId,Topic:0,Difficulty:0,Session:session.repeat(32),Stage:stage,
+   Value:value,FirstTry:true,Correct:false,Hint:false,Model:false,Seconds:2
+ }));
+ await play(10,'a',0,4); await play(11,'a',1,7);
+ await play(12,'b',0,5);
+ await db.exec('reset role');
+ await db.query("update public.device_attempts set recorded_at=now()-interval '2 days' where event->>'Activity'=$1 and event->>'Session'=$2",[setId,'a'.repeat(32)]);
+ await actor(teacher);
+ const resultForSet = async () => (await call('class_overview',room,30)).activities.find(a=>a.id===setId).results[0];
+ const partial = await resultForSet();
+ assert.deepEqual([partial.answered,partial.correct,partial.runs],[2,0,2]);
+ assert.ok(Date.parse(partial.last_seen)>Date.now()-86400000);
+ await actor(login); await play(13,'b',1,8);
+ await actor(teacher);
+ const completed = await resultForSet();
+ assert.deepEqual([completed.answered,completed.correct,completed.runs],[2,2,2]);
 });
