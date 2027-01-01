@@ -266,9 +266,9 @@ function managedAccount(l) {
     h('div', {class: 'stack'}, card(t('studentSignIn'), t('managedSignInLead'), loginForm), codeCard),
     h('div', {class: 'stack'},
       card(t('studentName'), t('studentNameLead'), nameForm),
-      l.comparisons ? card(t('privacyTitle'), t('managedPrivacyLead'), h('div', {class: 'stack'},
+      card(t('privacyTitle'), t('managedPrivacyLead'), h('div', {class: 'stack'},
         h('div', {class: 'toggle-row'}, h('div', null, h('strong', {text: t('comparisons')}), h('p', {text: t('comparisonsLead')})),
-          toggle(l.comparisons, async value => { await rpc('set_comparisons', {learner: l.id, enabled: value}); await refreshAll(t('saved')); }, t('comparisons'))))) : null,
+          toggle(l.comparisons, async value => { await rpc('set_comparisons', {learner: l.id, enabled: value}); await refreshAll(t('saved')); }, t('comparisons'))))),
       card(t('deleteAccount'), t('deleteAccountLead'), h('div', null, remove))));
 }
 

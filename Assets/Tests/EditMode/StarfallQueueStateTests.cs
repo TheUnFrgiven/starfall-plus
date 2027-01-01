@@ -228,4 +228,20 @@ public sealed class StarfallQueueStateTests
         Assert.AreEqual(2, state.Items[1].difficulty);
         Assert.AreEqual("0.2.0", JsonUtility.FromJson<StarfallGameSupport>("{\"min_version\":\"0.2.0\"}").min_version);
     }
+
+    [Test]
+    public void MissingStageSurvivesRestartWithoutReplayingAnUploadedAnswer()
+    {
+        var set = Set("s", 1, new string('b', 32));
+        set.answeredStages = new[] { 2, 2, 99, -1 };
+        var state = new StarfallQueueState();
+        state.Apply(new[] { set, Topic("next", 2) });
+        var resumed = new StarfallQueueState();
+        resumed.Restore(state.Save());
+        Assert.AreEqual(3, resumed.QuestionsLeft);
+        Assert.AreEqual(1, resumed.FrontStage);
+        Assert.IsTrue(resumed.AdvanceServedSet("s", set.run, 1));
+        Assert.AreEqual("next", resumed.Front.id);
+        Assert.AreEqual(2, resumed.QuestionsLeft);
+    }
 }

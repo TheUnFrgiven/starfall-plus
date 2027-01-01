@@ -14,7 +14,7 @@ public sealed partial class StarfallPlusGame
     private readonly StarfallQueueState queueState = new StarfallQueueState();
     private float queueCheckedAt = -QueueRefreshSeconds;
     private bool loadingQueue;
-    private int queueSession;
+    private int queueSession, attemptSequence;
 
     private bool HasAssignedWork => !gameOutdated && accountLearner.Length > 0 && !queueState.IsEmpty;
     private StarfallQueueItem QueueFront => queueState.Front;
@@ -34,6 +34,7 @@ public sealed partial class StarfallPlusGame
     {
         string learner = accountLearner;
         int session = queueSession;
+        int sequence = attemptSequence;
         var pendingAtRequest = cloudAttempts.ToArray();
         // Failures keep the last known queue, also without internet; the learner never sees a connection message for this.
         yield return OnlineRequest("/rest/v1/rpc/student_queue", Body("learner", learner), text =>
@@ -41,7 +42,11 @@ public sealed partial class StarfallPlusGame
             if (session != queueSession || learner != accountLearner || gameOutdated || signingOut) return;
             StarfallQueue parsed = null;
             try { parsed = JsonUtility.FromJson<StarfallQueue>(text); } catch (ArgumentException) { }
-            if (parsed?.items != null) ApplyAssignedQueue(parsed.items, pendingAtRequest);
+            if (parsed?.items == null) return;
+            // Trust the server after uploads settle. Preserve the run of any question already on screen.
+            if (pendingAtRequest.Length == 0 && sequence == attemptSequence && menuOpen && !studySession && currentActivity == null)
+                queueState.Clear();
+            ApplyAssignedQueue(parsed.items, pendingAtRequest);
         }, failed: _ => { });
         if (session == queueSession) loadingQueue = false;
     }

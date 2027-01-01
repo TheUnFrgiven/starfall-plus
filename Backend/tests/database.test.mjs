@@ -1084,3 +1084,91 @@ test('topic answers advance only assigned work and shorter replays preserve comp
  const completed = await resultForSet();
  assert.deepEqual([completed.answered,completed.correct,completed.runs],[2,2,2]);
 });
+
+test('out-of-order set uploads keep gaps open and untagged answers advance only one assignment', async t => {
+ const db = await setup();
+ t.after(() => db.close());
+ const [parent,teacher,login] = [1,2,3].map(n => '00000000-0000-0000-0000-00000000050'+n);
+ const insertUser = (id,handle,app = {}) => db.query('insert into auth.users values($1,$2,now(),$3,$4)',
+   [id,handle+'@example.test',JSON.stringify({username:handle,portal_account:true}),JSON.stringify(app)]);
+ const actor = async (id,role='authenticated') => {
+   await db.exec('reset role');
+   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);
+   await db.exec('set role '+role);
+ };
+ const call = async (name,...args) => (await db.query(
+   'select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') result',args)).rows[0].result;
+ await insertUser(parent,'due_parent'); await insertUser(teacher,'due_teacher');
+ await actor(parent);
+ const fox = await call('add_learner','Moon fox');
+ await db.exec('reset role'); await insertUser(login,'moon_fox',{starfall_learner:fox});
+ await actor(teacher); const room = await call('create_class','Due class');
+ await actor(parent); await call('join_class',fox,room);
+ await actor(teacher);
+ const first = await call('assign_practice',room,24,0,3,null,[fox]);
+ const second = await call('assign_practice',room,24,0,3,null,[fox]);
+ await actor(parent);
+ const home = await call('assign_practice',null,24,0,3,null,[fox]);
+ await actor(login);
+ const log = (id, fields) => call('record_device_attempt',String(id).padStart(32,'c'),fox,JSON.stringify({
+   Kind:'answer',Topic:24,Difficulty:0,Fact:'24:3 + 4 = 7   ?',Value:1,FirstTry:true,
+   Correct:true,Independent:true,Hint:false,Model:false,Seconds:2,Assignment:first,...fields
+ }));
+ const remaining = async () => (await call('student_queue',fox)).items;
+ const left = async () => (await remaining()).reduce((sum,q) => sum + q.remaining,0);
+ assert.equal(await left(),9);
+ await log(1,{Assignment:undefined});
+ await log(1,{Assignment:undefined});
+ assert.equal(await left(),8);
+ await log(2,{Assignment:''});
+ await log(3,{Assignment:undefined});
+ assert.equal(await left(),6);
+ await log(4,{Assignment:undefined});
+ assert.equal(await left(),5);
+ await actor(teacher);
+ const setId=await call('publish_activity',room,'Missing middle',JSON.stringify([
+   {left:4,op:'+',right:1},{left:7,op:'+',right:1},{left:2,op:'+',right:4}]));
+ await actor(login);
+ const play=(id,session,stage,value)=>log(id,{Kind:'activity_answer',Activity:setId,Session:session.repeat(32),Stage:stage,Value:value,Assignment:undefined});
+ await play(10,'a',2,6); await play(11,'a',0,5); await play(12,'b',1,8);
+ const partial=(await remaining()).find(x=>x.id===setId);
+ assert.equal(partial?.stage,1);
+ assert.deepEqual(partial.answeredStages,[2]);
+ await actor(teacher);
+ const [view]=await call('learner_queues',[fox]);
+ assert.equal(view.items.find(x=>x.id===setId).done,2);
+ const report=await call('class_overview',room,30);
+ assert.equal(report.activities.find(x=>x.id===setId).results[0].answered,2);
+ await actor(login);
+ await play(13,'a',1,8); await play(14,'a',1,8);
+ assert.equal((await remaining()).some(x=>x.id===setId),false);
+ await actor(teacher);
+ const completed=(await call('class_overview',room,30)).activities.find(x=>x.id===setId).results[0];
+ assert.deepEqual([completed.answered,completed.correct,completed.runs],[3,3,2]);
+ assert.deepEqual((await call('class_board',room,0,0)).rows,[]);
+ await actor(parent); await call('set_comparisons',fox,true);
+ await actor(login);
+ const board = async () => call('student_class_board',fox);
+ const initial = await board();
+ assert.equal(initial.groups[0].name,'Due class');
+ assert.deepEqual(initial.rows,initial.groups[0].rows);
+ assert.equal(initial.rows[0].points,4); // One distinct regular fact plus three set facts.
+ for (const [i,extra] of [{Hint:true},{Model:true},{Independent:false},{FirstTry:false},{Value:3},{Fact:'0:bad'}].entries())
+   await log(20+i,{Topic:0,Fact:'0:2+2',Value:4,Assignment:'free',...extra});
+ assert.equal((await board()).rows[0].points,4);
+ const facts=[[0,'2+2',4],[1,'5-2',3],[2,'6+4=?10',4],[3,'3*3',9],[4,'8/2',4],
+   [15,'Smaller of 3 and 9 = ?',3],[17,'7 is ?',1],[20,'3*4=?12',4],[23,'3 ? 5 = 15',2],[24,'4 − 2 = 3   ?',0]];
+ for (const [i,[Topic,fact,Value]] of facts.entries())
+   await log(30+i,{Topic,Fact:Topic+':'+fact,Value,Difficulty:1,Assignment:'free'});
+ assert.equal((await board()).rows[0].points,24);
+ for (let i=0;i<12;i++) await log(50+i,{Topic:0,Fact:'0:9+'+i,Value:9+i,Assignment:'free'});
+ const gameRows=(await board()).rows;
+ assert.deepEqual([gameRows[0].questions,gameRows[0].points],[20,30]);
+ await actor(teacher);
+ assert.deepEqual((await call('class_board',room,0,0)).rows,gameRows);
+ await assert.rejects(db.query('select private.weekly_scores($1)',[room]));
+ await actor(parent);
+ assert.deepEqual((await call('class_board',room,0,0)).rows,gameRows);
+ await call('set_comparisons',fox,false);
+ await actor(login); assert.deepEqual((await board()).rows,[]);
+});

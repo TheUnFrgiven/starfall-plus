@@ -1,6 +1,6 @@
 # Starfall+ project record
 
-Updated 31 December 2026. The combined game and portal branch has separate local, fixture and hosted verification records in Docs/PROJECT_STATUS.md.
+Updated 1 January 2027. Classroom 0.2.2 stays on codex/starfall-combined. The live database and invitation service were updated. See Docs/PROJECT_STATUS.md for the hosted migration mapping. The combined game and portal branch has separate local, fixture and hosted verification records in Docs/PROJECT_STATUS.md.
 
 ## Identity and source of truth
 

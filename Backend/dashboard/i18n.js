@@ -195,8 +195,8 @@ const STRINGS = {
   classCode: ['Group code', 'Grup kodu'], classCodeLead: ['Families with an existing profile can join using this group code. For a school account, give the family their private parent code instead.', 'Mevcut profili olan aileler bu grup koduyla katılır. Okul hesabı olan öğrencilere özel veli kodunu verin.'],
   roster: ['Students in this group', 'Gruptaki öğrenciler'], rosterLead: ['A parent can rejoin with the group code.', 'Veli, grup koduyla tekrar katılabilir.'], joined: ['Joined {date}', 'Katılım: {date}'],
   removeStudentConfirm: ['Remove {name} from {room}?', '{name}, {room} grubundan çıkarılsın mı?'], membershipRemoved: ['Group membership removed.', 'Grup üyeliği kaldırıldı.'],
-  classBoard: ['Private group scores', 'Özel grup puanları'], classBoardLead: ['Weekly points come from group challenges here. Easy earns 1 point and Medium earns 2. Up to 20 different questions answered correctly without help count each day.', 'Haftalık puanlar paneldeki grup sorularından gelir. Kolay 1, orta 2 puandır. Her gün yardımsız doğru yanıtlanan en fazla 20 farklı soru sayılır.'],
-  viewScores: ['Show scores', 'Puanları göster'], points: ['Points', 'Puan'], easyCount: ['Easy', 'Kolay'], mediumCount: ['Medium', 'Orta'], hardCount: ['Hard', 'Zor'], noScoresYet: ['No opted-in scores yet.', 'Henüz izinli puan yok.'],
+  classBoard: ['Weekly leaderboard', 'Haftalık sıralama'], classBoardLead: ['Only shared nicknames appear. Correct first answers without help earn 1 point on Easy or 2 on Medium. Up to 20 different questions count each day. Scores reset on Monday (UTC).', 'Yalnızca paylaşıma izin verilen takma adlar görünür. Yardımsız ilk doğru yanıt kolayda 1, ortada 2 puan kazandırır. Günde en fazla 20 farklı soru sayılır. Puanlar pazartesi sıfırlanır (UTC).'],
+  viewScores: ['Show scores', 'Puanları göster'], points: ['Points', 'Puan'], easyCount: ['Easy', 'Kolay'], mediumCount: ['Medium', 'Orta'], hardCount: ['Hard', 'Zor'], noScoresYet: ['No scores shared yet. A parent or the teacher managing the account can turn on sharing under Permissions.', 'Henüz puan paylaşılmadı. Veli veya hesabı yöneten öğretmen İzinler bölümünden paylaşımı açabilir.'],
   topic: ['Topic', 'Konu'], difficulty: ['Difficulty', 'Zorluk'],
 
   // Student
@@ -237,7 +237,7 @@ const STRINGS = {
   noSharesYet: ['Not shared directly with anyone.', 'Kimseyle doğrudan paylaşılmadı.'], removeAccess: ['Remove access', 'Erişimi kaldır'],
   removeAccessConfirm: ['Stop sharing with {name}?', '{name} ile paylaşım durdurulsun mu?'], accessRemoved: ['Access removed.', 'Erişim kaldırıldı.'],
   privacyTitle: ['Permissions', 'İzinler'],
-  comparisons: ['Private group comparisons', 'Özel grup karşılaştırması'], comparisonsLead: ['Show this child’s nickname and weekly points to their groups.', 'Bu çocuğun takma adı ve haftalık puanı grubunda görünsün.'],
+  comparisons: ['Share on the weekly leaderboard', 'Haftalık sıralamada göster'], comparisonsLead: ['Members of this child’s groups can see their nickname and weekly score. This does not affect progress reports.', 'Çocuğun gruplarındaki üyeler takma adını ve haftalık puanını görebilir. Bu ayar gelişim raporlarını etkilemez.'],
   teacherIs: ['Teacher: {name}', 'Öğretmen: {name}'], tryChallenge: ['Try a group challenge', 'Grup sorusunu dene'], checkAnswer: ['Check', 'Kontrol et'],
   correctAnswer: ['Correct!', 'Doğru!'], answerWas: ['The answer was {n}.', 'Cevap {n} idi.'],
   leaveClass: ['Leave group', 'Gruptan ayrıl'], leaveClassConfirm: ['Remove {name} from {room}? You can rejoin with the group code.', '{name}, {room} grubundan ayrılsın mı? Grup koduyla tekrar katılabilirsiniz.'],

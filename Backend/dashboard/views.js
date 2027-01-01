@@ -338,7 +338,27 @@ function classOverview(c, o) {
       card(t('followUp'), null, attentionList(flagged)),
       card(t('nextStep'), t('nextStepLead'), classRecoView(c, o, names))),
     first ? disclosure(t('classBreakdown'), card(t('topicMap'), t('topicMapLead'), heatmap(o)),
-      card(t('byOperation'), t('byOperationLead'), operationsView(o.operations))) : null];
+      card(t('byOperation'), t('byOperationLead'), operationsView(o.operations))) : null,
+    weeklyBoard(c)];
+}
+function weeklyBoard(c) {
+  const box = h('div', {'aria-live': 'polite'});
+  const section = disclosure(t('classBoard'), h('p', {class: 'small', text: t('classBoardLead')}), box);
+  section.addEventListener('toggle', () => {
+    if (!section.open) return;
+    box.replaceChildren(later(async () => {
+      const {rows} = await rpc('class_board', {room: c.id, topic: 0, difficulty: 0});
+      if (!rows.length) return h('p', {text: t('noScoresYet')});
+      let rank = 0;
+      return h('div', {class: 'list'}, rows.map((row, i) => {
+        if (!i || row.points !== rows[i - 1].points) rank = i + 1;
+        return h('div', {class: 'list-row'}, h('span', {text: rank + '.'}),
+          h('strong', {class: 'grow', text: row.nickname}),
+          h('span', {text: t('points') + ' ' + num(row.points)}));
+      }));
+    }));
+  });
+  return section;
 }
 function summaryValue(label, value) {
   return h('div', null, h('span', {text: label}), h('strong', {text: value}));
@@ -848,9 +868,9 @@ function childAccess(l) {
           if (!await confirmDialog(t('removeAccessConfirm', {name: a.username}), {confirmLabel: t('remove')})) return;
           await rpc('revoke_adult', {learner: l.id, adult: a.adult}); await refreshAll(t('accessRemoved'));
         })}}, t('removeAccess'))))) : h('p', {class: 'small', text: t('noSharesYet')})))),
-    l.comparisons ? card(t('privacyTitle'), null, h('div', {class: 'stack'},
+    card(t('privacyTitle'), null, h('div', {class: 'stack'},
         h('div', {class: 'toggle-row'}, h('div', null, h('strong', {text: t('comparisons')}), h('p', {text: t('comparisonsLead')})),
-          toggle(l.comparisons, async value => { await rpc('set_comparisons', {learner: l.id, enabled: value}); await refreshAll(t('saved')); }, t('comparisons'))))) : null);
+          toggle(l.comparisons, async value => { await rpc('set_comparisons', {learner: l.id, enabled: value}); await refreshAll(t('saved')); }, t('comparisons'))))));
 }
 function childClasses(l) {
   const classes = classesOf(l.id);
@@ -859,7 +879,7 @@ function childClasses(l) {
     classes.length ? h('div', {class: 'stack'}, classes.map(c => classForChild(l, c))) : null);
 }
 function classForChild(l, c) {
-  return card(c.name, t('teacherIs', {name: c.teacher}),
+  return card(c.name, t('teacherIs', {name: c.teacher}), weeklyBoard(c),
     h('button', {type: 'button', class: 'btn danger sm', on: {click: e => busy(e.currentTarget, async () => {
       if (!await confirmDialog(t('leaveClassConfirm', {name: l.nickname, room: c.name}), {confirmLabel: t('leaveClass')})) return;
       await rpc('leave_class', {room: c.id, learner: l.id}); await refreshAll(t('membershipRemoved'));

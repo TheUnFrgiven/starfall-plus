@@ -213,7 +213,7 @@ public sealed partial class StarfallPlusGame
     {
         HubHeading("Stats", "Your adventure and learning on this device.");
         if (MenuButton("Open online overview", new Rect(865, 139, 335, 62), Gold, true, true)) Application.OpenURL(OverviewUrl());
-        string[] tabs = { "Learning", "Adventure", "My group" };
+        string[] tabs = { "Learning", "Adventure", "Leaderboard" };
         for (int i = 0; i < 3; i++) if (MenuTab(tabs[i], new Rect(334 + i * 292, 240, 282, 58), profileTab == i)) profileTab = i;
         if (profileTab == 0) { DrawLearningDashboard(); return; }
         if (profileTab == 2) { DrawCloudComparison(); return; }

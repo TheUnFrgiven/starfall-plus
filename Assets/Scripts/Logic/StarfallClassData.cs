@@ -63,6 +63,7 @@ public sealed class StarfallQueueItem
 {
     public string kind = "", id = "", run = "";
     public int topic, difficulty, remaining, stage;
+    public int[] answeredStages;
     public StarfallActivityQuestion[] questions;
 
     public bool IsValid

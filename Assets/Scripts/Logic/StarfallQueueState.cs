@@ -7,7 +7,9 @@ public sealed class StarfallQueueState
 {
     private sealed class Progress
     {
+        // Left is the length of the suffix, including any stages already uploaded out of order.
         public int Left;
+        public readonly HashSet<int> Received = new HashSet<int>();
         public string Run = "";
     }
 
@@ -21,7 +23,7 @@ public sealed class StarfallQueueState
     public int FrontStage => Front == null ? 0 : Front.stage + LocalDone;
     public string Run => Front == null ? "" : progress[Front.id].Run;
     public int PlayTopic => Front == null ? 0 : Front.kind == "set" ? Front.questions[FrontStage].Topic : Front.topic;
-    public int QuestionsLeft => Items.Sum(item => progress[item.id].Left);
+    public int QuestionsLeft => Items.Sum(item => progress[item.id].Left - progress[item.id].Received.Count);
 
     public void Apply(StarfallQueueItem[] items, IEnumerable<StarfallAttempt> pending = null)
     {
@@ -43,6 +45,12 @@ public sealed class StarfallQueueState
             }
             if (previous != null && previous.Run == current.Run)
                 current.Left = Math.Min(current.Left, previous.Left);
+            if (item.kind == "set")
+            {
+                if (previous != null && previous.Run == current.Run) current.Received.UnionWith(previous.Received);
+                current.Received.UnionWith(item.answeredStages ?? Array.Empty<int>());
+                SkipReceived(item, current);
+            }
             progress[item.id] = current;
         }
         Items = waiting.Where(item => progress[item.id].Left > 0).ToArray();
@@ -58,6 +66,7 @@ public sealed class StarfallQueueState
             while (next < item.questions.Length && stages.Contains(next)) next++;
             if (next == item.stage) continue;
             current.Run = run.Key;
+            current.Received.UnionWith(stages);
             current.Left = item.questions.Length - next;
         }
         if (current.Run.Length == 0) current.Run = Guid.NewGuid().ToString("N");
@@ -77,9 +86,19 @@ public sealed class StarfallQueueState
             item.questions.Length - progress[itemId].Left == stage && AdvanceItem(item);
     }
 
+    private static void SkipReceived(StarfallQueueItem item, Progress current)
+    {
+        int length = item.questions.Length;
+        current.Received.RemoveWhere(n => n < length - current.Left || n >= length);
+        while (current.Left > 0 && current.Received.Remove(length - current.Left)) current.Left--;
+    }
+
     private bool AdvanceItem(StarfallQueueItem item)
     {
-        if (--progress[item.id].Left > 0) return false;
+        var current = progress[item.id];
+        current.Left--;
+        if (item.kind == "set") SkipReceived(item, current);
+        if (current.Left > 0) return false;
         Items = Array.FindAll(Items, candidate => candidate.id != item.id);
         return true;
     }
@@ -91,6 +110,7 @@ public sealed class StarfallQueueState
         return new StarfallSavedQueue {
             items = Items.Select(item => new StarfallQueueItem {
                 id = item.id, kind = item.kind, topic = item.topic, difficulty = item.difficulty,
+                answeredStages = progress[item.id].Received.ToArray(),
                 questions = item.questions, run = progress[item.id].Run, remaining = progress[item.id].Left,
                 stage = item.kind == "set" ? item.questions.Length - progress[item.id].Left : 0
             }).ToArray(),

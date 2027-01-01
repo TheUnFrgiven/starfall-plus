@@ -51,7 +51,7 @@ An adult signs up with a username, adult email and password, or Google when conf
 
 Portal email signups add student profiles as needed. Teacher access comes from a parent-approved membership or explicit parent link. Editable auth metadata never assigns teacher privileges or access to another learner.
 
-Comparisons default off. A parent must explicitly enable nickname-only comparisons. All boards are private to a class, use one topic and difficulty, and reset weekly in UTC. There is no public child directory, chat, location, birthdate or child email collection.
+Weekly scores default to private. A parent or the teacher managing the login can opt a child in or out under Permissions. Only members of that group can read its leaderboard. Both clients use the same weekly totals across subjects, reset Monday UTC. The server rechecks recognised game arithmetic and counts up to 20 distinct facts and levels per day, excluding retries and support. Easy earns 1 point, Medium 2 and legacy level 2 earns 3. First-try and support flags still come from the device. Use scores for encouragement, never as assessment evidence.
 
 ## Stored evidence and reporting
 

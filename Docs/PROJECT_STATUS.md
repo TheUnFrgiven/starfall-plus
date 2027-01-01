@@ -1,6 +1,13 @@
 # Starfall+ project status
 
-Updated 31 December 2026. Historical deployment notes below describe their own dates.
+Updated 1 January 2027. Historical deployment notes below describe their own dates.
+
+## Classroom 0.2.2, 1 January 2027
+
+Combined branch only. Production database migration `20270101142151_starfall_classroom_022` applied the ten source migrations from `20261229100000` through `20270101141105` together in order after a rollback rehearsal. The hosted history has one entry for these ten files. Compare by content before any subsequent migration push. All 6,276 prior device attempts remained. Account function v5 updates the invitation text for explicit linking.
+
+- Local checks passed for 38 EditMode cases, six Unity check suites, 40 backend tests and source structure. A missing stage now stays open within its own run. New untagged answers from older clients can satisfy one assignment at most.
+- The opt-in weekly leaderboard uses the same class scores in the game and portal. A Chrome fixture showed matching teacher and parent scores. Desktop, Windows x64 and Android packages built. A successful build alone does not establish physical-device play.
 
 ## Portal review, 31 December 2026
 

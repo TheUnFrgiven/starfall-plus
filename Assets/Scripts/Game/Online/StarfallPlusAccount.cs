@@ -10,14 +10,11 @@ using UnityEngine.Networking;
 public sealed partial class StarfallPlusGame
 {
     private StarfallOnlineConfig online = new StarfallOnlineConfig();
-    private string accountUsername = "", accountEmail = "", accountPassword = "", accountCurrentPassword = "", accountNote = "", accountToken = "", accountLearner = "", oauthVerifier = "", classCode = "", className = "", classRoom = "", onlineAnswer = "";
+    private string accountUsername = "", accountEmail = "", accountPassword = "", accountCurrentPassword = "", accountNote = "", accountToken = "", accountLearner = "", oauthVerifier = "";
     private bool accountCreate, accountBusy, parentAccepted, nicknamePrompt, googleAvailable, studentAccount;
     private bool refreshingSession, signingOut, returnToClassActivities, focusSignIn;
     private string accountRefresh = "";
     private float accountExpires, retryRefreshAt;
-    private StarfallBoard classBoard;
-    private StarfallChallenge classChallenge;
-    private int classTopic, classDifficulty;
     private bool OnlineConfigured => online != null && Uri.TryCreate(online.url, UriKind.Absolute, out Uri u) && u.Scheme == "https" && !string.IsNullOrWhiteSpace(online.publishableKey);
     private bool SignedIn => !string.IsNullOrEmpty(accountToken) && Time.unscaledTime < accountExpires;
     private readonly Queue<StarfallAttempt> cloudAttempts = new Queue<StarfallAttempt>();
@@ -85,6 +82,7 @@ public sealed partial class StarfallPlusGame
     {
         accountPassword = accountCurrentPassword = "";
         if (session == null || string.IsNullOrEmpty(session.access_token)) { accountNote = "Check the parent's email to confirm, then sign in."; return; }
+        ResetLeaderboard();
         cloudAttempts.Clear(); pendingSnapshot = null; if (session.user != null) accountEmail = session.user.email;
         UpdateSessionTokens(session);
         string token = accountToken;
@@ -178,6 +176,7 @@ public sealed partial class StarfallPlusGame
     private void QueueCloudAttempt(StarfallAttempt record)
     {
         if (!CanPersistProgress || accountLearner.Length == 0) return;
+        attemptSequence++;
         cloudAttempts.Enqueue(record);
         SaveAttemptOutbox();
     }
@@ -212,11 +211,17 @@ public sealed partial class StarfallPlusGame
         string learner = accountLearner;
         string json = "{\"id\":" + JsonValue(a.Id) + ",\"learner\":" + JsonValue(learner) + ",\"event\":" + JsonUtility.ToJson(a) + "}";
         yield return OnlineRequest("/rest/v1/rpc/record_device_attempt", json, _ => delivered = true,
-            failed: status => rejected = status == 400 || status == 403);
+            failed: status => {
+                if (learner != accountLearner) return;
+                // Revoked work must not hold later answers behind it. Keep the local history.
+                rejected = status == 400 || status == 403;
+                if (status == 401) { accountExpires = 0; confirmRestoredSession = true; }
+            });
         if ((delivered || rejected) && cloudAttempts.Count > 0 && ReferenceEquals(cloudAttempts.Peek(), a))
         {
             cloudAttempts.Dequeue();
             SaveAttemptOutbox();
+            if (cloudAttempts.Count == 0) queueCheckedAt = -QueueRefreshSeconds;
         }
         if (!delivered && !rejected) yield return new WaitForSecondsRealtime(20);
         sendingAttempt = false;
@@ -237,8 +242,19 @@ public sealed partial class StarfallPlusGame
         UiText(label, new Rect(rect.x, rect.y, rect.width, 29), 20, true);
         Rect input = new Rect(rect.x, rect.y + 36, rect.width, 48); UiRound(input, Hex("e5eef8"));
         GUIStyle style = UiStyle(23, UiInk); style.padding = new RectOffset(12, 12, 6, 6); style.wordWrap = false;
+        style.normal.textColor = style.hover.textColor = style.active.textColor = style.focused.textColor = UiInk;
+        style.onNormal.textColor = style.onHover.textColor = style.onActive.textColor = style.onFocused.textColor = UiInk;
         if (control.Length > 0) GUI.SetNextControlName(control);
-        return password ? GUI.PasswordField(input, value, '●', 128, style) : GUI.TextField(input, value, 100, style);
+        bool wasEnabled = GUI.enabled;
+        string edited = password ? GUI.PasswordField(input, value, '●', 128, style) : GUI.TextField(input, value, 100, style);
+        if (!wasEnabled)
+        {
+            GUI.enabled = true;
+            GUI.Label(input, password ? new string('●', value.Length) : value, style);
+            GUI.enabled = false;
+        }
+        GUI.enabled = wasEnabled;
+        return wasEnabled ? edited : value;
     }
     private string AccountFormHint()
     {
@@ -368,26 +384,6 @@ public sealed partial class StarfallPlusGame
         ClearClassActivities();
         ClearAssignedQueue();
         cloudAttempts.Clear(); pendingSnapshot = null;
-        learningProfile = new StarfallLearningProfile(); LoadLearningProfile(); learningProfile.Validate(); RestoreProfileMission(); reducedMotion = learningProfile.ReducedMotion; ApplyLivery(); classBoard = null; classChallenge = null; accountNote = "Signed out.";
-    }
-    private void DrawCloudComparison()
-    {
-        UiText("Private group comparisons", new Rect(334, 319, 866, 42), 27, true);
-        if (studentAccount) { UiText("Your teacher can see your learning progress. Choose Play or Continue to keep going.", new Rect(334, 385, 866, 110), 25, false, UiMuted); return; }
-        if (!SignedIn) { UiText("A parent connects your account and approves your group. No public rankings or real names.", new Rect(334, 385, 866, 110), 25, false, UiMuted); if (MenuButton("Parent account", new Rect(334, 544, 866, 68), Cyan)) NavigateHub(HubPage.Account); return; }
-        classCode = AccountField("Group code (approved by your parent)", classCode, new Rect(334, 380, 566, 88));
-        if (MenuButton("Show group", new Rect(928, 416, 272, 50), Cyan))
-            StartCoroutine(OnlineRequest("/rest/v1/rpc/class_board", "{\"room\":" + JsonValue(classCode.Trim()) + ",\"topic\":" + classTopic + ",\"difficulty\":" + classDifficulty + "}", text => classBoard = JsonUtility.FromJson<StarfallBoard>(text)));
-        if (MenuButton(StarfallCurriculum.Names[classTopic] + " >", new Rect(334, 485, 414, 52), Cyan)) { classTopic = (classTopic + 1) % 14; classBoard = null; }
-        if (MenuButton(new[] { "Easy", "Medium" }[classDifficulty] + " >", new Rect(786, 485, 414, 52), Cyan)) { classDifficulty = (classDifficulty + 1) % 2; classBoard = null; }
-        if (classBoard != null && classBoard.rows != null)
-        {
-            for (int i = 0; i < Mathf.Min(3, classBoard.rows.Length); i++)
-                UiText(classBoard.rows[i].nickname + " · " + classBoard.rows[i].points + " group points", new Rect(334, 546 + i * 36, 866, 34), 21, true, UiBlue);
-            if (classBoard.rows.Length == 0) UiText("No opted-in group mates yet.", new Rect(334, 550, 866, 50), 22, false, UiMuted);
-        }
-        if (MenuButton("Parent & teacher dashboard", new Rect(334, 682, 866, 58), Cyan, OnlineConfigured && !string.IsNullOrEmpty(online.dashboard), true)) Application.OpenURL(online.dashboard);
-        UiText("Same topic and difficulty · This week · Private nicknames", new Rect(334, 751, 866, 30), 18, false, UiMuted);
-
+        learningProfile = new StarfallLearningProfile(); LoadLearningProfile(); learningProfile.Validate(); RestoreProfileMission(); reducedMotion = learningProfile.ReducedMotion; ApplyLivery(); ResetLeaderboard(); accountNote = "Signed out.";
     }
 }

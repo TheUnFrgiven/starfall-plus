@@ -23,7 +23,8 @@ public sealed class StarfallRememberedSession
     public static bool Ended(long status) => status == 400 || status == 401 || status == 403;
 }
 [Serializable] public sealed class StarfallBoardRow { public string nickname; public int points, questions; }
-[Serializable] public sealed class StarfallBoard { public StarfallBoardRow[] rows; public string message; }
+[Serializable] public sealed class StarfallGroupScores { public string name; public StarfallBoardRow[] rows; }
+[Serializable] public sealed class StarfallBoard { public StarfallBoardRow[] rows; public StarfallGroupScores[] groups; public string message; }
 [Serializable] public sealed class StarfallGameSnapshot { public int Night, Level, Kills, Upgrades, Health, Shield, Metal, Crystals; }
 [Serializable] public sealed class StarfallChallenge { public string id, prompt; }
 [Serializable] public sealed class StarfallGrade { public bool correct; public int answer, points; }
