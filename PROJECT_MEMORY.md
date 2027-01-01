@@ -1,6 +1,6 @@
 # Starfall+ project record
 
-Updated 1 January 2027. Classroom 0.2.2 stays on codex/starfall-combined. The live portal, database, invitation service and three classroom downloads were updated. The public download page uses the static codex/starfall-downloads branch. See Docs/PROJECT_STATUS.md for the hosted migration mapping. The combined game and portal branch has separate local, fixture and hosted verification records in Docs/PROJECT_STATUS.md.
+Updated 1 January 2027. Classroom 0.2.3 is live from `17f163b` on `codex/starfall-combined`. The public download page uses the separate static `codex/starfall-downloads` branch at `7a39449`. The database and account service remain at the 0.2.2 deployment. See Docs/PROJECT_STATUS.md for the hosted migration mapping, release verification and remaining device checks. Older remembered adult logins require one new sign-in to choose the correct child.
 
 ## Identity and source of truth
 

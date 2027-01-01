@@ -4,7 +4,10 @@ Updated 1 January 2027. Historical deployment notes below describe their own dat
 
 ## Classroom 0.2.3, 1 January 2027
 
-Prepared on `codex/starfall-combined`. No schema, permissions, account service or scoring changes.
+Published [classroom 0.2.3](https://github.com/TheUnFrgiven/starfall-plus/releases/tag/classroom-0.2.3) from `17f163b` on `codex/starfall-combined`. No schema, permissions, account service or scoring changes. Main remained at `147a629`.
+
+- The [live portal](https://starfall-plus.vercel.app/) matched the production-format test build after excluding the two environment values. The privacy page matched byte for byte. Public sign-in and signup rendered in Chrome with English and Turkish language switching. Signed-in teacher and parent checks for this update used synthetic records. Live authenticated checks below refer to 0.2.2.
+- The [download page](https://theunfrgiven.github.io/starfall-plus/) matched `7a39449` on the static branch. GitHub's published sizes and SHA-256 digests matched all four files, including the checksum list. Independent downloads of all three packages also passed the local SHA-256 checks.
 
 - Student sign-in opens the one linked learner. Adults select a child explicitly. A remembered adult session from before 0.2.3 requires signing in again once. Profile saves and queued answers keep their original identifiers. Adult setup opens the Learning Portal. Adult editing stays in the game.
 - Home and app resume request a teacher queue check. The portal refreshes passive reports on return and leaves open forms, student lists, disclosures, keyboard focus and scrolled pages alone. Settings keeps the shared refresh control.
