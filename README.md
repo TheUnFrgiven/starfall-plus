@@ -8,19 +8,19 @@ A child-friendly pixel-art maths game: explore a spaceship as an astronaut, coll
 - **Open:** this repository root in Unity Hub, then `Assets/Scenes/StarfallPlus.unity`.
 - **Backend:** Supabase Auth/PostgreSQL and a TypeScript account gateway in [Backend](Backend/README.md).
 - **Game page:** [Starfall+](https://theunfrgiven.github.io/starfall-plus/).
-- **Teacher and parent portal:** [Local setup and hosted rollout](Backend/README.md).
+- **Teacher and parent portal:** [Open the portal](https://starfall-plus.vercel.app/).
 - **Repository:** [TheUnFrgiven/starfall-plus](https://github.com/TheUnFrgiven/starfall-plus).
 - **Current decisions:** [Docs/DECISIONS.md](Docs/DECISIONS.md).
 - **Verified state and remaining work:** [Docs/PROJECT_STATUS.md](Docs/PROJECT_STATUS.md).
 - **Checkpoint and recovery:** [Docs/CHECKPOINT.md](Docs/CHECKPOINT.md).
-- **Android APK:** [0.1.1 playtest download](https://github.com/TheUnFrgiven/starfall-plus/releases/tag/android-test-0.1.1).
+- **Game downloads:** [Classroom 0.2.2 for Windows, Mac and Android](https://github.com/TheUnFrgiven/starfall-plus/releases/tag/classroom-0.2.2).
 - **Android phone testing:** [Install, share and test the APK](Docs/ANDROID_TESTING.md).
 
 ## Game and classroom
 
 Move the astronaut, collect supplies by day, and defend the ship from meteor swarms at night. Health carries across raids, with up to 10 restored at dawn. The active tools are Tower, Blaster and Repair, plus Collector in Infinite. Shield and Drones are stored in the source and legacy saves for future use.
 
-The floating Bot provides a tutorial and help on each screen. Change the nickname under the astronaut or log in from the lower left. Continue returns to an active mission. Play new opens the maths topics and asks before replacing an active run. Unlockables has goals, astronaut colors and tower colors. Stats shows local results and opens the Learning Portal overview. Infinite remains switched off.
+The floating Bot provides a tutorial and help on each screen. Change the nickname under the astronaut or log in from the lower left. Continue returns to an active mission. Play new opens the maths topics and asks before replacing an active run. Unlockables has goals, astronaut colors and tower colors. Stats shows local results and opens the Learning Portal overview. Signed-in students can also open Leaderboard there. Sharing is off by default. Infinite remains switched off.
 
 The game has 25 untimed topics in five stages. Choose any lesson, select Easy or Medium, then practise five puzzles or play a five-night mission. Earn one topic star by finishing a practice round, two by solving at least four independently and three by repeating that result on another day. A worked example leads to a fresh question. Viewing the solution cannot buy an upgrade.
 
@@ -42,7 +42,7 @@ macOS outputs are `Build/StarfallPlus.app` and `Build/StarfallPlusPreview.app`. 
 
 On 64-bit Windows, open `Build/Windows/StarfallPlus.exe` to play. Keep the executable and the rest of the generated `Build/Windows` folder together. The game saves local progress and supports guest play without the online configuration.
 
-Android requires this editor's Android Build Support, SDK/NDK Tools and OpenJDK. Its normal saved-game output is `Build/Android/StarfallPlus-android-0.1.1.apk`, an installable universal ARMv7/ARM64 APK with package `com.starfallplus.game`. Send it through WhatsApp as a document/file. See the phone-testing guide for requirements and device checks; the desktop Preview is separate.
+Android requires this editor's Android Build Support, SDK/NDK Tools and OpenJDK. Its normal saved-game output is `Build/Android/StarfallPlus-android-0.2.2.apk`, an installable universal ARMv7/ARM64 APK with package `com.starfallplus.game`. Send it through WhatsApp as a document/file. See the phone-testing guide for requirements and device checks; the desktop Preview is separate.
 
 For a new checkout, copy `Assets/Resources/StarfallOnline.example.txt` to the ignored `StarfallOnline.json` and supply public client configuration. The owner's local checkout is configured. Never commit SMTP credentials, server keys, sessions, personal saves or student records.
 

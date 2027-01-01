@@ -9,6 +9,14 @@ Combined branch only. Production database migration `20270101142151_starfall_cla
 - Local checks passed for 38 EditMode cases, six Unity check suites, 40 backend tests and source structure. A missing stage now stays open within its own run. New untagged answers from older clients can satisfy one assignment at most.
 - The opt-in weekly leaderboard uses the same class scores in the game and portal. A Chrome fixture showed matching teacher and parent scores. Desktop, Windows x64 and Android packages built. A successful build alone does not establish physical-device play.
 
+### Observed rollout
+
+- [Portal](https://starfall-plus.vercel.app/) is serving the production build of `262efc2`. [GitHub Pages](https://theunfrgiven.github.io/starfall-plus/) now publishes only the static page and supporting files from `codex/starfall-downloads` at `095487c`. Both 360 px and 1280 px showed all three download links, art and font without horizontal overflow. No merge to main.
+- Live HTTPS tests with disposable users passed for adult and student sign-in, replacement login, permission denials, class and account creation, ordered question delivery, an out-of-order answer, retries, report grading, parent claim and overlapping teacher and parent assignments. A repeated upload left 2 and 3 questions waiting. Game API and adult boards agreed. Chrome showed 6 points on both adult pages, 1 of 3 submitted in the teacher view and 2 left for the parent. Removed all three temporary accounts and their test records. The attempt count returned to 6,276.
+- [Release 0.2.2](https://github.com/TheUnFrgiven/starfall-plus/releases/tag/classroom-0.2.2) targets `262efc2`. All three downloaded files matched their local SHA-256 digests. The extracted Mac app passed strict signature verification and launched with isolated storage. Visually checked its home and lesson menus. It is ad hoc signed, without notarization. Windows was built and checked as an x64 archive. Android passed APK signature and alignment checks and matched the earlier local APK signer.
+- Repeat checks passed for all 38 Unity tests, 40 backend tests, code structure and Deno. The last workflow on main failed its structure check. The workflow runs on main pushes and pull requests, so the combined branch was checked locally.
+- Remaining checks include physical Windows and Android play, a complete signed-in game mission including reconnect, Google sign-in and real email delivery. The live password leak check is disabled. Supabase also flags the intentionally public game version check. No extra grants were added to the score helpers.
+
 ## Portal review, 31 December 2026
 
 The combined branch has the reviewed interface. No production deployment or hosted data changes were made in this pass.

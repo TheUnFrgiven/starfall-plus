@@ -4,9 +4,9 @@ Starfall+ uses the same Unity scene, pixel art, learning flow and six upgrades o
 
 ## Install
 
-Send `StarfallPlus-android-0.1.1.apk` through WhatsApp as a **document/file**, or share the Android test release download link. On the phone, download the file and open it from WhatsApp or Downloads. Android may ask you to allow that browser or Files app to install unknown apps. Allow it for this installation; no Play Store subscription or developer account is needed. Launch **Starfall+** and hold the phone in landscape.
+Send `StarfallPlus-android-0.2.2.apk` through WhatsApp as a **document/file**, or share the [classroom release](https://github.com/TheUnFrgiven/starfall-plus/releases/tag/classroom-0.2.2). On the phone, download the file and open it from WhatsApp or Downloads. Android may ask you to allow that browser or Files app to install unknown apps. Allow it for this installation; no Play Store subscription or developer account is needed. Launch **Starfall+** and hold the phone in landscape.
 
-Requirements: Android 8.0 or newer, an ARMv7 or ARM64 processor and OpenGL ES 3.1 or newer. This universal APK includes both ARM architectures; it is not an x86 emulator build. Sign in with an existing parent account or use the offline learning/game options. Google sign-in still requires provider setup and is not part of this test.
+Requirements: Android 8.0 or newer, an ARMv7 or ARM64 processor and OpenGL ES 3.1 or newer. This universal APK includes both ARM architectures; it is not an x86 emulator build. Use a student login to check assigned work. Test Google sign-in separately.
 
 This is a locally signed development distribution, not a Play Store release. Keep the signing key private and retain it locally for compatible test updates. A full app restart returns to the saved expedition setup/checkpoint rather than restoring every enemy mid-fight. Uninstalling clears device-local progress. Account statistics do not currently restore the ship or cosmetics to another device.
 
@@ -32,7 +32,7 @@ Unity -batchmode -nographics -quit -buildTarget Android -projectPath . \
   -executeMethod StarfallPlusBuild.BuildAndroid -logFile android-build.log
 ```
 
-Output: `Build/Android/StarfallPlus-android-0.1.1.apk`. Package: `com.starfallplus.game`; version 0.1.1, code 2; minimum API 26 and target API 36. The builder selects IL2CPP, ARMv7 + ARM64, landscape and the OpenGL ES 3 renderer (the generated manifest requires ES 3.1). The manifest postprocessor registers `starfallplus://auth` on the generated launcher activity without replacing Unity's GameActivity manifest. Callback registration alone does not verify Google OAuth.
+Output: `Build/Android/StarfallPlus-android-0.2.2.apk`. Package: `com.starfallplus.game`; version 0.2.2, code 5; minimum API 26 and target API 36. The builder selects IL2CPP, ARMv7 + ARM64, landscape and the OpenGL ES 3 renderer (the generated manifest requires ES 3.1). The manifest postprocessor registers `starfallplus://auth` on the generated launcher activity without replacing Unity's GameActivity manifest. Callback registration alone does not verify Google OAuth.
 
 ## Verified 18 November 2026
 
