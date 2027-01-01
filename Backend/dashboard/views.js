@@ -288,7 +288,7 @@ function classCard(c, o) {
     h('a', {class: 'group-title', href: link}, h('span', {class: 'dot aqua'}, icon('users')),
       h('div', null, h('h3', {text: c.name}), h('span', {class: 'small muted', text: participation}))),
     h('div', {class: 'group-result'}, !o ? t('loadGroupFailed') : !students.length ? t('noStudentsTitle') :
-      first ? [h('span', {class: 'small muted', text: t('kpiFirstTry') + ' · ' + correct + ' / ' + first}), meter(pct(correct, first))] : t('noAnswersPeriod')),
+      first ? [h('span', {class: 'small muted', text: t('kpiFirstTry') + ' · ' + correct + ' / ' + first}), first < minPractice ? t('earlyTopic') : meter(pct(correct, first))] : t('noAnswersPeriod')),
     h('div', {class: 'row'}, h('a', {class: 'btn secondary', href: link, text: t('openGroup')}),
       students.length ? sendButton({room: c.id}) : null));
 }
@@ -321,22 +321,34 @@ function pageClass(id, tab) {
       return classOverview(c, o);
     })];
 }
+function practiceBreakdown(total, correct, independent) {
+  const split = firstTryBreakdown(total, correct, independent);
+  if (!split) return null;
+  const counts = [['splitIndependent', split.independent], ['splitOther', split.other], ['splitWrong', split.incorrect]];
+  return h('div', {class: 'practice-summary'},
+    h('div', {class: 'practice-counts'}, counts.map(([key, n]) =>
+      h('span', null, h('strong', {text: num(n)}), ' ', t(key)))),
+    h('p', {class: 'small', text: [total < minPractice ? t('shortSample', {n: total}) : t('firstTrySplit', {n: num(total)}),
+      split.other ? t('splitNote') : ''].filter(Boolean).join(' · ')}));
+}
 function classOverview(c, o) {
   if (!o.students.length) return inviteCard(c);
   const students = o.students;
   const first = students.reduce((n, s) => n + s.first, 0);
+  const display = count => first && first < minPractice ? scoreText(count, first) : fmtPct(pct(count, first));
   const correct = students.reduce((n, s) => n + s.first_correct, 0);
+  const independent = students.reduce((n, s) => n + s.independent, 0);
   const flagged = students.map(s => ({s, reasons: attentionReasons(s)})).filter(x => x.reasons.length);
   const names = Object.fromEntries(students.map(s => [s.id, s.nickname]));
   return [
     h('div', {class: 'report-strip'},
       summaryValue(t('practised'), students.filter(s => s.first > 0).length + ' / ' + students.length),
-      summaryValue(t('kpiFirstTry'), fmtPct(pct(correct, first))),
-      summaryValue(t('kpiIndependent'), fmtPct(pct(students.reduce((n, s) => n + s.independent, 0), first)))),
-    first ? h('p', {class: 'small result-note', text: t('groupFirstAnswers', {n: num(first)})}) : null,
+      summaryValue(t('kpiFirstTry'), display(correct)),
+      summaryValue(t('kpiIndependent'), display(independent))),
+    practiceBreakdown(first, correct, independent),
     h('div', {class: 'cols'},
       card(t('followUp'), null, attentionList(flagged)),
-      card(t('nextStep'), t('nextStepLead'), classRecoView(c, o, names))),
+      card(t('nextStep'), null, classRecoView(c, o, names))),
     first ? disclosure(t('classBreakdown'), card(t('topicMap'), t('topicMapLead'), heatmap(o)),
       card(t('byOperation'), t('byOperationLead'), operationsView(o.operations))) : null,
     weeklyBoard(c)];
@@ -379,11 +391,12 @@ function classRecoView(c, o, names) {
       h('p', {text: t('classReadyText', {skill: topicName(ready.topic), from: levelName(0), to: levelName(1)})}),
       h('div', {class: 'chips'}, ready.members.map(id => badge(names[id] || '?'))),
       h('div', {class: 'row'}, topicSendButton({room: c.id, members: ready.members, topic: ready.topic, difficulty: 1})));
-    return h('div', {class: 'empty small', text: o.skills.length ? t('noRecoGood') : t('noRecoYet')});
+    return h('div', {class: 'empty small', text: o.skills.some(s => s.first >= minPractice) ? t('noRecoGood') : t('noRecoYet')});
   }
   const suggestions = recos.map(r => h('div', {class: 'reco'},
     h('h4', null, skillName(r.topic, r.difficulty)),
-    h('p', {text: t('recoClassText', {n: r.struggling.length})}),
+    h('p', {text: t('recoClassText', {n: r.struggling.length, total: r.assessed})}),
+    h('p', {class: 'sample-rule', text: t('nextStepLead')}),
     h('div', {class: 'chips'}, r.struggling.map(id => {
       const row = o.skills.find(x => x.learner === id && x.topic === r.topic && x.difficulty === r.difficulty);
       return badge((names[id] || '?') + ' · ' + row.independent_correct + ' / ' + row.first);
@@ -402,29 +415,33 @@ function operationsView(rows) {
     const value = pct(totals[op].correct, totals[op].first);
     return h('div', {class: 'op'}, h('span', {class: 'sym', text: OPS[op]}), h('div', null,
       h('div', {class: 'top'}, h('strong', {text: t('op' + {'+': 'Add', '-': 'Sub', '*': 'Mul', '/': 'Div'}[op])}), h('span', {text: t('correctOf', {c: totals[op].correct, n: totals[op].first})})),
-      meter(value)));
+      totals[op].first < minPractice ? h('small', {text: t('earlyTopic')}) : meter(value)));
   }));
 }
 function heatmap(o) {
   const topics = practiceTopics(o.skills).map(row => row.topic);
   if (!topics.length) return h('div', {class: 'empty small', text: t('noAnswersYet')});
-  const cellData = new Map();
-  for (const s of o.skills) { const k = s.learner + ':' + s.topic; const e = cellData.get(k) || {first: 0, correct: 0}; e.first += s.first; e.correct += s.first_correct; cellData.set(k, e); }
+  const cellData = practiceBy(o.skills.map(row => ({...row, cell: row.learner + ':' + row.topic})), 'cell');
   const grid = h('div', {class: 'heat', role: 'region', tabindex: '0', 'aria-label': t('topicMap'),
     style: `grid-template-columns:minmax(90px,130px) repeat(${topics.length},minmax(100px,1fr))`});
   grid.append(h('span', {class: 'h-name', text: t('colStudent')}), ...topics.map(topic => h('span', {class: 'h-col', text: topicName(topic), title: topicName(topic)})));
   for (const s of o.students) {
     grid.append(h('a', {class: 'h-name', href: '#/student/' + s.id, text: s.nickname}));
     for (const topic of topics) {
-      const e = cellData.get(s.id + ':' + topic), value = e?.first ? pct(e.correct, e.first) : null;
+      const e = cellData.get(s.id + ':' + topic);
+      const known = e?.first && e.independent_correct != null;
+      const value = known && e.first >= minPractice ? pct(e.independent_correct, e.first) : null;
+      const label = !known ? '—' : value == null ? t('earlyTopic') : fmtPct(value);
       grid.append(h('span', {class: 'cell ' + tone(value), title: s.nickname + ' · ' + topicName(topic)},
-        value == null ? '—' : [h('strong', {text: fmtPct(value)}), h('small', {text: e.correct + ' / ' + e.first})]));
+        h(value == null ? 'small' : 'strong', {text: label}),
+        known ? h('small', {text: e.independent_correct + ' / ' + e.first}) : null));
     }
   }
-  return [grid, h('div', {class: 'legend'}, [['bad', '< 50%'], ['warn', '50–69%'], ['ok', '70–84%'], ['good', '85%+'], ['none', t('noData')]].map(([k, label]) => h('span', null, h('i', {class: 'cell ' + k, style: 'height:12px;min-width:12px;width:12px'}), label)))];
+  return [grid, h('div', {class: 'legend'}, [['bad', '< 50%'], ['warn', '50–69%'], ['ok', '70–84%'], ['good', '85%+'], ['none', t('mapFew')]].map(([k, label]) => h('span', null, h('i', {class: 'cell ' + k, style: 'height:12px;min-width:12px;width:12px'}), label)), h('span', {text: '— ' + t('noData')}))];
 }
 function scoreText(n, total) {
-  return total && n != null ? n + ' / ' + total + ' · ' + fmtPct(pct(n, total)) : '—';
+  if (!total || n == null) return '—';
+  return n + ' / ' + total + (total < minPractice ? '' : ' · ' + fmtPct(pct(n, total)));
 }
 function classStudents(c, o) {
   if (!o.students.length) return inviteCard(c);
@@ -733,12 +750,65 @@ function openAssignmentMistakes(a, names, only = null) {
           h('td', null, h('div', {class: 'chips'}, mistakeNotes(m))))))))))));
   }).catch(error => holder.replaceChildren(h('div', {class: 'empty small', text: error.message})));
 }
+// Keep the current report readable even if the earlier period cannot be retrieved.
+function topicResults(learner, report) {
+  const skills = report.skills.filter(row => row.questions > 0).sort((a, b) =>
+    practiceOrder.indexOf(a.topic) - practiceOrder.indexOf(b.topic) || a.difficulty - b.difficulty);
+  if (!skills.length) return null;
+  const selected = period;
+  const range = previousPeriod(selected, report.since);
+  const detail = h('div', {class: 'topic-progress'});
+  const section = disclosure(t('topicDetailsLabel'), detail);
+  const renderRows = (previous, note) => {
+    const changes = skills.map(row => compareSkill(row,
+      previous?.find(x => x.topic === row.topic && x.difficulty === row.difficulty)));
+    const hasChanges = changes.some(Boolean);
+    const headers = [t('topic'), t('kpiFirstTry'), t('kpiIndependent')];
+    if (hasChanges) headers.push(t('compareHeading'));
+    const rows = skills.map((row, i) => {
+      const result = changes[i];
+      const label = !result ? '—' : !result.change ? t('compareSame')
+        : t(result.change > 0 ? 'compareUp' : 'compareDown', {p: result.before});
+      return h('tr', null,
+        h('td', {text: skillName(row.topic, row.difficulty)}),
+        h('td', {text: scoreText(row.first_correct, row.questions)}),
+        h('td', {text: scoreText(row.independent_correct, row.questions)}),
+        hasChanges ? h('td', {text: label}) : null);
+    });
+    detail.replaceChildren(h('p', {class: 'small', text: previous && !hasChanges ? t('compareNone') : note}),
+      h('div', {class: 'table-wrap'}, stackOnPhone(h('table', null,
+        h('thead', null, h('tr', null, headers.map(text => h('th', {text})))), h('tbody', null, rows)))));
+  };
+  if (!skills.some(row => row.questions >= minPractice)) {
+    renderRows(null, t('fewTopicTries'));
+    return section;
+  }
+  const version = renderVersion;
+  let loaded = false;
+  section.addEventListener('toggle', async () => {
+    if (!section.open || loaded || version !== renderVersion) return;
+    loaded = true;
+    renderRows(null, t('loading'));
+    try {
+      if (!range) throw Error('Missing report dates');
+      const previous = await getPreviousReport(learner, range);
+      if (version !== renderVersion) return;
+      const note = typeof selected === 'number' ? t('compareLead', {n: selected})
+        : t('compareDates', {dates: rangeText({from: isoDay(new Date(range.since)), to: isoDay(dayDate(selected.from, -1))})});
+      renderRows(previous.skills, note);
+    } catch {
+      loaded = false;
+      if (version === renderVersion) renderRows(null, t('compareUnavailable'));
+    }
+  });
+  return section;
+}
 function practiceSummary(report) {
   // Both figures use the same set of first attempts in ordinary game practice.
   const total = report.skills.reduce((sum, skill) => sum + skill.questions, 0);
   const correct = report.skills.reduce((sum, skill) => sum + skill.first_correct, 0);
   const display = count => total ? num(count) + ' / ' + num(total) : '—';
-  return {independent: display(report.independent), correct: display(correct), total};
+  return {independent: display(report.independent), correct: display(correct), total, firstCorrect: correct};
 }
 function studentProgress(l, r, room) {
   const practice = practiceSummary(r);
@@ -754,20 +824,13 @@ function studentProgress(l, r, room) {
     h('p', {text: reco.kind === 'weak' ? t('recoLearnerWeak', {p: reco.accuracy, n: reco.questions}) : reco.kind === 'repeat' ? t('recoLearnerRepeat') : t('recoLearnerReady', {from: levelName(reco.from)})}),
     h('div', {class: 'row'},
       canAssign(l, room) || room ? topicSendButton({room: room?.id, members: [l.id], learner: l.id, canTopic: canAssign(l, room), topic: reco.topic, difficulty: reco.difficulty}) : null))
-    : h('div', {class: 'empty small', text: hasPlay ? t('noRecoGood') : t('noRecoYet')});
-  const regularTopics = practiceTopics(r.skills);
-  const topics = regularTopics.length ? disclosure(t('topicDetailsLabel'),
-    h('div', {class: 'table-wrap'}, stackOnPhone(h('table', null,
-      h('thead', null, h('tr', null, [t('topic'), t('kpiFirstTry'), t('kpiIndependent')].map(text => h('th', {text})))),
-      h('tbody', null, regularTopics.map(x => h('tr', null,
-        h('td', {text: topicName(x.topic)}),
-        h('td', {text: scoreText(x.first_correct, x.questions)}),
-        h('td', {text: scoreText(x.independent_correct, x.questions)})))))))) : null;
+    : h('div', {class: 'empty small', text: r.skills.some(s => s.questions >= minPractice) ? t('noRecoGood') : t('noRecoYet')});
+  const topics = topicResults(l.id, r);
   const runs = r.runs.length ? disclosure(t('activityRuns'),
     h('div', {class: 'card list'}, r.runs.map(x => h('div', {class: 'list-row'},
       h('span', {class: 'grow'}, h('strong', {text: x.title}), h('div', {class: 'small muted', text: dateTimeText(x.last_seen)})),
       x.answered < x.total ? badge(t('inProgress'), 'warn') : null, h('span', {text: x.correct + ' / ' + x.answered}))))) : null;
-  return [top, hasPlay ? h('p', {class: 'small result-note', text: t('resultNote')}) : null,
+  return [top, practiceBreakdown(practice.total, practice.firstCorrect, r.independent),
     h('div', {class: 'cols'}, hasPlay ? card(t('nextStep'), null, recoView) : null, queue),
     topics, sent, runs];
 }

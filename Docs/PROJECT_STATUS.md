@@ -2,6 +2,14 @@
 
 Updated 1 January 2027. Historical deployment notes below describe their own dates.
 
+## Practice reports, 1 January 2027
+
+Portal changes on `codex/starfall-combined` and the local sample portal. The release below remains the last verified production deployment. Game builds, data collection, permissions and database schema are unchanged.
+
+- The class and learner reports split regular first attempts into independent successes, other correct answers and mistakes. Other correct answers can include missing help information. Topic colours use independent first answers, with neutral counts below five attempts. Class recommendations show how many students might benefit out of those with at least five attempts at that topic and level.
+- Opening a student's topic results requests the preceding period through the existing report API. It compares matching levels with at least five attempts in each period. A failed comparison leaves current results visible. Changes are descriptive and do not measure an assignment's effect.
+- Both final runs passed all 45 backend and portal tests. Independently counted 4,078 regular first attempts from 5,904 synthetic events and checked 56 learner totals, 469 skill comparisons (93 eligible) and 20 recommendations. Tested a targeted send to seven students in an isolated sample group, previous-period failure and recovery, English and Turkish, light and dark themes, and Chrome widths from 320 to 1440 px. Production-format and local builds, Deno and the structure check passed.
+
 ## Classroom 0.2.2, 1 January 2027
 
 Combined branch only. Production database migration `20270101142151_starfall_classroom_022` applied the ten source migrations from `20261229100000` through `20270101141105` together in order after a rollback rehearsal. The hosted history has one entry for these ten files. Compare by content before any subsequent migration push. All 6,276 prior device attempts remained. Account function v5 updates the invitation text for explicit linking.

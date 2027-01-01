@@ -227,3 +227,79 @@ test('a shared computer cannot transfer a child before the adult confirms the ac
   assert.equal(await claim(), true);
   assert.deepEqual(calls, ['claim_learner']);
 });
+
+test('three first-try counts reconcile without treating all other correct answers as hints', () => {
+  const split = runInNewContext(insights + '\nfirstTryBreakdown');
+  for (let total = 1; total <= 25; total++) for (let correct = 0; correct <= total; correct++) {
+    for (let independent = 0; independent <= correct; independent++) {
+      const row = split(total, correct, independent);
+      assert.equal(row.independent + row.other, correct);
+      assert.equal(row.independent + row.other + row.incorrect, total);
+      assert.ok(Math.min(...Object.values(row)) >= 0);
+    }
+  }
+  for (const invalid of [[0,0,0],[5,4,null],[5,4,5],[5,6,4],[5,4,-1]]) assert.equal(split(...invalid), null);
+});
+
+test('practice suggestions count only students with enough evidence at this exact level', () => {
+  const skill = {learner: 'a', topic: 1, difficulty: 1, first: 5, first_correct: 5, independent_correct: 3};
+  const rows = api.classRecommendations({skills: [
+    skill, {...skill, learner: 'b', first: 10, first_correct: 9, independent_correct: 7},
+    {...skill, learner: 'c', first: 4, first_correct: 4, independent_correct: 0},
+    {...skill, learner: 'd', independent_correct: null}, {...skill, difficulty: 0, independent_correct: 5},
+    {...skill, topic: 2, independent_correct: 5}
+  ]});
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].assessed, 2);
+  assert.deepEqual([...rows[0].struggling], ['a']);
+  assert.equal(api.learnerRecommendation({skills: [{...skill, questions: 4}]}), null);
+  assert.equal(api.learnerRecommendation({skills: [{...skill, questions: 5}]}).kind, 'weak');
+});
+
+test('progress compares independent first tries at matching topics and levels only', () => {
+  const compare = runInNewContext(insights + '\ncompareSkill', {pct: (n,d) => Math.round(n * 100 / d)});
+  const current = {topic: 2, difficulty: 0, questions: 10, first_correct: 9, independent_correct: 8};
+  const older = {...current, questions: 5, first_correct: 5, independent_correct: 2};
+  assert.deepEqual({...compare(current, older)}, {now: 80, before: 40, change: 40});
+  assert.equal(compare(older, current).change, -40);
+  assert.equal(compare(current, current).change, 0);
+  for (const other of [null, {...older, topic: 1}, {...older, difficulty: 1}, {...older, independent_correct: null},
+    {...older, questions: 4, first_correct: 3}, {...older, independent_correct: 6}]) {
+    assert.equal(compare(current, other), null);
+    if (other) assert.equal(compare(other, current), null);
+  }
+});
+
+test('earlier periods abut current reports, including single days, leap years and clock changes', () => {
+  const saved = process.env.TZ;
+  try {
+    process.env.TZ = 'America/Los_Angeles';
+    const previous = runInNewContext([
+      ...portal.split('\n').filter(line => /^const (dayDate|timeZone|rangeArgs|isoDay) =/.test(line)),
+      portal.slice(portal.indexOf('function previousPeriod('), portal.indexOf('function getPreviousReport(')), 'previousPeriod'
+    ].join('\n'));
+    const since = '2027-01-01T10:15:12.123456+00:00';
+    for (const n of [7, 30, 90]) {
+      const range = previous(n, since);
+      assert.equal(range.until, since);
+      assert.equal(Date.parse(range.until) - Date.parse(range.since), n * 86400000);
+    }
+    assert.equal(previous(30, undefined), null);
+    for (const [from, to, start, end] of [
+      ['2024-03-01','2024-03-01','2024-02-29T08:00:00.000Z','2024-03-01T08:00:00.000Z'],
+      ['2026-03-09','2026-03-11','2026-03-06T08:00:00.000Z','2026-03-09T07:00:00.000Z'],
+      ['2026-11-02','2026-11-02','2026-11-01T07:00:00.000Z','2026-11-02T08:00:00.000Z']
+    ]) {
+      const r = previous({from, to});
+      assert.equal(r.since, start); assert.equal(r.until, end);
+    }
+  } finally { if (saved == null) delete process.env.TZ; else process.env.TZ = saved; }
+});
+
+test('repeated mistakes never guess a level or override a short sample', () => {
+  const skill = {topic: 1, difficulty: 1, questions: 8, first_correct: 7, independent_correct: 6};
+  const suggest = skills => api.learnerRecommendation({skills, repeated: [{fact: '1:8-3'}]});
+  assert.equal(suggest([skill]).difficulty, 1);
+  assert.equal(suggest([{...skill, questions: 2, first_correct: 2, independent_correct: 2}]), null);
+  assert.equal(suggest([skill, {...skill, difficulty: 0}]), null);
+});

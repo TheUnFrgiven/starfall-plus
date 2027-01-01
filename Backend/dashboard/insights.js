@@ -29,26 +29,45 @@ function practiceTopics(skills) {
   });
 }
 
+// A short run can show counts, but should not colour a topic or trigger a comparison.
+const minPractice = 5;
+function firstTryBreakdown(total, correct, independent) {
+  if (![total, correct, independent].every(Number.isInteger) || independent < 0 ||
+      correct < independent || total < correct || !total) return null;
+  return {independent, other: correct - independent, incorrect: total - correct};
+}
+
+function compareSkill(current, previous) {
+  if (!previous || current.topic !== previous.topic || current.difficulty !== previous.difficulty) return null;
+  for (const row of [current, previous]) {
+    if (row.questions < minPractice || !firstTryBreakdown(row.questions, row.first_correct, row.independent_correct)) return null;
+  }
+  const before = pct(previous.independent_correct, previous.questions);
+  const now = pct(current.independent_correct, current.questions);
+  return {before, now, change: now - before};
+}
+
 function attentionReasons(s) {
   const reasons = [];
   if (!s.last_seen) reasons.push({kind: 'warn', text: t('reasonNever')});
   else if (daysSince(s.last_seen) >= 7) reasons.push({kind: 'warn', text: t('reasonInactive', {n: daysSince(s.last_seen)})});
   const accuracy = pct(s.first_correct, s.first);
-  if (s.first >= 5 && accuracy < 50) reasons.push({kind: 'bad', text: t('reasonLowAccuracy', {n: s.first_correct, total: s.first})});
+  if (s.first >= minPractice && accuracy < 50) reasons.push({kind: 'bad', text: t('reasonLowAccuracy', {n: s.first_correct, total: s.first})});
   const recent = pct(s.recent_correct, s.recent_first), previous = pct(s.previous_correct, s.previous_first);
-  if (s.recent_first >= 5 && s.previous_first >= 5 && previous - recent >= 15) reasons.push({kind: 'bad', text: t('reasonDropping', {before: previous, now: recent})});
-  if (s.first >= 5 && s.supported / s.first >= 0.3) reasons.push({kind: 'warn', text: t('reasonHelp', {n: s.supported, total: s.first})});
+  if (s.recent_first >= minPractice && s.previous_first >= minPractice && previous - recent >= 15) reasons.push({kind: 'bad', text: t('reasonDropping', {before: previous, now: recent})});
+  if (s.first >= minPractice && s.supported / s.first >= 0.3) reasons.push({kind: 'warn', text: t('reasonHelp', {n: s.supported, total: s.first})});
   return reasons;
 }
 // Skills where several students struggle, most widespread first.
 function classRecommendations(overview) {
   const bySkill = new Map();
   for (const s of overview.skills) {
-    if (s.difficulty > 1 || s.first < 3 || s.independent_correct == null) continue;
+    if (s.difficulty > 1 || s.first < minPractice || s.independent_correct == null) continue;
     const key = s.topic + ':' + s.difficulty;
-    const entry = bySkill.get(key) || {topic: s.topic, difficulty: s.difficulty, first: 0, correct: 0, struggling: []};
+    const entry = bySkill.get(key) || {topic: s.topic, difficulty: s.difficulty, first: 0, correct: 0, assessed: 0, struggling: []};
+    entry.assessed++;
     entry.first += s.first; entry.correct += s.independent_correct;
-    if (s.first >= 4 && s.independent_correct / s.first < 0.7) entry.struggling.push(s.learner);
+    if (s.independent_correct / s.first < 0.7) entry.struggling.push(s.learner);
     bySkill.set(key, entry);
   }
   const list = [...bySkill.values()].filter(e => e.struggling.length)
@@ -69,12 +88,18 @@ function readyLearners(skills) {
 }
 // One learner's weakest skill from their report.
 function learnerRecommendation(report) {
-  const weak = (report.skills || []).filter(s => s.difficulty <= 1 && s.questions >= 4 && s.independent_correct != null && s.independent_correct / s.questions < 0.7)
+  const weak = (report.skills || []).filter(s => s.difficulty <= 1 && s.questions >= minPractice && s.independent_correct != null && s.independent_correct / s.questions < 0.7)
     .sort((a, b) => a.independent_correct / a.questions - b.independent_correct / b.questions || b.questions - a.questions)[0];
   if (weak) return {kind: 'weak', topic: weak.topic, difficulty: weak.difficulty, accuracy: pct(weak.independent_correct, weak.questions), questions: weak.questions};
-  if (report.repeated?.length) {
-    const topic = Number(String(report.repeated[0].fact).split(':')[0]);
-    if (Number.isInteger(topic) && topic >= 0 && topic < TOPICS_EN.length) return {kind: 'repeat', topic, difficulty: 0};
+  // A repeated fact carries a topic but no level. Do not guess Easy when the
+  // student only played Medium or when the evidence spans multiple levels.
+  for (const item of report.repeated || []) {
+    const match = /^(\d+):/.exec(item.fact);
+    if (!match) continue;
+    const topic = Number(match[1]);
+    const levels = (report.skills || []).filter(s => s.topic === topic && s.questions > 0);
+    if (levels.length === 1 && levels[0].difficulty <= 1 && levels[0].questions >= minPractice)
+      return {kind: 'repeat', topic, difficulty: levels[0].difficulty};
   }
   const ready = readyToLevelUp(report.skills || []);
   if (ready) return {kind: 'ready', topic: ready.topic, difficulty: ready.difficulty + 1, from: ready.difficulty};

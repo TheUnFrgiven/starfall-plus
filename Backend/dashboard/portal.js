@@ -264,6 +264,22 @@ const getOverview = room => cached(overviews, room + ':' + periodKey(), () => (t
   ? rpc('class_overview', {room, days: period}) : rpc('class_report', {room, ...rangeArgs(period)})).then(practiceOverview));
 const getReport = learner => cached(reports, learner + ':' + periodKey(), () => typeof period === 'number'
   ? rpc('learning_report', {learner, days: period}) : rpc('learner_report', {learner, ...rangeArgs(period)}));
+// Rolling reports include a server-side one-minute upper grace period. Anchor the
+// preceding interval to the exact start of this report to avoid counting any answer twice.
+function previousPeriod(selected, since) {
+  if (typeof selected === 'number') {
+    const end = Date.parse(since);
+    if (!Number.isFinite(end)) return null;
+    return {since: new Date(end - selected * 86400000).toISOString(), until: since, zone: 'UTC'};
+  }
+  // Step back by calendar days so a change of clocks does not split a local day.
+  const days = 1 + (Date.parse(selected.to) - Date.parse(selected.from)) / 86400000;
+  return rangeArgs({from: isoDay(dayDate(selected.from, -days)), to: isoDay(dayDate(selected.from, -1))});
+}
+function getPreviousReport(learner, range) {
+  return cached(reports, 'previous:' + learner + ':' + range.since + ':' + range.until,
+    () => rpc('learner_report', {learner, ...range}));
+}
 // The report and its wrong answers always use the same dates.
 function getMistakes(learner) {
   return cached(mistakeLogs, learner + ':' + periodKey(), () => {
