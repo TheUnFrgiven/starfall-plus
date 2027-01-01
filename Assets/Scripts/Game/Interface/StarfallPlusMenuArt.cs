@@ -13,11 +13,11 @@ public sealed partial class StarfallPlusGame
         if (HasAssignedWork && IsPracticePage(page)) page = HubPage.Home;
         if (hubPage == HubPage.Settings && page != hubPage) SaveMenuPreferences();
         if (menuNameEditing) CancelNameEdit();
-        if (page == HubPage.Account && !HoldsAccount) accountCreate = false;
+        if (page == HubPage.Account && hubPage != page && !HoldsAccount) SelectLogin(false);
         if (page == HubPage.Galaxy && hubPage == HubPage.Home) selectedLesson = learningProfile.SuggestedLesson();
         confirmNewMission = false;
         hubPage = page; menuNavPending = false;
-        if (page == HubPage.Home) homeChoice = 0;
+        if (page == HubPage.Home) { homeChoice = 0; RequestQueueUpdate(); }
         menuClearFocus = true;
     }
 
@@ -30,6 +30,7 @@ public sealed partial class StarfallPlusGame
         if (hubPage == HubPage.Home) return;
         if (MenuLink("<  Back", new Rect(207, 35, 180, 58)))
         {
+            if (hubPage == HubPage.Account && HandleAccountBack()) return;
             if (hubPage == HubPage.Account && returnToClassActivities)
             {
                 returnToClassActivities = false;

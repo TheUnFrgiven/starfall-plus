@@ -13,7 +13,7 @@ A child-friendly pixel-art maths game: explore a spaceship as an astronaut, coll
 - **Current decisions:** [Docs/DECISIONS.md](Docs/DECISIONS.md).
 - **Verified state and remaining work:** [Docs/PROJECT_STATUS.md](Docs/PROJECT_STATUS.md).
 - **Checkpoint and recovery:** [Docs/CHECKPOINT.md](Docs/CHECKPOINT.md).
-- **Game downloads:** [Classroom 0.2.2 for Windows, Mac and Android](https://github.com/TheUnFrgiven/starfall-plus/releases/tag/classroom-0.2.2).
+- **Game downloads:** [Classroom 0.2.3 for Windows, Mac and Android](https://github.com/TheUnFrgiven/starfall-plus/releases/tag/classroom-0.2.3).
 - **Android phone testing:** [Install, share and test the APK](Docs/ANDROID_TESTING.md).
 
 ## Game and classroom
@@ -42,7 +42,7 @@ macOS outputs are `Build/StarfallPlus.app` and `Build/StarfallPlusPreview.app`. 
 
 On 64-bit Windows, open `Build/Windows/StarfallPlus.exe` to play. Keep the executable and the rest of the generated `Build/Windows` folder together. The game saves local progress and supports guest play without the online configuration.
 
-Android requires this editor's Android Build Support, SDK/NDK Tools and OpenJDK. Its normal saved-game output is `Build/Android/StarfallPlus-android-0.2.2.apk`, an installable universal ARMv7/ARM64 APK with package `com.starfallplus.game`. Send it through WhatsApp as a document/file. See the phone-testing guide for requirements and device checks; the desktop Preview is separate.
+Android requires this editor's Android Build Support, SDK/NDK Tools and OpenJDK. Its normal saved-game output is `Build/Android/StarfallPlus-android-0.2.3.apk`, an installable universal ARMv7/ARM64 APK with package `com.starfallplus.game`. Send it through WhatsApp as a document/file. See the phone-testing guide for requirements and device checks; the desktop Preview is separate.
 
 For a new checkout, copy `Assets/Resources/StarfallOnline.example.txt` to the ignored `StarfallOnline.json` and supply public client configuration. The owner's local checkout is configured. Never commit SMTP credentials, server keys, sessions, personal saves or student records.
 

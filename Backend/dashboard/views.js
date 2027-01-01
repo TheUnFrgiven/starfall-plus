@@ -23,6 +23,44 @@ function render() {
   if (state.role == null) chooseRole(true);
 }
 
+// Refresh only passive reports. Never replace an open form, a filtered list or a reader's place.
+let refreshingOnReturn = false;
+function passiveReport() {
+  if (!session || !state?.role || document.visibilityState !== 'visible' || window.scrollY > 0 ||
+      document.activeElement !== document.body ||
+      document.querySelector('dialog[open], .drawer, .dd-pop, details[open], [aria-busy="true"]')) return false;
+  const [page, id, tab] = route();
+  return !page || page === 'home' || (page === 'class' && id && (!tab || tab === 'overview' || tab === 'work')) ||
+    (page === 'student' && id && (!tab || tab === 'progress'));
+}
+async function refreshOnReturn() {
+  if (refreshingOnReturn || !passiveReport()) return;
+  refreshingOnReturn = true;
+  const version = renderVersion, login = portalVersion, hash = location.hash;
+  const current = () => version === renderVersion && login === portalVersion && hash === location.hash && passiveReport();
+  try {
+    const data = await rpc('portal_state');
+    if (!current()) return;
+    // Stage new results separately. A slow response or lost connection leaves the displayed report intact.
+    const [page, id] = route();
+    const classes = new Map(), learners = new Map();
+    const home = !page || page === 'home';
+    const rooms = data.classes.filter(c => c.owner && (home ? view === 'teacher' : page === 'class' && c.id === id));
+    const children = data.learners.filter(l => home ? view === 'parent' && l.owner && !l.managed : page === 'student' && l.id === id);
+    await Promise.all([...rooms.map(c => getOverview(c.id, classes)), ...children.map(l => getReport(l.id, learners))]);
+    if (!current()) return;
+    invalidate();
+    classes.forEach((value, key) => overviews.set(key, value));
+    learners.forEach((value, key) => reports.set(key, value));
+    state = data;
+    chooseView();
+    render();
+  } catch { /* The manual refresh control remains available. */ }
+  finally { refreshingOnReturn = false; }
+}
+window.addEventListener('focus', refreshOnReturn);
+document.addEventListener('visibilitychange', refreshOnReturn);
+
 // ---------- Shell ----------
 function shell(content) {
   const app = h('div', {class: 'app'});
@@ -963,7 +1001,6 @@ function pageSettings() {
     card(t('account'), null, h('div', {class: 'stack'}, h('div', {class: 'who'}, avatar(state.username, 'lg'), h('div', null, h('strong', {text: state.username}), h('small', {text: roleLabel(state.role)}))),
       h('p', {class: 'small', text: t('accountLead')}),
       h('div', {class: 'row'},
-        h('button', {type: 'button', class: 'btn secondary', on: {click: e => busy(e.currentTarget, () => refreshAll(t('refreshed')))}}, icon('refresh'), t('refresh')),
         h('button', {type: 'button', class: 'btn danger', on: {click: e => busy(e.currentTarget, signOut)}}, icon('logout'), t('signOut'))))))];
 }
 function notFound() { return emptyState(t('notFoundTitle'), t('notFoundText'), h('a', {class: 'btn primary', href: '#/home', text: t('backHome')})); }

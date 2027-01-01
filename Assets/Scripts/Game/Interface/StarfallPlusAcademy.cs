@@ -64,6 +64,7 @@ public sealed partial class StarfallPlusGame
         {
             if (Input.GetKeyDown(KeyCode.Escape))
             {
+                if (HandleAccountBack()) return true;
                 if (nicknamePrompt) nicknamePrompt = false;
                 else if (returnToClassActivities)
                 {

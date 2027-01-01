@@ -11,7 +11,7 @@ public sealed partial class StarfallPlusGame
 {
     private StarfallOnlineConfig online = new StarfallOnlineConfig();
     private string accountUsername = "", accountEmail = "", accountPassword = "", accountCurrentPassword = "", accountNote = "", accountToken = "", accountLearner = "", oauthVerifier = "";
-    private bool accountCreate, accountBusy, parentAccepted, nicknamePrompt, googleAvailable, studentAccount;
+    private bool adultLogin, editingAccount, openingProfile, accountBusy, parentAccepted, nicknamePrompt, googleAvailable, studentAccount;
     private bool refreshingSession, signingOut, returnToClassActivities, focusSignIn;
     private string accountRefresh = "";
     private float accountExpires, retryRefreshAt;
@@ -82,41 +82,35 @@ public sealed partial class StarfallPlusGame
     {
         accountPassword = accountCurrentPassword = "";
         if (session == null || string.IsNullOrEmpty(session.access_token)) { accountNote = "Check the parent's email to confirm, then sign in."; return; }
+        if (gameOutdated || HoldsAccount || signingOut || hubPage != HubPage.Account) return;
         ResetLeaderboard();
-        cloudAttempts.Clear(); pendingSnapshot = null; if (session.user != null) accountEmail = session.user.email;
+        cloudAttempts.Clear(); pendingSnapshot = null;
+        accountEmail = session.user?.email ?? "";
         UpdateSessionTokens(session);
         string token = accountToken;
+        openingProfile = true;
         accountNote = "Opening your profile…";
-        StartCoroutine(OnlineRequest("/rest/v1/rpc/account_state", "{}", text =>
+        void Failed()
         {
-            if (token != accountToken) return;
-            var state = JsonUtility.FromJson<StarfallAccountState>(text); accountUsername = state.username; studentAccount = state.student;
-            if (state.learners != null && state.learners.Length > 0) { if (IsLessonExpedition) SaveExpedition(); SaveLearningProfile(); accountLearner = state.learners[0].id;
-                learningProfile = new StarfallLearningProfile(); LoadLearningProfile(); learningProfile.Validate(); RestoreProfileMission(); reducedMotion = learningProfile.ReducedMotion;
-                if (!studentAccount || !learningProfile.LocalNickname) learningProfile.CadetName = state.learners[0].nickname; ApplyLivery(); LoadAttemptOutbox(); SaveRememberedSession(); ClearAssignedQueue(); RefreshAssignedQueue(true); }
-            if (accountLearner.Length == 0)
-            {
-                accountNote = state.student ? "Ask your grown-up to check your student profile." : "Create a student login in the Learning Portal, then sign in with it here.";
-                return;
-            }
-            if (studentAccount || returnToClassActivities)
-            {
-                accountEmail = studentAccount ? "" : accountEmail;
-                learningProfile.WelcomeComplete = true;
-                SaveLearningProfile();
-                if (returnToClassActivities) OpenClassActivities(); else NavigateHub(HubPage.Home);
-                returnToClassActivities = false;
-                accountNote = "Signed in.";
-            }
-            else { nicknamePrompt = true; accountNote = "Signed in. Choose a nickname for this learner."; }
-        }, failed: _ =>
-        {
-            if (token != accountToken) return;
+            if (token != accountToken || signingOut) return;
             ClearAccountSession();
             accountNote = "Couldn't open your profile. Check your connection and sign in again.";
-        }));
+        }
+        StartCoroutine(OnlineRequest("/rest/v1/rpc/account_state", "{}", text =>
+        {
+            if (token != accountToken || signingOut) return;
+            StarfallAccountState state;
+            try { state = JsonUtility.FromJson<StarfallAccountState>(text); }
+            catch (ArgumentException) { Failed(); return; }
+            if (state?.learners == null || (state.student && state.Resolve() == null)) { Failed(); return; }
+            openingProfile = false;
+            accountUsername = state.username; studentAccount = state.student;
+            accountNote = "";
+            if (studentAccount) { accountEmail = ""; OpenLearner(state.Resolve()); }
+            else if (state.learners.Length > 0) { profileChoices = state; profilePage = 0; }
+            else accountNote = "Use the Learning Portal to set up a student login.";
+        }, failed: _ => Failed()));
     }
-
     private void UpdateSessionTokens(StarfallSession session)
     {
         accountToken = session.access_token;
@@ -129,15 +123,23 @@ public sealed partial class StarfallPlusGame
     {
         accountBusy = true; accountNote = "Connecting…";
         string identity = accountUsername.Trim().ToLowerInvariant();
-        bool useEmail = !accountCreate && identity.Contains("@");
-        string json = Body("action", accountCreate ? "signup" : "login", "username", useEmail ? "" : identity,
-            "email", useEmail ? identity : accountCreate ? accountEmail.Trim() : "", "password", accountPassword, "parentAccepted", parentAccepted ? "yes" : "no");
-        yield return OnlineRequest("/functions/v1/accounts", json, text => { var reply = JsonUtility.FromJson<StarfallAccountReply>(text); accountNote = reply.message ?? reply.error ?? "Check the parent's email."; if (reply.session != null) AcceptSession(reply.session); }, authenticated:false);
+        bool useEmail = adultLogin && identity.Contains("@");
+        string json = Body("action", "login", "username", useEmail ? "" : identity,
+            "email", useEmail ? identity : "", "password", accountPassword);
+        oauthVerifier = ""; StopLoopbackRedirect();
+        int request = loginRequest;
+        yield return OnlineRequest("/functions/v1/accounts", json, text =>
+        {
+            if (request != loginRequest) return;
+            var reply = JsonUtility.FromJson<StarfallAccountReply>(text);
+            if (reply.session != null) AcceptSession(reply.session);
+            else accountNote = "Check your details and try again.";
+        }, authenticated:false);
         accountPassword = ""; accountBusy = false;
     }
     private void BeginGoogleSignIn()
     {
-        if (!OnlineConfigured || !parentAccepted || !googleAvailable) return;
+        if (!OnlineConfigured || !adultLogin || !parentAccepted || !googleAvailable) return;
         byte[] bytes = new byte[32]; using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(bytes);
         oauthVerifier = Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         string challenge; using (var sha = SHA256.Create()) challenge = Convert.ToBase64String(sha.ComputeHash(Encoding.ASCII.GetBytes(oauthVerifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
@@ -156,7 +158,9 @@ public sealed partial class StarfallPlusGame
         if (oauthVerifier.Length == 0) return;
         string verifier = oauthVerifier; oauthVerifier = "";
         accountNote = "Connecting…";
-        StartCoroutine(OnlineRequest("/auth/v1/token?grant_type=pkce", Body("auth_code", code, "code_verifier", verifier), text => AcceptSession(JsonUtility.FromJson<StarfallSession>(text)), authenticated:false));
+        int request = loginRequest;
+        StartCoroutine(OnlineRequest("/auth/v1/token?grant_type=pkce", Body("auth_code", code, "code_verifier", verifier),
+            text => { if (request == loginRequest && adultLogin) AcceptSession(JsonUtility.FromJson<StarfallSession>(text)); }, authenticated:false));
     }
     private void ReceiveAccountLink(string link)
     {
@@ -259,16 +263,10 @@ public sealed partial class StarfallPlusGame
     private string AccountFormHint()
     {
         if (!OnlineConfigured) return "Online accounts are not connected. You can play on this device.";
+        if (gameOutdated) return UpdateNote;
         if (accountBusy) return "Connecting…";
-        if (accountCreate)
-        {
-            if (!parentAccepted) return "Tick the parent, guardian or teacher box to continue.";
-            if (!online.emailReady) return "Account email setup is pending. You can play on this device.";
-            if (!System.Text.RegularExpressions.Regex.IsMatch(accountUsername.Trim().ToLowerInvariant(), "^[a-z0-9_]{3,24}$")) return "Username: use 3–24 letters, numbers or underscores, with no spaces.";
-            if (!System.Text.RegularExpressions.Regex.IsMatch(accountEmail.Trim(), @"^[^\s@]+@[^\s@]+\.[^\s@]+$")) return "Enter a valid parent email address.";
-            if (accountPassword.Length < 12) return "Password: " + accountPassword.Length + "/12 characters. Add " + (12 - accountPassword.Length) + " more to continue.";
-        }
-        else if (string.IsNullOrWhiteSpace(accountUsername)) return "Enter your username or email address.";
+        if (string.IsNullOrWhiteSpace(accountUsername)) return adultLogin ? "Enter your username or email." : "Enter your student username.";
+        if (!adultLogin && accountUsername.Contains("@")) return "For an email address, choose Parent or teacher.";
         if (accountPassword.Length == 0) return "Enter your password to sign in.";
         return "";
     }
@@ -281,19 +279,23 @@ public sealed partial class StarfallPlusGame
             learningProfile.CadetName = AccountField("Nickname", learningProfile.CadetName, new Rect(484, 458, 566, 90));
             if (MenuButton("Let's play", new Rect(484, 602, 566, 72), Cyan, !string.IsNullOrWhiteSpace(learningProfile.CadetName), true)) SaveNickname(); return;
         }
-        HubHeading(HoldsAccount ? "Account" : accountCreate ? "Parent setup" : "Sign in",
-            HoldsAccount ? "Manage your game sign-in." : accountCreate ? "A grown-up creates the account. Your child plays with a nickname."
-            : "Students use the username and password their teacher or grown-up gave them.");
+        if (openingProfile || profileChoices != null) { DrawProfileSelection(); return; }
+        HubHeading(HoldsAccount ? "Account" : adultLogin ? "Parent or teacher" : "Student sign in",
+            HoldsAccount ? "Manage your game sign-in." : adultLogin ? "Create an adult account on the Learning Portal."
+            : "Use the username and password from your teacher or parent.");
         if (HoldsAccount)
         {
-            UiText("Signed in as " + accountUsername + (SignedIn ? "" : " · No internet. Your answers are saved."), new Rect(334, 239, 866, 45), 26, true, UiBlue);
-            if (studentAccount || accountLearner.Length == 0 || !SignedIn)
+            UiText("Signed in as " + accountUsername + (SignedIn ? "" : " · Offline"), new Rect(334, 239, 866, 45), 26, true, UiBlue);
+            if (!editingAccount || studentAccount || !SignedIn)
             {
-                if (MenuButton("Sign out", new Rect(334, 320, 414, 64), Cyan, !signingOut)) StartCoroutine(SignOutAccount());
-                if (!studentAccount && !string.IsNullOrEmpty(online.dashboard) &&
-                    MenuButton("Open Learning Portal", new Rect(786, 320, 414, 64), Cyan)) Application.OpenURL(online.dashboard);
-                if (accountLearner.Length > 0) DrawRememberAccount(new Rect(334, 408, 866, 36));
-                UiText(AccountNoteText, new Rect(334, 466, 866, 85), 22, false, UiMuted);
+                if (accountLearner.Length > 0)
+                    UiText("Playing as " + learningProfile.CadetName, new Rect(334, 300, 866, 48), 24, true);
+                if (MenuButton("Sign out", new Rect(334, 370, 414, 64), Cyan, !signingOut)) StartCoroutine(SignOutAccount());
+                if (!studentAccount && MenuButton("Open Learning Portal", new Rect(786, 370, 414, 64), Gold)) Application.OpenURL(OverviewUrl());
+                if (accountLearner.Length > 0) DrawRememberAccount(new Rect(334, 462, 866, 36));
+                if (!studentAccount && SignedIn && MenuLink("Edit adult account", new Rect(334, 524, 414, 54)))
+                { originalUsername = accountUsername; originalEmail = accountEmail; editingAccount = true; }
+                UiText(AccountNoteText, new Rect(334, 600, 866, 93), 22, false, UiMuted);
                 return;
             }
             accountUsername = AccountField("Username", accountUsername, new Rect(334, 307, 414, 88));
@@ -301,9 +303,9 @@ public sealed partial class StarfallPlusGame
             accountPassword = AccountField("New password (12+ characters)", accountPassword, new Rect(334, 416, 414, 88), true);
             accountEmail = AccountField("Parent email", accountEmail, new Rect(786, 416, 414, 88));
             if (MenuButton("Save account changes", new Rect(334, 532, 414, 64), Cyan, !accountBusy, true)) StartCoroutine(ChangeAccount());
-            if (MenuButton("Sign out", new Rect(786, 532, 414, 64), Cyan, !signingOut)) StartCoroutine(SignOutAccount());
+            if (MenuButton("Cancel", new Rect(786, 532, 414, 64), Cyan, !accountBusy)) CloseAccountEditor();
             UiText("Change your game name under the astronaut on the home screen.", new Rect(334, 620, 866, 58), 21, false, UiMuted);
-            DrawRememberAccount(new Rect(334, 684, 866, 34));
+
         }
         else
         {
@@ -315,26 +317,27 @@ public sealed partial class StarfallPlusGame
                 submit.Use();
                 StartCoroutine(Authenticate());
             }
-            if (MenuTab("Create account", new Rect(334, 235, 414, 54), accountCreate)) accountCreate = true;
-            if (MenuTab("Sign in", new Rect(786, 235, 414, 54), !accountCreate))
-            {
-                accountCreate = false;
-                focusSignIn = true;
-            }
-            bool enabled = GUI.enabled; GUI.enabled &= OnlineConfigured && !accountBusy;
-            accountUsername = AccountField(accountCreate ? "Username" : "Username or adult email", accountUsername, new Rect(334, 314, accountCreate ? 414 : 866, 88),
-                control: "AccountIdentity");
-            if (accountCreate) accountEmail = AccountField("Parent email", accountEmail, new Rect(786, 314, 414, 88));
-            accountPassword = AccountField(accountCreate ? "Password · " + accountPassword.Length + "/12 characters minimum" : "Password", accountPassword,
-                new Rect(334, 420, 866, 88), true, "AccountPassword");
-            if (accountCreate || googleAvailable)
-                parentAccepted = AccountCheck("I am the parent, guardian or teacher setting up this account.", parentAccepted, new Rect(334, 508, 866, 34));
-            if (!accountCreate) DrawRememberAccount(new Rect(334, 543, 866, 34));
-            if (MenuButton(accountBusy ? "Connecting…" : accountCreate ? online.emailReady ? "Create account" : "Email setup pending" : "Sign in", new Rect(334, 584, 414, 62), Cyan, AccountFormHint().Length == 0, true)) StartCoroutine(Authenticate());
-            if (googleAvailable && MenuButton("Continue with Google", new Rect(786, 584, 414, 62), Gold, parentAccepted)) BeginGoogleSignIn();
+            bool enabled = GUI.enabled;
+            GUI.enabled &= !accountBusy;
+            if (MenuTab("Student", new Rect(334, 235, 414, 54), !adultLogin) && adultLogin) SelectLogin(false);
+            if (MenuTab("Parent or teacher", new Rect(786, 235, 414, 54), adultLogin) && !adultLogin) SelectLogin(true);
+            GUI.enabled &= OnlineConfigured && !gameOutdated;
+            accountUsername = AccountField(adultLogin ? "Username or email" : "Student username", accountUsername,
+                new Rect(334, 310, 866, 88), control: "AccountIdentity");
+            accountPassword = AccountField("Password", accountPassword, new Rect(334, 409, 866, 88), true, "AccountPassword");
+            if (adultLogin && googleAvailable)
+                parentAccepted = AccountCheck("I am a parent or teacher using Google sign-in.", parentAccepted, new Rect(334, 501, 866, 34));
+            DrawRememberAccount(new Rect(334, 541, 866, 34));
+            if (MenuButton(accountBusy ? "Connecting…" : "Sign in", new Rect(334, 590, adultLogin && googleAvailable ? 414 : 866, 62),
+                Gold, AccountFormHint().Length == 0, true)) StartCoroutine(Authenticate());
+            if (adultLogin && googleAvailable && MenuButton("Continue with Google", new Rect(786, 590, 414, 62), Cyan, parentAccepted)) BeginGoogleSignIn();
             GUI.enabled = enabled;
-            if (MenuLink("Play on this device", new Rect(334, 653, 414, 54))) { nicknamePrompt = true; accountNote = ""; }
-            if (MenuLink("Forgot adult password?", new Rect(786, 653, 414, 54)) && OnlineConfigured) StartCoroutine(RecoverAccount());
+            if (adultLogin)
+            {
+                if (MenuLink("Open Learning Portal", new Rect(334, 659, 414, 54))) Application.OpenURL(OverviewUrl());
+                if (MenuLink("Forgot password?", new Rect(786, 659, 414, 54)) && OnlineConfigured && !accountBusy) StartCoroutine(RecoverAccount());
+            }
+            else if (MenuLink("Play on this device", new Rect(334, 659, 866, 54)) && !accountBusy) { nicknamePrompt = true; accountNote = ""; }
             if (focusSignIn && Event.current.type == EventType.Repaint)
             {
                 GUI.FocusControl("AccountIdentity");
@@ -346,16 +349,19 @@ public sealed partial class StarfallPlusGame
     private IEnumerator ChangeAccount()
     {
         accountBusy = true;
-        yield return OnlineRequest("/functions/v1/accounts", Body("action", "change", "username", accountUsername, "password", accountPassword, "currentPassword", accountCurrentPassword, "email", accountEmail), text => accountNote = JsonUtility.FromJson<StarfallAccountReply>(text).message);
+        yield return OnlineRequest("/functions/v1/accounts", Body("action", "change", "username", accountUsername, "password", accountPassword, "currentPassword", accountCurrentPassword, "email", accountEmail), text => { accountNote = JsonUtility.FromJson<StarfallAccountReply>(text).message; editingAccount = false; SaveRememberedSession(); });
         accountPassword = accountCurrentPassword = ""; accountBusy = false;
     }
     private IEnumerator RecoverAccount()
     {
         string identity = accountUsername.Trim();
+        if (identity.Length == 0) { accountNote = "Enter your username or email first."; yield break; }
+        accountBusy = true;
         bool useEmail = identity.Contains("@");
         yield return OnlineRequest("/functions/v1/accounts",
-            Body("action", "recover", "email", useEmail ? identity : accountCreate ? accountEmail.Trim() : "", "username", useEmail ? "" : identity),
+            Body("action", "recover", "email", useEmail ? identity : "", "username", useEmail ? "" : identity),
             _ => accountNote = "If the account exists, a recovery email has been sent.", authenticated:false);
+        accountBusy = false;
     }
     private IEnumerator SignOutAccount()
     {
@@ -369,7 +375,7 @@ public sealed partial class StarfallPlusGame
         if (SignedIn) yield return OnlineRequest("/auth/v1/logout", "{}", null, failed: _ => { });
         ClearAccountSession();
         signingOut = false;
-        accountCreate = false;
+        adultLogin = returnToClassActivities = false;
         accountNote = "Signed out.";
     }
     private void ClearAccountSession()
@@ -380,7 +386,8 @@ public sealed partial class StarfallPlusGame
         ForgetRememberedSession();
         rememberAccount = confirmRestoredSession = false;
         accountToken = accountLearner = accountRefresh = accountEmail = accountUsername = accountPassword = accountCurrentPassword = "";
-        studentAccount = nicknamePrompt = false;
+        studentAccount = nicknamePrompt = editingAccount = openingProfile = parentAccepted = false;
+        profileChoices = null; loginRequest++;
         ClearClassActivities();
         ClearAssignedQueue();
         cloudAttempts.Clear(); pendingSnapshot = null;

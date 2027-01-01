@@ -197,7 +197,7 @@ public sealed partial class StarfallPlusGame
     private void OnApplicationQuit() { FinishPlaySession(); SaveLearningProfile(); SaveExpedition(); }
     private void OnApplicationPause(bool paused)
     {
-        if (!paused) return;
+        if (!paused) { RequestQueueUpdate(); return; }
         FlushPlaySessionTime();
         ClearTouchControls();
         if (Application.isMobilePlatform) PauseForMobileInterruption();

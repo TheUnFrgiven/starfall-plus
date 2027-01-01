@@ -303,3 +303,45 @@ test('repeated mistakes never guess a level or override a short sample', () => {
   assert.equal(suggest([{...skill, questions: 2, first_correct: 2, independent_correct: 2}]), null);
   assert.equal(suggest([skill, {...skill, difficulty: 0}]), null);
 });
+
+test('returning to a report refreshes once and preserves drafts, previous results and newer navigation', async () => {
+  const views = await script('views.js');
+  const code = views.slice(views.indexOf('let refreshingOnReturn'), views.indexOf('// ---------- Shell'));
+  let open = false, calls = 0, renders = 0, fail = false, block;
+  const body = {};
+  const data = {role: 'teacher', classes: [{id: 'room', owner: true}], learners: []};
+  const ctx = {
+    session: {}, state: data, renderVersion: 1, portalVersion: 1, view: 'teacher',
+    window: {scrollY: 0, addEventListener() {}}, location: {hash: '#/class/room'},
+    document: {body, activeElement: body, visibilityState: 'visible', querySelector: () => open, addEventListener() {}},
+    route: () => ctx.location.hash.slice(2).split('/'), rpc: async () => { calls++; return data; },
+    overviews: new Map(), reports: new Map(),
+    getOverview: async (id, cache) => { if (fail) throw Error('offline'); await block; cache.set(id, calls); },
+    invalidate: () => ctx.overviews.clear(), chooseView() {}, render() { renders++; }
+  };
+  const refresh = runInNewContext(code + '\nrefreshOnReturn', ctx);
+  await Promise.all([refresh(), refresh()]);
+  assert.deepEqual([calls, renders, ctx.overviews.get('room')], [1, 1, 1]);
+  open = true;
+  await refresh();
+  open = false;
+  for (const hash of ['#/settings', '#/class/room/students', '#/student/id/access']) {
+    ctx.location.hash = hash;
+    await refresh();
+  }
+  assert.equal(calls, 1);
+  ctx.location.hash = '#/class/room';
+  fail = true;
+  await refresh();
+  fail = false;
+  for (const interrupt of [() => { ctx.portalVersion++; }, () => { ctx.renderVersion++; }, () => { open = true; }]) {
+    let finish;
+    block = new Promise(resolve => { finish = resolve; });
+    const pending = refresh();
+    await new Promise(resolve => setImmediate(resolve));
+    interrupt();
+    finish();
+    await pending;
+  }
+  assert.deepEqual([calls, renders, ctx.overviews.get('room')], [5, 1, 1]);
+});

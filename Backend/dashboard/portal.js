@@ -260,9 +260,9 @@ function cached(map, cacheKey, load) {
   if (!map.has(cacheKey)) map.set(cacheKey, load().catch(error => { map.delete(cacheKey); throw error; }));
   return map.get(cacheKey);
 }
-const getOverview = room => cached(overviews, room + ':' + periodKey(), () => (typeof period === 'number'
+const getOverview = (room, cache = overviews) => cached(cache, room + ':' + periodKey(), () => (typeof period === 'number'
   ? rpc('class_overview', {room, days: period}) : rpc('class_report', {room, ...rangeArgs(period)})).then(practiceOverview));
-const getReport = learner => cached(reports, learner + ':' + periodKey(), () => typeof period === 'number'
+const getReport = (learner, cache = reports) => cached(cache, learner + ':' + periodKey(), () => typeof period === 'number'
   ? rpc('learning_report', {learner, days: period}) : rpc('learner_report', {learner, ...rangeArgs(period)}));
 // Rolling reports include a server-side one-minute upper grace period. Anchor the
 // preceding interval to the exact start of this report to avoid counting any answer twice.

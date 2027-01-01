@@ -24,6 +24,26 @@ internal static class StarfallPlusLearningUpgradeChecks
                 p.Set("selectedLesson", 24); p.Call("RequestNewMission"); p.Call("RequestNewMission");
                 Require(p.Number("night") == 1 && p.Number("crystal") == 5, "Play new kept the old mission.");
             }
+            using (var p = new StarfallPlusEconomyChecks.Probe())
+            {
+                var family = new StarfallAccountState { learners = new[] {
+                    new StarfallLearner { id = "first", nickname = "One" },
+                    new StarfallLearner { id = "second", nickname = "Two" } } };
+                p.Enum("hubPage", "Account"); p.Set("profileChoices", family);
+                p.Set("accountToken", "test"); p.Set("accountExpires", float.MaxValue);
+                Require((string)p.Get("accountLearner") == "", "A child was selected before the parent chose.");
+                p.Call("OpenLearner", family.Resolve("second"));
+                Require((string)p.Get("accountLearner") == "second" && p.Get("profileChoices") == null &&
+                    p.Get("hubPage").ToString() == "Home", "The chosen child did not reach Home.");
+                Require(((StarfallLearningProfile)p.Get("learningProfile")).CadetName == "Two" &&
+                    ((string)p.Call("get_LearningSavePath")).EndsWith("-second.json") &&
+                    ((string)p.Call("get_AttemptOutboxPath")).EndsWith("-second.json"),
+                    "Profile, save and queued answers must belong to the same child.");
+                p.Call("OpenLearner", family.Resolve("first"));
+                Require((string)p.Get("accountLearner") == "second", "A second click changed the child.");
+                p.Call("ClearAccountSession");
+                Require((string)p.Get("accountLearner") == "" && !(bool)p.Call("get_HoldsAccount"), "Sign-out left a child selected.");
+            }
             for (int topic = 0; topic < 14; topic++) for (int level = 0; level < 3; level++) for (int seed = 0; seed < 500; seed++)
             {
                 var q = StarfallCurriculum.CreateSkill(topic, level, seed);
@@ -41,16 +61,20 @@ internal static class StarfallPlusLearningUpgradeChecks
             using (var p = new StarfallPlusEconomyChecks.Probe())
             {
                 p.Set("online", new StarfallOnlineConfig { url = "https://example.test", publishableKey = "public-test-key", emailReady = true });
-                Require(!(bool)p.Get("accountCreate"), "Students should see Sign in first.");
-                p.Set("accountCreate", true);
-                p.Set("parentAccepted", true); p.Set("accountUsername", "parent_1"); p.Set("accountEmail", "parent@example.test"); p.Set("accountPassword", "short");
-                Require(((string)p.Call("AccountFormHint")).Contains("5/12"), "Short password has no actionable explanation.");
-                p.Set("accountPassword", "test-only-long-password");
-                Require((string)p.Call("AccountFormHint") == "", "Valid signup form is blocked.");
-                p.Set("accountUsername", "parent with spaces");
-                Require(((string)p.Call("AccountFormHint")).StartsWith("Username:"), "Invalid username is not explained.");
-                p.Set("accountUsername", "parent_1"); p.Set("parentAccepted", false);
-                Require(((string)p.Call("AccountFormHint")).StartsWith("Tick"), "Parent attestation requirement is not explained.");
+                Require(!(bool)p.Get("adultLogin"), "Students should see Sign in first.");
+                p.Set("accountUsername", "student_1");
+                Require(((string)p.Call("AccountFormHint")).Contains("password"), "Missing password was accepted.");
+                p.Set("accountPassword", "test-only");
+                Require((string)p.Call("AccountFormHint") == "", "Student login blocked.");
+                p.Set("accountUsername", "parent@example.test");
+                Require(((string)p.Call("AccountFormHint")).Contains("Parent"), "Email should direct users to adult sign in.");
+                p.Call("SelectLogin", true);
+                Require((string)p.Get("accountPassword") == "", "Password carried across tabs.");
+                p.Set("accountUsername", "parent@example.test"); p.Set("accountPassword", "test-only");
+                Require((string)p.Call("AccountFormHint") == "", "Adult sign in blocked.");
+                p.Set("queueCheckedAt", 123f);
+                p.Call("OnApplicationFocus", true);
+                Require((float)p.Get("queueCheckedAt") < 0, "Returning to the game should check for new work.");
                 var invalid = new Vector2(float.NaN, float.NaN);
                 var spawn = (Vector2)p.Call("NearestDeckPosition", invalid);
                 Require((bool)p.Call("CanStandOnDeck", spawn), "Expanded map fallback is off the floor.");

@@ -2,9 +2,18 @@
 
 Updated 1 January 2027. Historical deployment notes below describe their own dates.
 
+## Classroom 0.2.3, 1 January 2027
+
+Prepared on `codex/starfall-combined`. No schema, permissions, account service or scoring changes.
+
+- Student sign-in opens the one linked learner. Adults select a child explicitly. A remembered adult session from before 0.2.3 requires signing in again once. Profile saves and queued answers keep their original identifiers. Adult setup opens the Learning Portal. Adult editing stays in the game.
+- Home and app resume request a teacher queue check. The portal refreshes passive reports on return and leaves open forms, student lists, disclosures, keyboard focus and scrolled pages alone. Settings keeps the shared refresh control.
+- Two runs passed 40 EditMode tests and 46 backend and portal tests. The editor probe checked the second child's save and outbox, double clicks and sign-out. Six Unity checks passed, including 21,000 questions. The analytics recount below passed again. Chrome fixture checks covered teacher and parent reports, an unsent assignment, one Settings refresh control, and widths down to 320 px.
+- Mac, Windows and Android builds succeeded. The extracted Mac app passed strict local signature verification and a headless startup check. The Windows archive passed integrity checks. Android code 6 passed signature and 16 KB zip alignment checks. Physical Windows and Android play, interactive Google login and a full graphical Mac playthrough remain unverified.
+
 ## Practice reports, 1 January 2027
 
-Portal changes on `codex/starfall-combined` and the local sample portal. The release below remains the last verified production deployment. Game builds, data collection, permissions and database schema are unchanged.
+These portal changes on `codex/starfall-combined` use the existing data, permissions and database schema.
 
 - The class and learner reports split regular first attempts into independent successes, other correct answers and mistakes. Other correct answers can include missing help information. Topic colours use independent first answers, with neutral counts below five attempts. Class recommendations show how many students might benefit out of those with at least five attempts at that topic and level.
 - Opening a student's topic results requests the preceding period through the existing report API. It compares matching levels with at least five attempts in each period. A failed comparison leaves current results visible. Changes are descriptive and do not measure an assignment's effect.

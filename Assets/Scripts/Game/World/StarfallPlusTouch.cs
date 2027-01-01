@@ -75,7 +75,8 @@ public sealed partial class StarfallPlusGame
 
     private void OnApplicationFocus(bool focused)
     {
-        if (!focused)
+        if (focused) RequestQueueUpdate();
+        else
         {
             ClearTouchControls();
             if (Application.isMobilePlatform) PauseForMobileInterruption();

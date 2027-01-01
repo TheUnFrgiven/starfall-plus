@@ -129,7 +129,6 @@ public sealed partial class StarfallPlusGame
 
     private void OpenStudentSignIn()
     {
-        accountCreate = false;
         returnToClassActivities = focusSignIn = true;
         NavigateHub(HubPage.Account);
     }

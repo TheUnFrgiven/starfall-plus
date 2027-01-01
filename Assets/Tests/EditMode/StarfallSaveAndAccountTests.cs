@@ -6,6 +6,36 @@ using UnityEngine;
 public sealed class StarfallSaveAndAccountTests
 {
     [Test]
+    public void OnlyAnUnambiguousStudentLoginOpensAutomatically()
+    {
+        var first = new StarfallLearner { id = "first" };
+        var other = new StarfallLearner { id = "other" };
+        var state = new StarfallAccountState { learners = new[] { first, other } };
+        Assert.IsNull(state.Resolve());
+        Assert.IsNull(state.Resolve("removed"));
+        Assert.AreSame(other, state.Resolve("other"));
+        state.learners = new[] { first, first };
+        Assert.IsNull(state.Resolve("first"));
+        state.student = true;
+        Assert.IsNull(state.Resolve());
+        state.learners = new[] { other };
+        Assert.AreSame(other, state.Resolve());
+        Assert.IsNull(state.Resolve("first"));
+        state.student = false;
+        Assert.IsNull(state.Resolve());
+        Assert.AreSame(other, state.Resolve("other"));
+    }
+
+    [Test]
+    public void LegacyAdultSignInRequiresChoosingAChildAgain()
+    {
+        var saved = new StarfallRememberedSession { server = "https://a.test", learner = "other", refresh = "test" };
+        Assert.IsFalse(saved.IsFor(saved.server));
+        saved.chosen = true;
+        Assert.IsTrue(JsonUtility.FromJson<StarfallRememberedSession>(JsonUtility.ToJson(saved)).IsFor(saved.server));
+    }
+
+    [Test]
     public void AnOldLearningSaveKeepsItsProgress()
     {
         var profile = JsonUtility.FromJson<StarfallLearningProfile>("{\"Version\":1,\"Independent\":[4,3,2,1,0,0],\"Accent\":7," +

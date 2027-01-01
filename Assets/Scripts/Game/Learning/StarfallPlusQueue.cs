@@ -21,6 +21,12 @@ public sealed partial class StarfallPlusGame
     private bool PlayingAssignedWork => HasAssignedWork && !menuOpen && !studySession;
     private int QueueQuestionsLeft => queueState.QuestionsLeft;
 
+    // Focus and resume can fire together. Let the usual cloud update start one request.
+    private void RequestQueueUpdate()
+    {
+        if (!loadingQueue) queueCheckedAt = -QueueRefreshSeconds;
+    }
+
     private void RefreshAssignedQueue(bool force = false)
     {
         if (!CanPersistProgress || gameOutdated || signingOut || !SignedIn || accountLearner.Length == 0 || loadingQueue) return;

@@ -27,7 +27,7 @@ public sealed partial class StarfallPlusGame
     {
         if (!CanPersistProgress || !CanRememberAccount || !rememberAccount || accountLearner.Length == 0 || accountRefresh.Length == 0) return;
         var saved = new StarfallRememberedSession { server = online.url, learner = accountLearner, username = accountUsername,
-            refresh = accountRefresh, student = studentAccount };
+            refresh = accountRefresh, student = studentAccount, chosen = !studentAccount };
         try
         {
             PlayerPrefs.SetString(RememberedKey, Protect(JsonUtility.ToJson(saved)));
@@ -100,7 +100,7 @@ public sealed partial class StarfallPlusGame
         {
             if (learner != accountLearner) return;
             var state = JsonUtility.FromJson<StarfallAccountState>(text);
-            StarfallLearner found = state.learners == null ? null : Array.Find(state.learners, item => item.id == learner);
+            StarfallLearner found = state?.student == studentAccount ? state.Resolve(learner) : null;
             if (found == null)
             {
                 ClearAccountSession();
