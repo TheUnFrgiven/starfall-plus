@@ -25,7 +25,18 @@ try {
   // Both /play and /play/ must resolve the same files.
   const index = join(destination, 'index.html');
   const html = await readFile(index, 'utf8');
-  await writeFile(index, html.replace('<head>', '<head>\n  <base href="/play/">'));
+  const head = `<head>
+  <base href="/play/">
+  <link rel="icon" href="data:,">
+  <style>
+    aside { display: none; }
+    @media (orientation: portrait) and (max-width: 700px) {
+      aside { display: block; position: fixed; top: 6vh; left: 5%; right: 5%; padding: 0.6em;
+              border-radius: 0.5em; text-align: center; background: #193550; color: white; pointer-events: none; }
+    }
+  </style>`;
+  const tip = '<aside>Turn your phone sideways for larger controls.</aside>';
+  await writeFile(index, html.replace('<head>', head).replace('</canvas>', '</canvas>' + tip));
   console.log(`Installed verified Starfall+ ${version} browser game.`);
 } finally {
   await rm(temp, {recursive: true, force: true});
