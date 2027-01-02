@@ -316,10 +316,6 @@ const isManaged = learner => Boolean(learner?.owner && learner.managed);
 const findLearner = id => state.learners.find(l => l.id === id);
 const findClass = id => state.classes.find(c => c.id === id);
 const membersOf = room => state.members.filter(m => m.class_id === room).map(m => m.learner_id);
-// Saved groups inside a class are switched off for now: the class itself is shown to teachers as a group.
-// The board, the 'save as group' buttons and the group target stay in the code; set this to true to bring them back.
-const GROUPS_ENABLED = false;
-const groupsOf = room => (state.groups || []).filter(g => g.class_id === room);
 const classesOf = learner => state.classes.filter(c => state.members.some(m => m.class_id === c.id && m.learner_id === learner));
 const teacherClassOf = learner => ownedClasses().find(c => membersOf(c.id).includes(learner));
 const sharedLearners = () => state.learners.filter(l => !l.owner && !ownedClasses().some(c => membersOf(c.id).includes(l.id)));
@@ -719,38 +715,26 @@ function studentPicker(learners, selected = [], {disabled = () => null, onChange
   const el = h('div', {class: 'stack', style: 'gap:8px'}, h('label', {class: 'check'}, all, h('span', {text: t('selectAll')})), list);
   return {el, value: () => [...chosen].filter(id => boxes.some(([b, l]) => l.id === id && b.checked))};
 }
-// Whole class, a saved group or chosen students. onChange runs whenever the choice changes.
+// Require an explicit audience. An empty selection must never send to everyone.
 function targetPicker(room, initial = null, onChange) {
   const learners = membersOf(room).map(findLearner).filter(Boolean);
-  const inClass = new Set(learners.map(l => l.id));
-  const groups = groupsOf(room).map(g => ({...g, learners: g.learners.filter(id => inClass.has(id))}));
   let mode = initial?.length ? 'students' : '';
   const picker = studentPicker(learners, initial || [], {onChange});
-  const groupSelect = select(groups.map(g => [g.id, g.name + ' (' + g.learners.length + ')']), groups[0]?.id);
-  groupSelect.addEventListener('change', () => onChange?.());
   const holder = h('div');
-  const show = () => holder.replaceChildren(!mode ? '' : mode === 'group' ? (groups.length ? groupSelect : h('p', {class: 'small', text: t('noGroupsYet')})) : mode === 'students' ? picker.el : h('p', {class: 'small', text: t('wholeClassHint', {n: learners.length})}));
-  const seg = segmented([['class', t('targetClass')], GROUPS_ENABLED ? ['group', t('targetGroup')] : null, ['students', t('targetStudents')]].filter(Boolean), mode, value => { mode = value; show(); onChange?.(); }, t('whoGetsIt'));
+  const show = () => holder.replaceChildren(!mode ? '' : mode === 'students' ? picker.el : h('p', {class: 'small', text: t('wholeClassHint', {n: learners.length})}));
+  const seg = segmented([['class', t('targetClass')], ['students', t('targetStudents')]], mode, value => { mode = value; show(); onChange?.(); }, t('whoGetsIt'));
   show();
   return {
     el: h('div', {class: 'field'}, h('span', {text: t('whoGetsIt')}), seg, holder),
     value() {
       if (!mode) throw Error(t('chooseStudents'));
       if (mode === 'class') return null;
-      if (mode === 'group') {
-        const g = groups.find(x => x.id === groupSelect.value);
-        if (!g) throw Error(t('chooseGroup'));
-        // An empty list would mean the whole class, so an empty group is refused here.
-        if (!g.learners.length) throw Error(t('groupIsEmpty'));
-        return g.learners;
-      }
       const ids = picker.value(); if (!ids.length) throw Error(t('chooseStudents')); return ids;
     },
     // The learners chosen right now, without complaining about an empty choice.
     members() {
       if (!mode) return [];
       if (mode === 'class') return learners.map(l => l.id);
-      if (mode === 'group') return groups.find(x => x.id === groupSelect.value)?.learners || [];
       return picker.value();
     }
   };

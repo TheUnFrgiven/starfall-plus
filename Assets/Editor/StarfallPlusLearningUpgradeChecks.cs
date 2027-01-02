@@ -60,7 +60,7 @@ internal static class StarfallPlusLearningUpgradeChecks
             Require(profile.Independent.Length == 25 && profile.Independent[0] == 4 && profile.Accent == 7, "Old learning progress changed.");
             using (var p = new StarfallPlusEconomyChecks.Probe())
             {
-                p.Set("online", new StarfallOnlineConfig { url = "https://example.test", publishableKey = "public-test-key", emailReady = true });
+                p.Set("online", new StarfallOnlineConfig { url = "https://example.test", publishableKey = "public-test-key" });
                 Require(!(bool)p.Get("adultLogin"), "Students should see Sign in first.");
                 p.Set("accountUsername", "student_1");
                 Require(((string)p.Call("AccountFormHint")).Contains("password"), "Missing password was accepted.");

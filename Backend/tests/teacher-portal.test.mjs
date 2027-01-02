@@ -114,10 +114,13 @@ test('one strong pupil cannot put classmates or helped answers into a higher lev
 test('a new group assignment requires an explicit audience and preserves a targeted send', () => {
   let choose;
   const targetPicker = runInNewContext(portal.slice(portal.indexOf('function targetPicker(')) + '\ntargetPicker', {
-    membersOf: () => ['ada', 'bora'], findLearner: id => ({id}), groupsOf: () => [],
-    studentPicker: (_, ids) => ({value: () => ids}), select: () => ({addEventListener() {}}),
-    h: () => ({replaceChildren() {}}), t: key => key, GROUPS_ENABLED: false,
-    segmented: (_, value, change) => { choose = change; }
+    membersOf: () => ['ada', 'bora'], findLearner: id => ({id}),
+    studentPicker: (_, ids) => ({value: () => ids}),
+    h: () => ({replaceChildren() {}}), t: key => key,
+    segmented: (options, value, change) => {
+      assert.deepEqual(Array.from(options, option => option[0]), ['class', 'students']);
+      choose = change;
+    }
   });
   const group = targetPicker('room');
   assert.equal(group.members().length, 0);

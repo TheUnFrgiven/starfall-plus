@@ -125,7 +125,6 @@ function sidebar(closeDrawer) {
   }
   side.append(nav, h('div', {class: 'side-bottom'},
     item('#/settings', 'sliders', t('navSettings'), page === 'settings'),
-    h('button', {type: 'button', class: 'nav-item', on: {click: () => { setTheme(isDark() ? 'light' : 'dark'); render(); }}}, icon(isDark() ? 'sun' : 'moon'), isDark() ? t('themeLight') : t('themeDark')),
     h('button', {type: 'button', class: 'nav-item desktop-refresh', on: {click: e => busy(e.currentTarget, () => refreshAll(t('refreshed')))}}, icon('refresh'), h('span', {text: t('refresh')})),
     h('div', {class: 'side-user'}, avatar(state.username || '?'), h('div', null, h('strong', {text: state.username}), h('small', {text: roleLabel(state.role)})),
       h('button', {type: 'button', title: t('signOut'), 'aria-label': t('signOut'), on: {click: e => busy(e.currentTarget, signOut)}}, icon('logout'), t('signOut')))));
@@ -349,12 +348,11 @@ function pageClass(id, tab) {
     c.size && (tab === 'overview' || tab === 'work') ? sendButton({room: id}) : null];
   const base = '#/class/' + id;
   return [...pageHead({title: c.name, subtitle: t('classSubtitle', {n: c.size}), actions}),
-    tabs(base, [['overview', t('tabOverview'), 'chart'], ['students', t('tabStudents'), 'users'], ['work', t('tabWork'), 'book'], GROUPS_ENABLED ? ['groups', t('tabGroups'), 'layers'] : null, ['settings', t('tabClassSettings'), 'sliders']].filter(Boolean), tab),
+    tabs(base, [['overview', t('tabOverview'), 'chart'], ['students', t('tabStudents'), 'users'], ['work', t('tabWork'), 'book'], ['settings', t('tabClassSettings'), 'sliders']], tab),
     later(async () => {
       const o = await getOverview(id);
       if (tab === 'students') return classStudents(c, o);
       if (tab === 'work') return classWork(c, o);
-      if (tab === 'groups' && GROUPS_ENABLED) return classGroups(c, o);
       if (tab === 'settings') return classSettings(c, o);
       return classOverview(c, o);
     })];
@@ -440,8 +438,7 @@ function classRecoView(c, o, names) {
       return badge((names[id] || '?') + ' · ' + row.independent_correct + ' / ' + row.first);
     })),
     h('div', {class: 'row'},
-      topicSendButton({room: c.id, members: r.struggling, topic: r.topic, difficulty: r.difficulty}),
-      GROUPS_ENABLED && h('button', {type: 'button', class: 'btn ghost sm', on: {click: () => openGroupModal({room: c.id, members: r.struggling, name: t('groupNameSuggestion', {skill: topicName(r.topic)})})}}, icon('layers'), t('saveAsGroup')))));
+      topicSendButton({room: c.id, members: r.struggling, topic: r.topic, difficulty: r.difficulty}))));
   return [suggestions[0], suggestions.length > 1 ? disclosure(t('moreSuggestions'), suggestions.slice(1)) : null];
 }
 function operationsView(rows) {
@@ -499,7 +496,6 @@ function classStudents(c, o) {
     const ids = [...selected];
     bar.replaceChildren(h('strong', {text: t('nSelected', {n: selected.size})}),
       sendButton({room: c.id, members: ids}, true),
-      GROUPS_ENABLED && h('button', {type: 'button', class: 'btn secondary sm', on: {click: () => openGroupModal({room: c.id, members: ids})}}, icon('layers'), t('makeGroup')),
       h('button', {type: 'button', class: 'btn ghost sm', style: 'color:#fff', on: {click: () => { selected.clear(); draw(); }}}, t('clear')));
   };
   const draw = () => {
@@ -1042,20 +1038,6 @@ function openAddChild(start = 'code') {
     }}]});
   show();
 }
-function openGroupModal({room, group, members, name}) {
-  const learners = membersOf(room).map(findLearner).filter(Boolean);
-  const label = h('input', {maxlength: 40, required: true, value: group?.name || name || ''});
-  const picker = studentPicker(learners, group?.learners || members || []);
-  modal({title: group ? t('editGroup') : t('newGroup'), body: [field(t('groupName'), label), h('div', {class: 'field'}, h('span', {text: t('students')}), picker.el),
-    h('div', {class: 'note'}, icon('info'), h('span', {text: t('oneGroupNote')}))],
-    actions: [{label: t('cancel')}, {label: t('saveGroup'), kind: 'primary', run: async () => {
-      if (!label.value.trim()) { label.focus(); throw Error(t('nameRequired')); }
-      const ids = picker.value();
-      await rpc('save_group', {room, grp: group?.id || null, label: label.value.trim(), members: ids});
-      await refreshAll(t('groupSaved'));
-    }}]});
-}
-
 // ---------- Dialogs: work ----------
 // The Send assignments dialog. Every send button opens it, filled for where it was pressed. Two
 // choices shape the work: the source (a free choice, or their history: only the topics and levels they

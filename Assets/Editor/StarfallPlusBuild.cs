@@ -24,6 +24,32 @@ internal static class StarfallPlusBuild
         BuildDesktop(BuildTarget.StandaloneWindows64, "Build/Windows/StarfallPlus.exe");
     }
 
+    public static void BuildWeb()
+    {
+        try
+        {
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL ||
+                !BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.WebGL, BuildTarget.WebGL))
+                throw new InvalidOperationException("Install Unity Web Build Support and start with -buildTarget WebGL.");
+            PixelArtTextureSettings.RefreshArtwork();
+            PlayerSettings.WebGL.template = "PROJECT:Starfall";
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+            PlayerSettings.WebGL.decompressionFallback = true;
+            PlayerSettings.WebGL.nameFilesAsHashes = true;
+            Directory.CreateDirectory("Build/Web");
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { "Assets/Scenes/StarfallPlus.unity" },
+                locationPathName = "Build/Web",
+                target = BuildTarget.WebGL,
+                options = BuildOptions.None
+            });
+            Debug.Log("Starfall+ Web build: " + report.summary.result + " (" + report.summary.totalSize + " bytes)");
+            EditorApplication.Exit(report.summary.result == BuildResult.Succeeded ? 0 : 1);
+        }
+        catch (Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
+    }
+
     internal static void ConfigureAndroidPlayer()
     {
         PlayerSettings.productName = "Starfall+";
@@ -34,7 +60,7 @@ internal static class StarfallPlusBuild
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARMv7 | AndroidArchitecture.ARM64;
         PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)26;
         PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)36;
-        PlayerSettings.Android.bundleVersionCode = 6;
+        PlayerSettings.Android.bundleVersionCode = 7;
         PlayerSettings.Android.useCustomKeystore = false;
         PlayerSettings.Android.forceInternetPermission = true;
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;

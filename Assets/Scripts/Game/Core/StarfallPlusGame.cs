@@ -719,13 +719,6 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
         else { notice = "Build your first Tower and solve its maths puzzle."; noticeTimer = 4; }
     }
 
-    private void DrawTutorialCard()
-    {
-        UiCard(new Rect(24, 112, 316, 82), Cyan);
-        UiText("Let's help our spaceship!", new Rect(40, 122, 284, 29), 21, true);
-        UiText(tutorialStep == 0 ? (Application.isMobilePlatform ? "Tap a resource, or use the move stick." : "Move with WASD or arrow keys.") : "Tap Build & upgrade to make a tower.", new Rect(40, 155, 284, 30), 18, false, UiMuted);
-    }
-
     private void DrawBuildPanel() => DrawEngineeringBay();
 
     private void DrawQuizPopup() => DrawTeachingQuestion();
@@ -813,13 +806,6 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
 
     private void DrawPickup(MaterialKind kind, Vector2 position, float height, Color tint)
         => DrawTrimmedSprite(kind == MaterialKind.Alloy ? alloyPickupTexture : crystalPickupTexture, kind == MaterialKind.Alloy ? alloyPickupUv : crystalPickupUv, position, height, tint);
-
-    private void DrawMaterialCounter(MaterialKind kind, int amount, Rect rect, Color background)
-    {
-        Chip("", rect.x, rect.y, rect.width, rect.height, background);
-        DrawPickup(kind, new Vector2(rect.x + 24, rect.center.y), 29, Color.white);
-        Text(amount + (kind == MaterialKind.Alloy ? " METAL" : " CRYSTAL"), rect.x + 48, rect.y + 3, rect.width - 52, rect.height - 6, smallStyle);
-    }
 
     private void DrawPixelEllipse(Vector2 center, float radiusX, float radiusY, Color color)
         => PixelEllipse(center, radiusX, radiusY, color);

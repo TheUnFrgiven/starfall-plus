@@ -230,26 +230,6 @@ public sealed partial class StarfallPlusGame
         UiText("Next goal: " + NextMilestone(), new Rect(334, 726, 866, 52), 22, false, UiMuted);
     }
 
-    private void DrawActivityProfile()
-    {
-        UiText("This week", new Rect(334, 315, 866, 40), 27, true);
-        for (int i = 0; i < 7; i++)
-        {
-            DateTime date = DateTime.Now.Date.AddDays(i - 6); string key = date.ToString("yyyy-MM-dd");
-            StarfallActivityDay day = pilotJournal.Days.Find(d => d.Date == key);
-            Rect row = new Rect(334, 375 + i * 51, 866, 44); UiRound(row, i % 2 == 0 ? Hex("e4edfa") : UiPaper, 8);
-            UiText(date.ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture), new Rect(352, row.y, 132, row.height), 21, true);
-            UiText(day == null ? "A new day to discover" : day.Solved + " puzzles · " + day.Builds + " upgrades · " + day.Kills + " meteors · " + day.Victories + " nights", new Rect(504, row.y, 676, row.height), 20, false, UiMuted);
-        }
-        UiText("Little steps add up. Keep exploring at your own pace.", new Rect(334, 741, 866, 35), 21, false, UiMuted);
-    }
-
-    private string ThreatName(int wave) => wave % 3 == 0 ? "Big meteors" : wave % 3 == 2 ? "Fast meteors" : "Meteors";
-
-    private string ThreatDescription(int wave) => wave % 3 == 0 ? "Tough meteors travel with a big meteor. Towers help stop the group."
-        : wave % 3 == 2 ? "Fast meteors arrive in groups. Your Blaster helps stop them."
-        : "Small meteors arrive in big groups. Towers and Blaster help clear them.";
-
     private void DrawExpeditionDirector() => DrawGuideTaskHint();
 
     private void UpdatePilotAbilities(Vector2 direction, float dt)

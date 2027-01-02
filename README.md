@@ -13,7 +13,7 @@ A child-friendly pixel-art maths game: explore a spaceship as an astronaut, coll
 - **Current decisions:** [Docs/DECISIONS.md](Docs/DECISIONS.md).
 - **Verified state and remaining work:** [Docs/PROJECT_STATUS.md](Docs/PROJECT_STATUS.md).
 - **Checkpoint and recovery:** [Docs/CHECKPOINT.md](Docs/CHECKPOINT.md).
-- **Game downloads:** [Classroom 0.2.3 for Windows, Mac and Android](https://github.com/TheUnFrgiven/starfall-plus/releases/tag/classroom-0.2.3).
+- **Game downloads:** [Classroom 0.2.4 for Windows, Mac, Android and web](https://github.com/TheUnFrgiven/starfall-plus/releases/tag/classroom-0.2.4).
 - **Android phone testing:** [Install, share and test the APK](Docs/ANDROID_TESTING.md).
 
 ## Game and classroom
@@ -36,13 +36,16 @@ Unity -batchmode -nographics -quit -projectPath . -executeMethod StarfallPlusBui
 Unity -batchmode -nographics -quit -projectPath . -executeMethod StarfallPlusBuild.BuildPreview -logFile build-preview.log
 Unity -batchmode -nographics -quit -buildTarget Win64 -projectPath . -executeMethod StarfallPlusBuild.BuildWindows -logFile build-windows.log
 Unity -batchmode -nographics -quit -buildTarget Android -projectPath . -executeMethod StarfallPlusBuild.BuildAndroid -logFile build-android.log
+Unity -batchmode -nographics -quit -buildTarget WebGL -projectPath . -executeMethod StarfallPlusBuild.BuildWeb -logFile build-web.log
 ```
+
+The web build requires Unity Web Build Support. Serve the contents of `Build/Web` over HTTP. Opening the HTML file directly does not work. The browser stores game progress locally and requires a fresh sign-in after reload. Use the Learning Portal origin for online play.
 
 macOS outputs are `Build/StarfallPlus.app` and `Build/StarfallPlusPreview.app`. Display names are **Starfall+** and **Starfall+ Preview**. The normal desktop app identifier is `com.starfallplus.game`; Preview uses `com.starfallplus.preview`.
 
 On 64-bit Windows, open `Build/Windows/StarfallPlus.exe` to play. Keep the executable and the rest of the generated `Build/Windows` folder together. The game saves local progress and supports guest play without the online configuration.
 
-Android requires this editor's Android Build Support, SDK/NDK Tools and OpenJDK. Its normal saved-game output is `Build/Android/StarfallPlus-android-0.2.3.apk`, an installable universal ARMv7/ARM64 APK with package `com.starfallplus.game`. Send it through WhatsApp as a document/file. See the phone-testing guide for requirements and device checks; the desktop Preview is separate.
+Android requires this editor's Android Build Support, SDK/NDK Tools and OpenJDK. Its normal saved-game output is `Build/Android/StarfallPlus-android-0.2.4.apk`, an installable universal ARMv7/ARM64 APK with package `com.starfallplus.game`. Send it through WhatsApp as a document/file. See the phone-testing guide for requirements and device checks; the desktop Preview is separate.
 
 For a new checkout, copy `Assets/Resources/StarfallOnline.example.txt` to the ignored `StarfallOnline.json` and supply public client configuration. The owner's local checkout is configured. Never commit SMTP credentials, server keys, sessions, personal saves or student records.
 

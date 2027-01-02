@@ -16,8 +16,8 @@ public sealed partial class StarfallPlusGame
 
     // Only where the saved sign-in is protected: encrypted on Windows, private to the app on phones.
     // Mac and Linux keep PlayerPrefs in a plain file, so the choice is not offered there.
-    private static bool CanRememberAccount => Application.isMobilePlatform ||
-        Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor;
+    private static bool CanRememberAccount => Application.platform != RuntimePlatform.WebGLPlayer && (Application.isMobilePlatform ||
+        Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor);
 
     // True while an account is open, with or without a connection. SignedIn means the server can be used now.
     private bool HoldsAccount => SignedIn || accountRefresh.Length > 0;

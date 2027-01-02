@@ -191,22 +191,7 @@ public sealed partial class StarfallPlusGame
         if (turretCount > 0) { tutorialStep = 2; learningProfile.TutorialComplete = true; SaveLearningProfile(); }
     }
 
-    private void DrawLearningStatus()
-    {
-        if (phase != Phase.Day || buildPanelOpen || learningPanelOpen || pauseOpen) return;
-        int lesson = ExpeditionTopic;
-        Fill(30, 445, 300, 140, new Color(.025f, .045f, .09f, .95f));
-        Text("FLIGHT ACADEMY · " + (lesson + 1) + "/" + StarfallCurriculum.Names.Length, 48, 455, 270, 24, new GUIStyle(smallStyle) { normal = { textColor = Gold }, fontStyle = FontStyle.Bold });
-        Text(StarfallCurriculum.Names[lesson], 48, 485, 270, 28, labelStyle);
-        Text("Independent checks  " + Mathf.Min(2, learningProfile.Evidence[lesson]) + "/2\nPractised with help  " + learningProfile.Supported[lesson], 48, 523, 270, 45, smallStyle);
-        if (PixelButton("LESSONS + PRACTICE", 30, 595, 300, 39, Hex("665032"))) OpenAcademyMenu(HubPage.Galaxy);
-    }
-
     private void DrawLearningPanel() => OpenAcademyMenu(HubPage.Galaxy);
-
-    private Vector2 CellPosition(int index) => new Vector2(297 + (index % 10) * 24, 329 + (index / 10) * 25);
-
-    private void DrawTeachingCells() => DrawFriendlyModel(new Rect(56, 242, 612, 290), false);
 
     private void DrawTeachingQuestion()
     {

@@ -27,7 +27,7 @@ public sealed partial class StarfallPlusGame
     {
         TextAsset config = Resources.Load<TextAsset>("StarfallOnline");
         if (config != null) { try { online = JsonUtility.FromJson<StarfallOnlineConfig>(config.text); } catch { accountNote = "Online setup is incomplete."; } }
-        if (OnlineConfigured) StartCoroutine(OnlineRequest("/auth/v1/settings", null, text => { var settings = JsonUtility.FromJson<StarfallAuthSettings>(text); googleAvailable = settings.external != null && settings.external.google; }, "GET", false, _ => { }));
+        if (OnlineConfigured && Application.platform != RuntimePlatform.WebGLPlayer) StartCoroutine(OnlineRequest("/auth/v1/settings", null, text => { var settings = JsonUtility.FromJson<StarfallAuthSettings>(text); googleAvailable = settings.external != null && settings.external.google; }, "GET", false, _ => { }));
         Application.deepLinkActivated += ReceiveAccountLink;
         CheckGameSupport();
         RestoreRememberedSession();
@@ -139,7 +139,7 @@ public sealed partial class StarfallPlusGame
     }
     private void BeginGoogleSignIn()
     {
-        if (!OnlineConfigured || !adultLogin || !parentAccepted || !googleAvailable) return;
+        if (Application.platform == RuntimePlatform.WebGLPlayer || !OnlineConfigured || !adultLogin || !parentAccepted || !googleAvailable) return;
         byte[] bytes = new byte[32]; using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(bytes);
         oauthVerifier = Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         string challenge; using (var sha = SHA256.Create()) challenge = Convert.ToBase64String(sha.ComputeHash(Encoding.ASCII.GetBytes(oauthVerifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_');

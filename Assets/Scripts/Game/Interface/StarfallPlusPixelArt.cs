@@ -115,28 +115,6 @@ public sealed partial class StarfallPlusGame
         GUI.matrix = previous;
     }
 
-    private void DrawMenuConstellation(Rect area)
-    {
-        // Static, sparse stars avoid distracting children or making text compete with scenery.
-        for (int i = 0; i < 30; i++)
-        {
-            Vector2 at = new Vector2(area.x + 16 + i * 137 % Mathf.Max(1, area.width - 32), area.y + 16 + i * 79 % Mathf.Max(1, area.height - 32));
-            if (i % 4 == 0) PixelSpark(at, 8, Hex("b6d4e6"));
-            else Fill(at.x, at.y, 3, 3, Hex("c6dde9"));
-        }
-    }
-
-    private void DrawPortraitDock(Vector2 at, float radius)
-    {
-        DrawPixelEllipse(at + new Vector2(0, 4), radius, radius, Hex("9fb9cf"));
-        DrawPixelEllipse(at, radius, radius, PixelEdge);
-        DrawPixelEllipse(at, radius - 3, radius - 3, Hex("d4e8f3"));
-        DrawPixelEllipse(at, radius - 9, radius - 9, Hex("ecf7fb"));
-        for (int i = -2; i <= 2; i++)
-            Fill(at.x + i * 16 - 2, at.y + radius * .61f, 4, 3, Hex("bdd8e7"));
-        Fill(at.x - 16, at.y - radius + 3, 32, 3, Gold);
-    }
-
     private static readonly string[] WordmarkPixels = {
             "011111000010000011100000111110", // S
             "111110010000100001000010000100", // T

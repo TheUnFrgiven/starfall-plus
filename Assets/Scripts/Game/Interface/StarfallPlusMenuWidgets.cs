@@ -7,11 +7,7 @@ public sealed partial class StarfallPlusGame
     private static string MenuCount(int count, string singular, string plural = null) => count + " " + (count == 1 ? singular : plural ?? singular + "s");
     private bool menuNameEditing, menuClearFocus, menuNavPending;
     private float menuSavedUntil;
-    private readonly Dictionary<int, float> menuHover = new Dictionary<int, float>();
     private readonly Dictionary<int, Texture2D> menuPortraits = new Dictionary<int, Texture2D>();
-    private void MenuIcon(int glyph, Vector2 at, float scale, Color color)
-        => DrawClearIcon(glyph, at, scale, color);
-
     private bool BrightMenu => menuOpen && phase != Phase.Quiz;
     private static readonly Color MenuInk = Hex("243859");
     private static readonly Color MenuMuted = Hex("536988");
@@ -31,29 +27,6 @@ public sealed partial class StarfallPlusGame
     private GUIStyle MenuType(int size, Color color, bool bold = false, TextAnchor alignment = TextAnchor.MiddleLeft)
         => new GUIStyle(GUI.skin.label) { font = bold ? academyFont : academyBodyFont, fontSize = size,
             fontStyle = FontStyle.Normal, alignment = alignment, wordWrap = true, padding = new RectOffset(), normal = { textColor = MenuColor(color) } };
-
-    private void MenuText(string text, Rect rect, int size, Color color, bool bold = false, bool singleLine = false)
-    {
-        GUIStyle style = MenuType(Mathf.Max(17, size), color, bold);
-        style.wordWrap = !singleLine;
-        int minimum = 17;
-        while (style.fontSize > minimum && (singleLine ? style.CalcSize(new GUIContent(text)).x > rect.width : style.CalcHeight(new GUIContent(text), rect.width) > rect.height)) style.fontSize--;
-        GUI.Label(rect, text, style);
-    }
-
-    private void MenuCard(Rect rect, Color accent, bool selected = false) => UiCard(rect, accent, selected);
-
-    private float MenuHoverAmount(Rect rect, bool hover)
-    {
-        int id = Mathf.RoundToInt(rect.x) * 92821 ^ Mathf.RoundToInt(rect.y) * 68917 ^ Mathf.RoundToInt(rect.width);
-        menuHover.TryGetValue(id, out float amount);
-        if (Event.current.type == EventType.Repaint)
-        {
-            amount = reducedMotion ? (hover ? 1 : 0) : Mathf.MoveTowards(amount, hover ? 1 : 0, Time.unscaledDeltaTime * 10);
-            menuHover[id] = amount;
-        }
-        return amount;
-    }
 
     private bool MenuButton(string label, Rect rect, Color accent, bool enabled = true, bool selected = false)
     {
@@ -92,31 +65,6 @@ public sealed partial class StarfallPlusGame
 
     private bool MenuTab(string label, Rect rect, bool selected, bool enabled = true)
         => MenuButton(label, rect, selected ? LearnerAccent : Hex("3d566e"), enabled, selected);
-
-    private void MenuPill(string label, Rect rect, Color color)
-    {
-        PixelSurface(rect, PixelEdge, 4);
-        PixelSurface(new Rect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4), Color.Lerp(color, Color.white, .83f), 2);
-        UiText(label, new Rect(rect.x + 10, rect.y, rect.width - 20, rect.height), 17, true, Color.Lerp(color, UiInk, .65f));
-    }
-
-    private void DrawMenuPlanet(Vector2 center, int lesson, float radius, bool current, bool complete)
-    {
-        DrawPixelEllipse(center + new Vector2(0, 3), radius + 4, radius + 4, Hex("bfd5e4"));
-        DrawPixelEllipse(center, radius + 4, radius + 4, current ? PixelEdge : Hex("9ab6cc"));
-        DrawPixelEllipse(center, radius + 1, radius + 1, Hex("e6f3f8"));
-        DrawElementSprite(new[] { 1, 2, 3, 0, 1, 2 }[lesson % 6], center, radius * 1.8f, -12);
-        if (current || complete)
-        {
-            Color ring = complete ? Mint : Gold;
-            for (int i = 0; i < 20; i++)
-            {
-                float angle = i * Mathf.PI * 2 / 20;
-                Vector2 at = center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (radius + 6);
-                Fill(at.x - 1, at.y - 1, 2, 2, ring);
-            }
-        }
-    }
 
     private void DrawLiveryPortrait(int index, Vector2 center, float height)
     {

@@ -19,7 +19,7 @@ public sealed partial class StarfallPlusGame
     private string loopbackCode, loopbackError;
     private float loopbackDeadline;
 
-#if UNITY_ANDROID || UNITY_IOS
+#if UNITY_ANDROID || UNITY_IOS || UNITY_WEBGL
     private static bool UsesLoopbackSignIn => false;
 #else
     private static bool UsesLoopbackSignIn => true;

@@ -2,7 +2,7 @@ using System;
 
 // Replies from the account service and the database. Field names match the server's JSON.
 
-[Serializable] public sealed class StarfallOnlineConfig { public string url = "", publishableKey = "", redirect = "starfallplus://auth", dashboard = ""; public bool emailReady; }
+[Serializable] public sealed class StarfallOnlineConfig { public string url = "", publishableKey = "", redirect = "starfallplus://auth", dashboard = ""; }
 [Serializable] public sealed class StarfallProviders { public bool google; }
 [Serializable] public sealed class StarfallAuthSettings { public StarfallProviders external; }
 [Serializable] public sealed class StarfallAuthUser { public string email; }

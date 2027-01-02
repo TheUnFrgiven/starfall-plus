@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>Starfall+ | Maths adventure</title>
+  <style>
+    body { margin: 0; background: #f2f6fa; color: #23384d; font: 1.15rem system-ui, sans-serif; }
+    canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none; touch-action: none; }
+    main { position: fixed; inset: 0; display: grid; place-content: center; padding: 2rem; text-align: center; background: #f2f6fa; }
+    h1 { margin: 0; font-size: 2rem; }
+    span { color: #ce5600; }
+    progress { width: min(18rem, 75vw); margin: auto; accent-color: #246996; }
+  </style>
+</head>
+<body>
+  <canvas id="game" tabindex="0" aria-label="Starfall+ maths adventure"></canvas>
+  <main role="status"><h1>Starfall<span>+</span></h1><p>Loading your adventure…</p><progress max="1" value="0"></progress></main>
+  <script>
+    const canvas = document.querySelector('#game');
+    const statusBox = document.querySelector('main');
+    const progress = document.querySelector('progress');
+    function failed(reason) {
+      console.error(reason);
+      progress.hidden = true;
+      statusBox.querySelector('p').textContent = location.protocol === 'file:'
+        ? 'Open the game from a web server. The downloaded files cannot run directly.'
+        : 'The game could not start. Reload the page or try a browser with WebGL 2 enabled.';
+    }
+    const loader = document.createElement('script');
+    loader.src = 'Build/{{{ LOADER_FILENAME }}}';
+    loader.onerror = failed;
+    loader.onload = () => createUnityInstance(canvas, {
+#if PROGRESSIVE_ASSET_LOADING
+      primaryDataUrls: {{{ JSON.stringify(PRIMARY_DATA_FILES) }}},
+      secondaryDataUrls: {{{ JSON.stringify(SECONDARY_DATA_FILES) }}},
+#else
+      dataUrl: 'Build/{{{ DATA_FILENAME }}}',
+#endif
+      frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
+      codeUrl: 'Build/{{{ CODE_FILENAME }}}',
+      streamingAssetsUrl: 'StreamingAssets',
+      companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+      productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+      productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+      autoSyncPersistentDataPath: true,
+      devicePixelRatio: Math.min(2, window.devicePixelRatio || 1)
+    }, value => { progress.value = value; }).then(() => {
+      statusBox.remove();
+      canvas.focus();
+    }).catch(failed);
+    document.body.appendChild(loader);
+  </script>
+</body>
+</html>
