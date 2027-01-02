@@ -734,9 +734,9 @@ public sealed partial class StarfallPlusGame : MonoBehaviour
     {
         OverlayShade(.72f); UiCard(new Rect(300, 190, 680, 414), Gold);
         UiText("Here come the meteors!", new Rect(332, 214, 616, 68), 36, true, UiInk, TextAnchor.MiddleCenter);
-        UiText(pilotJournal.ManualAim && !Application.isMobilePlatform ? "Aim with your mouse · hold left click to fire. Towers auto-fire." : "Your blaster and towers shoot automatically.", new Rect(340, 300, 600, 70), 25, false, UiMuted, TextAnchor.MiddleCenter);
+        UiText(NightFireHelp(Application.isMobilePlatform), new Rect(340, 300, 600, 70), 25, false, UiMuted, TextAnchor.MiddleCenter);
         UiText(Mathf.CeilToInt(warningTimer).ToString(), new Rect(340, 383, 600, 120), 82, true, UiBlue, TextAnchor.MiddleCenter);
-        UiText(Application.isMobilePlatform ? "Left stick moves · right stick aims / fires · abilities at right" : "Move with WASD · Shift to boost · Space to Blast", new Rect(340, 522, 600, 50), 23, false, UiMuted, TextAnchor.MiddleCenter);
+        UiText(NightMovementHelp(Application.isMobilePlatform), new Rect(340, 522, 600, 50), 23, false, UiMuted, TextAnchor.MiddleCenter);
     }
 
     private void DrawDawnPopup() => DrawWaveRewards();

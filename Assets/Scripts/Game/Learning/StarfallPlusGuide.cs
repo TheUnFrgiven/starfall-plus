@@ -11,6 +11,19 @@ public sealed partial class StarfallPlusGame
 
     private static string CollectorHelp => InfiniteEnabled ? " Collector brings in more supplies in Infinite." : "";
 
+    private string NightFireHelp(bool mobile)
+    {
+        if (!pilotJournal.ManualAim) return "Your Blaster and Towers shoot automatically.";
+        return mobile ? "Aim and fire with the right stick. Towers fire on their own."
+            : "Aim with the mouse and hold left click to fire. Towers fire on their own.";
+    }
+
+    private string NightMovementHelp(bool mobile) => mobile
+        ? "Move with the left stick. Tap Boost or Blast."
+        : "Move with WASD. Shift to boost. Space to Blast.";
+
+    private string NightControlsHelp => NightMovementHelp(Application.isMobilePlatform) + " " + NightFireHelp(Application.isMobilePlatform);
+
     private void InitializeGuide()
     {
         learningProfile.GuideStep = Mathf.Clamp(learningProfile.GuideStep, 0, 9);
@@ -83,7 +96,7 @@ public sealed partial class StarfallPlusGame
                 break;
             case 3:
                 if (buildPanelOpen) TutorialBot(4, "Compare the cost with your counters. Start with a Tower if you do not have one. You can build more Towers as you earn supplies.",
-                    "Choose Solve & upgrade when you can afford it. Resources are only spent after you finish its maths puzzle.");
+                    "Choose Solve & build for a new Tower or Solve & upgrade for an improvement. You only spend supplies when you solve the puzzle.");
                 break;
             case 4:
                 if (phase == Phase.Quiz) TutorialBot(5, "This is an energy puzzle. Read the sign, use the cells or groups, then enter your answer. There is no timer.",
@@ -99,7 +112,7 @@ public sealed partial class StarfallPlusGame
                     "Preparation has no time limit. Check your resources, improve a tool if you can, then start the night when you are ready.");
                 break;
             case 7:
-                if (phase == Phase.Night) TutorialBot(8, "Here they come! Move with the stick. Your Blaster and Towers shoot automatically. Boost helps you move quickly.",
+                if (phase == Phase.Night) TutorialBot(8, "Here they come! " + NightControlsHelp,
                     IsLessonExpedition ? "Blast clears nearby meteors when it reaches 100%. It recharges as you fight." : "Blast clears nearby meteors when its energy reaches 100%. Collect energy to recharge it.");
                 break;
             case 8:
@@ -145,7 +158,7 @@ public sealed partial class StarfallPlusGame
         if (raidBriefOpen || phase == Phase.Warning)
         { OpenBot(new[] { "More meteors need stronger tools. Use the preparation guide to decide whether to upgrade before the next night. Your ship starts the raid with its current Health." }); return; }
         if (phase == Phase.Night)
-        { OpenBot(new[] { "Move with the stick. Your weapons fire automatically. Tap Boost to move quickly and Blast when it reaches 100%.",
+        { OpenBot(new[] { NightControlsHelp + " Blast is ready at 100%.",
             "Meteors that reach the ship damage its Health. Repair heals the ship during the raid." }); return; }
         if (phase == Phase.Dawn)
         { OpenBot(new[] { "Collect these supplies once to start the next night. Health gains only 10. Tools, resources and learning continue into the next round." }); return; }

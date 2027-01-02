@@ -1,6 +1,15 @@
 # Starfall+ project status
 
-Updated 1 January 2027. Historical deployment notes below describe their own dates.
+Updated 2 January 2027. Historical deployment notes below describe their own dates.
+
+## Classroom verification, 2 January 2027
+
+The combined branch corrects the night tutorial, Bot help and countdown to match keyboard or touch controls and the selected aim mode. It also names the first tower's Solve & build button. The public downloads remain 0.2.3 at `17f163b`. This check made no production changes.
+
+- The updated branch passed 40 Unity EditMode tests, all six editor checks, a local Mac build, the code structure check, the portal build and Deno type checking. All 47 backend and portal tests passed twice, including a new test for duplicate uploads, a retry, independent and supported answers, sibling isolation and matching teacher and parent reports.
+- In an isolated Chrome fixture, a teacher put three addition questions ahead of existing work. Simulated student API submissions sent each answer twice. The remaining count went from three to two, stayed at two after a retry, then fell to one and zero. Teacher and parent views agreed on 291 of 335 correct first attempts and 269 independent successes. The sibling and other assignments were unchanged. The separate recount matched the 5,904-event sample.
+- The downloaded Mac game accepted keyboard input for an Addition mission, movement, Continue, a worked example after two mistakes, a fresh question, tower purchase, pause and combat. The corrected local Mac build reopened that isolated save with six metal and four crystals and displayed the revised countdown. Automated pointer clicks did not reliably activate Unity controls. Physical mouse and touchscreen input, a complete mission, Windows and Android gameplay and interactive Google sign-in remain unverified.
+- The live portal and privacy page matched the local build after allowing for public environment values. The public version check accepted 0.2.3, the account preflight returned 204 and signed-out portal access returned 401. Downloaded archives matched the published checksums. The Mac signature, Windows x64 executable and Android signature and alignment passed inspection.
 
 ## Classroom 0.2.3, 1 January 2027
 

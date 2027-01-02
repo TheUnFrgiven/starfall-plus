@@ -33,6 +33,18 @@ internal static class StarfallPlusAndroidChecks
             Require(data[0].Parent.Parent.Attribute(android + "launchMode")?.Value == "singleTask", "Callback must reuse the running game.");
             using (var p = new StarfallPlusEconomyChecks.Probe())
             {
+                var journal = (StarfallPilotJournal)p.Get("pilotJournal");
+                foreach (bool mobile in new[] { false, true })
+                foreach (bool manual in new[] { false, true })
+                {
+                    journal.ManualAim = manual;
+                    string move = (string)p.Call("NightMovementHelp", mobile);
+                    string fire = (string)p.Call("NightFireHelp", mobile);
+                    Require(move.Contains(mobile ? "left stick" : "WASD") && move.Contains(mobile ? "Tap" : "Space"),
+                        "Night controls must match the player's device.");
+                    Require(fire.Contains("right stick") == (mobile && manual) && fire.Contains("mouse") == (!mobile && manual)
+                        && fire.Contains("automatically") == !manual, "Night guidance contradicts the selected aim mode.");
+                }
                 p.Enum("phase", "Night"); p.Set("menuOpen", false); p.Set("pauseOpen", false);
                 p.Set("touchMove", Vector2.one); p.Set("moveFinger", 4); p.Set("touchBoost", true);
                 p.Call("PauseForMobileInterruption");
