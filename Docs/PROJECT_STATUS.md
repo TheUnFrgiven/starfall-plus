@@ -2,9 +2,19 @@
 
 Updated 2 January 2027. Historical deployment notes below describe their own dates.
 
-## Classroom verification, 2 January 2027
+## Classroom 0.2.4, 2 January 2027
 
-The combined branch corrects the night tutorial, Bot help and countdown to match keyboard or touch controls and the selected aim mode. It also names the first tower's Solve & build button. The public downloads remain 0.2.3 at `17f163b`. This check made no production changes.
+[Classroom 0.2.4](https://github.com/TheUnFrgiven/starfall-plus/releases/tag/classroom-0.2.4) was built from `e0a80ac` on `codex/starfall-combined`. The [Learning Portal](https://starfall-plus.vercel.app/) and [browser game](https://starfall-plus.vercel.app/play/) are live from `3d11032`. The [download page](https://theunfrgiven.github.io/starfall-plus/) is live from `6d34f2b` on `codex/starfall-downloads`. Main remained at `147a629`. No database, account service, scoring, upgrade or save format changes.
+
+- Removed unused game drawing and tutorial code, the obsolete email configuration flag, a duplicate theme control and the disabled subgroup editor, picker and translations. Teachers can still choose the whole group or individual students. Existing groups and records remain intact.
+- All 40 Unity EditMode tests and six editor checks passed, including 21,000 generated questions. Both runs of all 47 portal and backend tests passed. Deno, the portal build and code structure checks passed.
+- In an isolated test portal, a teacher assigned three addition questions to one learner. The actual web player signed in to that fixture and solved the first. Replayed test events completed the other two. Reports agreed on three attempts, two correct, one independent and one mistake. Duplicate uploads and the retry did not consume extra questions. The sibling and other assignments were unchanged. A guest resumed a saved game after reloading Chrome. The browser does not remember account sessions or launch native Google sign-in.
+- The extracted Mac app passed strict signature verification and an isolated headless launch. It is locally signed and not notarized. The Windows ZIP contains the x64 player and its runtime. Android version code 7 passed APK signature, ARMv7/ARM64 and 16 KB alignment checks. Physical Android, Windows gameplay and native Google sign-in remain unverified for this build.
+- The four GitHub downloads responded and matched local sizes and SHA-256 digests. The hosted portal, privacy page and all four Unity build files matched the local production build. Chrome loaded the live game and entered a guest mission. The support request succeeded, account preflight returned 204 and signed-out reports returned 401. No real student records were used. Chrome declined Unity's orientation lock. The hosted page gives a nonblocking portrait reminder on narrow screens. Phone-size checks used a desktop browser.
+
+## Earlier classroom verification, 2 January 2027
+
+The combined branch corrects the night tutorial, Bot help and countdown to match keyboard or touch controls and the selected aim mode. It also names the first tower's Solve & build button. At that point the public downloads remained 0.2.3 at `17f163b`. This check made no production changes.
 
 - The updated branch passed 40 Unity EditMode tests, all six editor checks, a local Mac build, the code structure check, the portal build and Deno type checking. All 47 backend and portal tests passed twice, including a new test for duplicate uploads, a retry, independent and supported answers, sibling isolation and matching teacher and parent reports.
 - In an isolated Chrome fixture, a teacher put three addition questions ahead of existing work. Simulated student API submissions sent each answer twice. The remaining count went from three to two, stayed at two after a retry, then fell to one and zero. Teacher and parent views agreed on 291 of 335 correct first attempts and 269 independent successes. The sibling and other assignments were unchanged. The separate recount matched the 5,904-event sample.

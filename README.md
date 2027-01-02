@@ -7,7 +7,7 @@ A child-friendly pixel-art maths game: explore a spaceship as an astronaut, coll
 - **Engine:** Unity 6000.6.7f1; gameplay in C#.
 - **Open:** this repository root in Unity Hub, then `Assets/Scenes/StarfallPlus.unity`.
 - **Backend:** Supabase Auth/PostgreSQL and a TypeScript account gateway in [Backend](Backend/README.md).
-- **Game page:** [Starfall+](https://theunfrgiven.github.io/starfall-plus/).
+- [Play in a browser](https://starfall-plus.vercel.app/play/) or [download the game](https://theunfrgiven.github.io/starfall-plus/).
 - **Teacher and parent portal:** [Open the portal](https://starfall-plus.vercel.app/).
 - **Repository:** [TheUnFrgiven/starfall-plus](https://github.com/TheUnFrgiven/starfall-plus).
 - **Current decisions:** [Docs/DECISIONS.md](Docs/DECISIONS.md).
